@@ -183,19 +183,11 @@ def build_new_body(body: str, new: dict[str, str]) -> tuple[str, list[tuple[str,
 
     to_append = [k for k in TARGET_KEYS if k not in present]
     if to_append:
+        # 追加到文件末尾。插到文件中部会把后面每一行都错位，逐行 diff 会把它们误判成被改写。
         block = "".join(f"{k}={new[k]}\n" for k in to_append)
-        # 找锚点：插到最后一个锚点键所在行之后（保持 APPLE 段与模板同区域）
-        idx = -1
-        for i, line in enumerate(out):
-            mm = re.match(r"^([A-Z_][A-Z0-9_]*)=", line)
-            if mm and mm.group(1) in ANCHOR_KEYS:
-                idx = i
-        if idx >= 0:
-            out.insert(idx + 1, block)
-        else:
-            if out and not out[-1].endswith("\n"):
-                out[-1] += "\n"
-            out.append(block)
+        if out and not out[-1].endswith("\n"):
+            out[-1] += "\n"
+        out.append(block)
 
     return "".join(out), changed, to_append
 
