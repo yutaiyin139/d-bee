@@ -4,7 +4,7 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import {
   DIET_FOOD_PHOTOS, DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPlanFoodDaily, dietPlanGallery,
+  dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
   type DietFood, type DietMealSlot, type DietPlan, type DietPlanRun,
@@ -458,14 +458,16 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
 
   function pickUnit(index: number) {
     const next = units[index] || units[0] || '份'
-    const nextShown = dietServeQtyToShown(food, serveQty, next)
-    if (next === '克') {
-      setCountIndex(Math.max(0, Math.min(dietEditorStops('克').length - 1, Math.round(nextShown))))
-      setFractionIndex(0)
-    } else {
-      const split = splitAmount(nextShown)
-      setCountIndex(split.count)
-      setFractionIndex(Math.max(0, FRACTIONS.findIndex((item) => item.value === split.fraction)))
+    if (dietPieceSize(pickedUnit) == null || dietPieceSize(next) == null) {
+      const nextShown = dietServeQtyToShown(food, serveQty, next)
+      if (next === '克') {
+        setCountIndex(Math.max(0, Math.min(dietEditorStops('克').length - 1, Math.round(nextShown))))
+        setFractionIndex(0)
+      } else {
+        const split = splitAmount(nextShown)
+        setCountIndex(split.count)
+        setFractionIndex(Math.max(0, FRACTIONS.findIndex((item) => item.value === split.fraction)))
+      }
     }
     setUnitIndex(index)
   }
@@ -473,7 +475,7 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
   useEffect(() => {
     if (serveQty <= 0) return
     onQty(serveQty)
-    onUnit(pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大' ? '个' : pickedUnit)
+    onUnit(pickedUnit)
   }, [serveQty, pickedUnit])
 
   return (
@@ -495,7 +497,7 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
         </View>
         <View className='plan-editor-readout'>
           <View><Text className='plan-readout-num'>{formatTotal(shown)}</Text></View>
-          <View><Text className='plan-readout-num'>{pickedUnit}</Text><Text className='hint'>{pickedUnit === '份' ? `1 份 = ${food.serve}` : `参考 ${food.serve}`}</Text></View>
+          <View><Text className='plan-readout-num'>{pickedUnit}</Text><Text className='hint'>{dietEditorHint(food, pickedUnit)}</Text></View>
         </View>
         <View className='plan-picker'>
           <View className='plan-picker-lens' />

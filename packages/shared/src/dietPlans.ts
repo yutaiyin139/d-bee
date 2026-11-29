@@ -124,6 +124,13 @@ export function dietSlotItems(day: DietDay, slot: DietMealSlot): DietFoodUse[] {
 
 export const DIET_COUNT_MAX = 12
 export const DIET_GRAM_MAX = 500
+/** 按「个」计的食物：中 = 目录里的 1 个，小是半个，大是 1.5 个。 */
+export const DIET_PIECE_SIZE: Record<string, number> = { 小: 0.5, 中: 1, 大: 1.5 }
+
+export function dietPieceSize(unit: string): number | null {
+  const factor = DIET_PIECE_SIZE[unit]
+  return factor == null ? null : factor
+}
 
 export function dietServeMeasure(serve: string): { amount: number; unit: string } {
   const text = serve.trim()
@@ -159,10 +166,12 @@ function formatMeasure(value: number): string {
   return String(rounded)
 }
 
-/** 滚轮上的数换成食物库的份数。份、小、中、大的 1 就是目录里的 1 份；克和「3颗」这类按参考量拆开。 */
+/** 滚轮上的数换成食物库的份数。小/中/大按个数缩放；份是 1 份；克和「3颗」按参考量拆开。 */
 export function dietEditorToServeQty(food: DietFood, shown: number, unit: string): number {
   if (!(shown > 0)) return 0
-  if (unit === '份' || unit === '小' || unit === '中' || unit === '大') return shown
+  const size = dietPieceSize(unit)
+  if (size != null) return shown * size
+  if (unit === '份') return shown
   const serve = dietServeMeasure(food.serve)
   if (unit === '克') {
     if (!serve.unit.includes('克')) return 0
@@ -175,7 +184,9 @@ export function dietEditorToServeQty(food: DietFood, shown: number, unit: string
 /** 已保存的份数换成滚轮上的数。 */
 export function dietServeQtyToShown(food: DietFood, serveQty: number, unit: string): number {
   const safe = Number.isFinite(serveQty) && serveQty > 0 ? serveQty : 0
-  if (unit === '份' || unit === '小' || unit === '中' || unit === '大') return safe
+  const size = dietPieceSize(unit)
+  if (size != null) return size > 0 ? safe / size : safe
+  if (unit === '份') return safe
   const serve = dietServeMeasure(food.serve)
   if (unit === '克') {
     if (!serve.unit.includes('克')) return safe
@@ -183,6 +194,16 @@ export function dietServeQtyToShown(food: DietFood, serveQty: number, unit: stri
   }
   if (unit === serve.unit && serve.amount > 0) return safe * serve.amount
   return safe
+}
+
+export function dietEditorHint(food: DietFood, unit: string): string {
+  const serve = dietServeMeasure(food.serve)
+  const piece = serve.unit || '份'
+  if (unit === '小') return `小 = 半${piece}`
+  if (unit === '中') return `中 = 1${piece}`
+  if (unit === '大') return `大 = 1.5${piece}`
+  if (unit === '份') return `1 份 = ${food.serve}`
+  return `参考 ${food.serve}`
 }
 
 export function dietFoodPortion(food: DietFood, qty: number): string {

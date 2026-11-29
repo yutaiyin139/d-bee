@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPlanFoodDaily, dietPlanGallery,
+  dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
   type DietFood, type DietMealSlot, type DietPlan, type DietPlanRun,
@@ -420,7 +420,7 @@ function SnapWheel({ name, items, index, onIndex }: { name: string; items: strin
           key={`${text}-${itemIndex}`}
           className={itemIndex === index ? 'plan-wheel-item is-on' : 'plan-wheel-item'}
           style={{ opacity: itemIndex === index ? 1 : Math.abs(itemIndex - index) === 1 ? 0.92 : 0.78 }}
-          onClick={() => ref.current?.scrollTo({ top: itemIndex * WHEEL_ROW, behavior: 'smooth' })}
+          onClick={() => { onIndex(itemIndex); ref.current?.scrollTo({ top: itemIndex * WHEEL_ROW, behavior: 'smooth' }) }}
         >{text}</button>
       ))}
       <div className="plan-wheel-pad" />
@@ -457,18 +457,22 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
   const protein = Math.round(food.protein * serveQty * 10) / 10
   const carbs = Math.round(food.carbs * serveQty * 10) / 10
   const fat = Math.round(food.fat * serveQty * 10) / 10
-  const hint = pickedUnit === '份' ? `1 份 = ${food.serve}` : `参考 ${food.serve}`
+  const hint = dietEditorHint(food, pickedUnit)
 
   function pickUnit(index: number) {
     const next = units[index] || units[0] || '份'
-    const nextShown = dietServeQtyToShown(food, serveQty, next)
-    if (next === '克') {
-      setCountIndex(Math.max(0, Math.min(dietEditorStops('克').length - 1, Math.round(nextShown))))
-      setFractionIndex(0)
-    } else {
-      const split = splitAmount(nextShown)
-      setCountIndex(split.count)
-      setFractionIndex(Math.max(0, FRACTIONS.findIndex((item) => item.value === split.fraction)))
+    // 小/中/大改的是每一个的大小，左边个数保持不变，热量才会跟着变。
+    // 份和克、颗是同一次量的两种写法，左边数字要换算，热量保持不变。
+    if (dietPieceSize(pickedUnit) == null || dietPieceSize(next) == null) {
+      const nextShown = dietServeQtyToShown(food, serveQty, next)
+      if (next === '克') {
+        setCountIndex(Math.max(0, Math.min(dietEditorStops('克').length - 1, Math.round(nextShown))))
+        setFractionIndex(0)
+      } else {
+        const split = splitAmount(nextShown)
+        setCountIndex(split.count)
+        setFractionIndex(Math.max(0, FRACTIONS.findIndex((item) => item.value === split.fraction)))
+      }
     }
     setUnitIndex(index)
   }
@@ -476,7 +480,7 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
   useEffect(() => {
     if (serveQty <= 0) return
     onQty(serveQty)
-    onUnit(pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大' ? '个' : pickedUnit)
+    onUnit(pickedUnit)
   }, [serveQty, pickedUnit])
 
   return (

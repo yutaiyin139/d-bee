@@ -68,7 +68,12 @@ describe('饮食计划目录', () => {
     expect(dietFoodPortion(rice!, 2)).toBe('2 碗')
     const egg = dietFoods().find((food) => food.name === '鸡蛋')
     expect(dietEditorUnits(egg!)).toEqual(['小', '中', '大'])
+    expect(dietEditorToServeQty(egg!, 1, '小')).toBe(0.5)
     expect(dietEditorToServeQty(egg!, 1, '中')).toBe(1)
+    expect(dietEditorToServeQty(egg!, 1, '大')).toBe(1.5)
+    expect(Math.round(egg!.kcal * dietEditorToServeQty(egg!, 1, '小'))).toBe(34)
+    expect(Math.round(egg!.kcal * dietEditorToServeQty(egg!, 1, '大'))).toBe(102)
+    expect(dietServeQtyToShown(egg!, 1.5, '大')).toBe(1)
     const dates = dietFoods().find((food) => food.name === '红枣')
     expect(dietEditorUnits(dates!)).toEqual(['份', '颗'])
     expect(dietEditorToServeQty(dates!, 1, '份')).toBe(1)
@@ -102,6 +107,20 @@ describe('饮食计划目录', () => {
         expect(dietEditorToServeQty(food, serve.amount, serve.unit)).toBeCloseTo(1)
       } else {
         expect(dietEditorToServeQty(food, 1, units.includes('中') ? '中' : serve.unit)).toBe(1)
+      }
+      if (units.includes('小') && units.includes('大')) {
+        expect(dietEditorToServeQty(food, 1, '小')).toBeLessThan(dietEditorToServeQty(food, 1, '中'))
+        expect(dietEditorToServeQty(food, 1, '中')).toBeLessThan(dietEditorToServeQty(food, 1, '大'))
+      }
+      for (const unit of units) {
+        const qty = dietEditorToServeQty(food, 1, unit)
+        expect(qty).toBeGreaterThan(0)
+        const shown = dietServeQtyToShown(food, qty, unit)
+        expect(dietEditorToServeQty(food, shown, unit)).toBeCloseTo(qty)
+      }
+      if (units.length > 1) {
+        const distinct = new Set(units.map((unit) => dietEditorToServeQty(food, 1, unit)))
+        expect(distinct.size).toBe(units.length)
       }
     }
   })
