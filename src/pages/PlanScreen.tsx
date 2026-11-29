@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietPlanFoodDaily, dietPlanMatches, dietPlanRemoveFood, dietPlanReplaceFood,
+  dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPlanFoodDaily, dietPlanGallery,
+  dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
   type DietFood, type DietMealSlot, type DietPlan, type DietPlanRun,
 } from '@dbee/shared'
@@ -60,8 +61,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     return () => { alive = false }
   }, [])
 
-  const featured = (templates ?? []).filter((plan) => featuredIds.includes(plan.id))
-  const more = (templates ?? []).filter((plan) => !featuredIds.includes(plan.id) && dietPlanMatches(plan, filter))
+  const { featured, more } = dietPlanGallery(templates ?? [], featuredIds, filter)
   const showFeatured = filter === '全部'
 
   function openPlan(plan: DietPlan) {
@@ -137,7 +137,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
   function openEditor(food: DietFood) {
     setPicked(food)
     setQty(1)
-    setUnit(food.units[0] || '份')
+    setUnit(dietEditorUnits(food)[0] || '份')
   }
 
   function confirmFood() {
@@ -347,7 +347,6 @@ function FoodThumb({ food, round = false }: { food: DietFood; round?: boolean })
 }
 
 const WHEEL_ROW = 44
-const COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 const FRACTIONS = [
   { label: '—', value: 0 },
   { label: '1/8', value: 1 / 8 },
@@ -358,29 +357,17 @@ const FRACTIONS = [
   { label: '3/4', value: 3 / 4 },
 ]
 
-function serveMeasure(serve: string): { amount: number; unit: string } {
-  const match = /^(\d+(?:\.\d+)?)\s*(.+)$/.exec(serve.trim())
-  if (!match) return { amount: 1, unit: '' }
-  return { amount: Number(match[1]) || 1, unit: match[2].trim() }
-}
-
-function editorUnits(food: DietFood): string[] {
-  if (food.units.includes('个') || serveMeasure(food.serve).unit === '个') {
-    return ['小', '中', '大', ...food.units.filter((item) => item !== '个')]
-  }
-  return [...food.units]
-}
-
 function normalizeEditorUnit(food: DietFood, unit: string): string {
-  const list = editorUnits(food)
+  const list = dietEditorUnits(food)
   if (list.includes(unit)) return unit
   if ((unit === '个' || unit === '') && list.includes('中')) return '中'
   return list[0] || '份'
 }
 
 function splitAmount(qty: number): { count: number; fraction: number } {
+  const stops = dietEditorStops('份')
   const safe = Math.max(0, qty)
-  let count = Math.min(COUNTS[COUNTS.length - 1], Math.floor(safe + 1e-6))
+  let count = Math.min(stops[stops.length - 1], Math.floor(safe + 1e-6))
   const rest = safe - count
   let fraction = 0
   let gap = Number.POSITIVE_INFINITY
@@ -391,7 +378,7 @@ function splitAmount(qty: number): { count: number; fraction: number } {
       fraction = item.value
     }
   }
-  if (1 - rest + 1e-6 < gap && count < COUNTS[COUNTS.length - 1]) {
+  if (1 - rest + 1e-6 < gap && count < stops[stops.length - 1]) {
     count += 1
     fraction = 0
   }
@@ -432,7 +419,7 @@ function SnapWheel({ name, items, index, onIndex }: { name: string; items: strin
           type="button"
           key={`${text}-${itemIndex}`}
           className={itemIndex === index ? 'plan-wheel-item is-on' : 'plan-wheel-item'}
-          style={{ opacity: itemIndex === index ? 1 : Math.abs(itemIndex - index) === 1 ? 0.55 : 0.28 }}
+          style={{ opacity: itemIndex === index ? 1 : Math.abs(itemIndex - index) === 1 ? 0.92 : 0.78 }}
           onClick={() => ref.current?.scrollTo({ top: itemIndex * WHEEL_ROW, behavior: 'smooth' })}
         >{text}</button>
       ))}
@@ -451,28 +438,46 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
   onClose: () => void
   onConfirm: () => void
 }) {
-  const units = editorUnits(food)
-  const opened = splitAmount(qty)
-  const [countIndex, setCountIndex] = useState(COUNTS.indexOf(opened.count))
-  const [fractionIndex, setFractionIndex] = useState(Math.max(0, FRACTIONS.findIndex((item) => item.value === opened.fraction)))
-  const [unitIndex, setUnitIndex] = useState(Math.max(0, units.indexOf(normalizeEditorUnit(food, unit))))
-  const count = COUNTS[countIndex] ?? 0
-  const fraction = FRACTIONS[fractionIndex]?.value ?? 0
+  const units = dietEditorUnits(food)
+  const initialUnit = normalizeEditorUnit(food, unit)
+  const initialShown = dietServeQtyToShown(food, qty, initialUnit)
+  const initialSplit = initialUnit === '克'
+    ? { count: Math.max(0, Math.min(dietEditorStops('克').length - 1, Math.round(initialShown))), fraction: 0 }
+    : splitAmount(initialShown)
+  const [countIndex, setCountIndex] = useState(initialSplit.count)
+  const [fractionIndex, setFractionIndex] = useState(Math.max(0, FRACTIONS.findIndex((item) => item.value === initialSplit.fraction)))
+  const [unitIndex, setUnitIndex] = useState(Math.max(0, units.indexOf(initialUnit)))
   const pickedUnit = units[unitIndex] || units[0] || '份'
-  const amount = count + fraction
-  const kcal = Math.round(food.kcal * amount)
-  const protein = Math.round(food.protein * amount * 10) / 10
-  const carbs = Math.round(food.carbs * amount * 10) / 10
-  const fat = Math.round(food.fat * amount * 10) / 10
-  const hint = pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大'
-    ? `参考 ${food.serve}`
-    : `参考 ${food.serve}`
+  const stops = dietEditorStops(pickedUnit)
+  const count = stops[countIndex] ?? 0
+  const fraction = pickedUnit === '克' ? 0 : (FRACTIONS[fractionIndex]?.value ?? 0)
+  const shown = count + fraction
+  const serveQty = dietEditorToServeQty(food, shown, pickedUnit)
+  const kcal = Math.round(food.kcal * serveQty)
+  const protein = Math.round(food.protein * serveQty * 10) / 10
+  const carbs = Math.round(food.carbs * serveQty * 10) / 10
+  const fat = Math.round(food.fat * serveQty * 10) / 10
+  const hint = pickedUnit === '份' ? `1 份 = ${food.serve}` : `参考 ${food.serve}`
+
+  function pickUnit(index: number) {
+    const next = units[index] || units[0] || '份'
+    const nextShown = dietServeQtyToShown(food, serveQty, next)
+    if (next === '克') {
+      setCountIndex(Math.max(0, Math.min(dietEditorStops('克').length - 1, Math.round(nextShown))))
+      setFractionIndex(0)
+    } else {
+      const split = splitAmount(nextShown)
+      setCountIndex(split.count)
+      setFractionIndex(Math.max(0, FRACTIONS.findIndex((item) => item.value === split.fraction)))
+    }
+    setUnitIndex(index)
+  }
 
   useEffect(() => {
-    if (amount <= 0) return
-    onQty(amount)
+    if (serveQty <= 0) return
+    onQty(serveQty)
     onUnit(pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大' ? '个' : pickedUnit)
-  }, [amount, pickedUnit])
+  }, [serveQty, pickedUnit])
 
   return (
     <div className="sheet-mask" onClick={onClose}>
@@ -492,16 +497,18 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
           <div><strong>{fat} 克</strong><span>脂肪</span></div>
         </div>
         <div className="plan-editor-readout">
-          <div><strong>{formatTotal(amount)}</strong></div>
+          <div><strong>{formatTotal(shown)}</strong></div>
           <div><strong>{pickedUnit}</strong><span>{hint}</span></div>
         </div>
-        <div className="plan-picker">
+        <div className={`plan-picker${pickedUnit === '克' ? ' is-grams' : ''}`}>
           <div className="plan-picker-lens" />
-          <SnapWheel name="个数" items={COUNTS.map(String)} index={countIndex} onIndex={setCountIndex} />
-          <SnapWheel name="分数" items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} />
-          <SnapWheel name="单位" items={units} index={unitIndex} onIndex={setUnitIndex} />
+          <SnapWheel name={`个数-${pickedUnit}`} items={stops.map(String)} index={Math.min(countIndex, stops.length - 1)} onIndex={setCountIndex} />
+          {pickedUnit !== '克' && (
+            <SnapWheel name="分数" items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} />
+          )}
+          <SnapWheel name="单位" items={units} index={unitIndex} onIndex={pickUnit} />
         </div>
-        <button type="button" className="plan-cta in-sheet" onClick={onConfirm} disabled={amount <= 0}>
+        <button type="button" className="plan-cta in-sheet" onClick={onConfirm} disabled={serveQty <= 0}>
           {confirmLabel}
           <small>{kcal} 千卡</small>
         </button>

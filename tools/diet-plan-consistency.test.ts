@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, dietDayTotals, dietFoodById,
-  dietLine, dietPlanById, dietPlanDayIndex, dietPlanFoodDaily, dietPlanMatches, dietPlanTemplates,
+  DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, dietDayTotals, dietEditorStops,
+  dietEditorToServeQty, dietEditorUnits, dietFoodById, dietFoodPortion, dietFoods, dietLine, dietPlanById,
+  dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanTemplates, dietServeMeasure,
+  dietServeQtyToShown,
 } from '@dbee/shared'
 
 describe('饮食计划目录', () => {
@@ -29,8 +31,79 @@ describe('饮食计划目录', () => {
     expect(dietPlanTemplates().filter((plan) => dietPlanMatches(plan, '经典')).every((plan) => plan.cat.includes('经典'))).toBe(true)
   })
 
+  it('分类筛选包含推荐位，丰胸只有 breast 一份也能点出来', () => {
+    const plans = dietPlanTemplates()
+    const breast = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '丰胸')
+    expect(plans.filter((plan) => plan.cat === '丰胸').map((plan) => plan.id)).toEqual(['breast'])
+    expect(breast.featured).toEqual([])
+    expect(breast.more.map((plan) => plan.id)).toEqual(['breast'])
+    const muscle = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '增肌')
+    expect(muscle.more.map((plan) => plan.id).sort()).toEqual(['muscle-fit', 'muscle-hi', 'muscle-std', 'muscle30', 'shape7'])
+    const all = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '全部')
+    expect(all.featured.map((plan) => plan.id)).toEqual([...DIET_PLAN_FEATURED_IDS])
+    expect(all.more.some((plan) => DIET_PLAN_FEATURED_IDS.includes(plan.id as typeof DIET_PLAN_FEATURED_IDS[number]))).toBe(false)
+    expect(all.featured.length + all.more.length).toBe(plans.length)
+  })
+
   it('分类词和原型一致', () => {
     expect([...DIET_PLAN_FILTERS]).toEqual(['全部', '减脂', '增肌', '丰胸', '明星同款', '轻断食', '经典', '场景跟吃', '短期急救', '调理养护'])
+  })
+
+  it('鳕鱼 1 克按 100 克参考量折算，份数最多 12、克数到 500', () => {
+    const cod = dietFoods().find((food) => food.name === '鳕鱼')
+    expect(cod?.serve).toBe('100克')
+    expect(dietEditorUnits(cod!)).toEqual(['份', '克'])
+    expect(dietEditorStops('份').at(-1)).toBe(12)
+    expect(dietEditorStops('克')).toHaveLength(501)
+    expect(dietEditorToServeQty(cod!, 1, '克')).toBeCloseTo(0.01)
+    expect(Math.round(cod!.kcal * dietEditorToServeQty(cod!, 1, '克'))).toBe(Math.round(cod!.kcal / 100))
+    expect(dietEditorToServeQty(cod!, 1, '份')).toBe(1)
+    expect(dietServeQtyToShown(cod!, 1, '克')).toBe(100)
+    expect(Math.round(cod!.protein * 0.01 * 10) / 10).toBe(0.2)
+    expect(dietFoodPortion(cod!, 1)).toBe('100 克')
+    expect(dietFoodPortion(cod!, 0.01)).toBe('1 克')
+    const rice = dietFoods().find((food) => food.name === '米饭')
+    expect(dietEditorUnits(rice!)).toEqual(['碗'])
+    expect(dietEditorToServeQty(rice!, 2, '碗')).toBe(2)
+    expect(dietFoodPortion(rice!, 2)).toBe('2 碗')
+    const egg = dietFoods().find((food) => food.name === '鸡蛋')
+    expect(dietEditorUnits(egg!)).toEqual(['小', '中', '大'])
+    expect(dietEditorToServeQty(egg!, 1, '中')).toBe(1)
+    const dates = dietFoods().find((food) => food.name === '红枣')
+    expect(dietEditorUnits(dates!)).toEqual(['份', '颗'])
+    expect(dietEditorToServeQty(dates!, 1, '份')).toBe(1)
+    expect(dietEditorToServeQty(dates!, 1, '颗')).toBeCloseTo(1 / 3)
+    expect(dietServeQtyToShown(dates!, 1, '颗')).toBe(3)
+    expect(dietFoodPortion(dates!, 1)).toBe('3 颗')
+    const avocado = dietFoods().find((food) => food.name === '牛油果')
+    expect(dietEditorUnits(avocado!)).toEqual(['份', '个'])
+    expect(dietEditorToServeQty(avocado!, 1, '个')).toBe(2)
+    expect(dietFoodPortion(avocado!, 1)).toBe('0.5 个')
+    const nuts = dietFoods().find((food) => food.name === '混合坚果')
+    expect(dietEditorUnits(nuts!)).toEqual(['小把'])
+    expect(dietEditorToServeQty(nuts!, 1, '小把')).toBe(1)
+  })
+
+  it('没有克数参考的食物不提供克，有克数参考的 1 份等于参考克数', () => {
+    for (const food of dietFoods()) {
+      const units = dietEditorUnits(food)
+      const serve = dietServeMeasure(food.serve)
+      expect(units.includes('毫升')).toBe(false)
+      if (!serve.unit.includes('克')) expect(units.includes('克')).toBe(false)
+      expect(dietEditorStops(units[0]).at(-1)).toBe(units[0] === '克' ? 500 : 12)
+      if (serve.unit.includes('克')) {
+        expect(units).toEqual(['份', '克'])
+        expect(dietEditorStops('克').at(-1)).toBe(500)
+        expect(dietServeQtyToShown(food, 1, '克')).toBe(serve.amount)
+        expect(dietEditorToServeQty(food, serve.amount, '克')).toBeCloseTo(1)
+        expect(dietFoodPortion(food, 1)).toBe(`${serve.amount} 克`)
+      } else if (units.includes('份')) {
+        expect(dietEditorToServeQty(food, 1, '份')).toBe(1)
+        expect(dietEditorToServeQty(food, serve.amount, serve.unit)).toBeCloseTo(1)
+      } else {
+        expect(dietEditorToServeQty(food, 1, units.includes('中') ? '中' : serve.unit)).toBe(1)
+      }
+    }
   })
 
   it('食材日均等于各天合计的平均，不改写模板标注', () => {

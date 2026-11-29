@@ -110,15 +110,86 @@ export function dietPlanMatches(plan: DietPlan, filter: string): boolean {
   return plan.cat.includes(filter)
 }
 
+/** 全部：推荐单独成组，其余进「更多」。某个分类：匹配的计划都列出，推荐位不再被藏起来。 */
+export function dietPlanGallery(plans: readonly DietPlan[], featuredIds: readonly string[], filter: string): { featured: DietPlan[]; more: DietPlan[] } {
+  const featuredSet = new Set(featuredIds)
+  const featured = filter === '全部' ? plans.filter((plan) => featuredSet.has(plan.id)) : []
+  const more = plans.filter((plan) => dietPlanMatches(plan, filter) && (filter !== '全部' || !featuredSet.has(plan.id)))
+  return { featured, more }
+}
+
 export function dietSlotItems(day: DietDay, slot: DietMealSlot): DietFoodUse[] {
   return day[slot] ?? []
 }
 
+export const DIET_COUNT_MAX = 12
+export const DIET_GRAM_MAX = 500
+
+export function dietServeMeasure(serve: string): { amount: number; unit: string } {
+  const text = serve.trim()
+  const half = /^半\s*(.*)$/.exec(text)
+  if (half) return { amount: 0.5, unit: half[1].trim() || '份' }
+  const match = /^([0-9.]+)\s*(.*)$/.exec(text)
+  if (!match) return { amount: 1, unit: '' }
+  const amount = Number(match[1])
+  return { amount: Number.isFinite(amount) && amount > 0 ? amount : 1, unit: match[2].trim() }
+}
+
+/** 编辑器能算清的单位。克、毫升只在参考量本身就是这个单位时出现。 */
+export function dietEditorUnits(food: DietFood): string[] {
+  const serve = dietServeMeasure(food.serve)
+  if (serve.unit === '个' && serve.amount === 1) {
+    const extra = food.units.filter((unit) => unit !== '个' && unit !== '克' && unit !== '毫升')
+    return ['小', '中', '大', ...extra]
+  }
+  if (serve.unit.includes('克')) return ['份', '克']
+  const base = serve.unit || '份'
+  if (serve.amount === 1 || base === '份') return [base]
+  return ['份', base]
+}
+
+export function dietEditorStops(unit: string): number[] {
+  const max = unit === '克' ? DIET_GRAM_MAX : DIET_COUNT_MAX
+  return Array.from({ length: max + 1 }, (_, n) => n)
+}
+
+function formatMeasure(value: number): string {
+  const rounded = Math.round(value * 100) / 100
+  if (Math.abs(rounded - Math.round(rounded)) < 0.001) return String(Math.round(rounded))
+  return String(rounded)
+}
+
+/** 滚轮上的数换成食物库的份数。份、小、中、大的 1 就是目录里的 1 份；克和「3颗」这类按参考量拆开。 */
+export function dietEditorToServeQty(food: DietFood, shown: number, unit: string): number {
+  if (!(shown > 0)) return 0
+  if (unit === '份' || unit === '小' || unit === '中' || unit === '大') return shown
+  const serve = dietServeMeasure(food.serve)
+  if (unit === '克') {
+    if (!serve.unit.includes('克')) return 0
+    return shown / serve.amount
+  }
+  if (unit === serve.unit && serve.amount > 0) return shown / serve.amount
+  return shown
+}
+
+/** 已保存的份数换成滚轮上的数。 */
+export function dietServeQtyToShown(food: DietFood, serveQty: number, unit: string): number {
+  const safe = Number.isFinite(serveQty) && serveQty > 0 ? serveQty : 0
+  if (unit === '份' || unit === '小' || unit === '中' || unit === '大') return safe
+  const serve = dietServeMeasure(food.serve)
+  if (unit === '克') {
+    if (!serve.unit.includes('克')) return safe
+    return safe * serve.amount
+  }
+  if (unit === serve.unit && serve.amount > 0) return safe * serve.amount
+  return safe
+}
+
 export function dietFoodPortion(food: DietFood, qty: number): string {
-  const match = /^([0-9.]+)(.*)$/.exec(food.serve)
-  if (match && match[2].includes('克')) return `${Math.round(Number(match[1]) * qty)} 克`
-  if (match && match[2].trim()) return `${qty} ${match[2].trim()}`
-  return `${qty} 份`
+  const serve = dietServeMeasure(food.serve)
+  if (!serve.unit) return `${formatMeasure(qty)} 份`
+  if (serve.unit.includes('克')) return `${Math.round(serve.amount * qty)} 克`
+  return `${formatMeasure(serve.amount * qty)} ${serve.unit}`
 }
 
 export function dietLine(item: DietFoodUse, foods?: readonly DietFood[]): DietLine | null {
