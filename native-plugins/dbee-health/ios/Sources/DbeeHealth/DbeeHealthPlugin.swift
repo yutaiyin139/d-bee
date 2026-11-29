@@ -212,7 +212,7 @@ public class DbeeHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
         latest(.bodyMass, unit: .gramUnit(with: .kilo), key: "weightKg")
         latest(.bodyFatPercentage, unit: .percent(), key: "bodyFatPct", scale: 100)
-        let glucoseUnit = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).dividing(by: .liter())
+        let glucoseUnit = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: HKUnit.liter())
         latest(.bloodGlucose, unit: glucoseUnit, key: "glucoseMmol")
 
         if let diet = HKObjectType.quantityType(forIdentifier: .dietaryEnergyConsumed) {
