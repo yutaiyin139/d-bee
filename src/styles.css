@@ -241,6 +241,53 @@ select {
   padding: 26px 0 14px;
 }
 
+.bee-mark {
+  width: 54px;
+  height: 54px;
+  border-radius: 17px;
+  background: var(--honey-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+.bee-mark svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* 键盘弹出时品牌收成一行，把登录按钮留在键盘上方。输入框尺寸不变。 */
+.page.auth-typing .hero {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 8px;
+}
+
+.page.auth-typing .bee-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.page.auth-typing .bee-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.page.auth-typing .hero h1 {
+  font-size: 18px;
+}
+
+.page.auth-typing .hero p,
+.page.auth-typing .auth-note {
+  display: none;
+}
+
 /* ── 首页顶部：应用名 + 日期导航 + 周历 ── */
 
 .dash-head {
@@ -3145,3 +3192,114 @@ select {
   position: relative;
   top: -1px;
 }
+
+/* ── 计划页 ── */
+.plan-page .hero h1 { margin-bottom: 6px; }
+.plan-kicker { display: block; color: var(--honey-dark); font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+.plan-custom, .plan-running, .plan-card { display: block; width: 100%; text-align: left; margin-bottom: 12px; }
+.plan-card { overflow: hidden; padding: 0 18px 18px; }
+.plan-cover { display: block; width: calc(100% + 36px); max-width: none; height: 168px; margin: 0 -18px 12px; object-fit: cover; background: #f3e6c8; }
+.plan-hero .plan-cover { width: 100%; height: 196px; margin: 0 0 12px; border-radius: 16px; }
+.plan-source { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
+.plan-source span { margin-right: 6px; color: var(--honey-deep, #8a5a12); font-weight: 650; }
+.plan-custom h2, .plan-card strong, .plan-running strong, .plan-hero h2 { display: block; margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
+.plan-custom p, .plan-card p, .plan-hero p { margin: 0 0 10px; color: var(--ink-3); font-size: 13px; line-height: 1.6; }
+.plan-duration { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.plan-duration button { width: 32px; height: 32px; border-radius: 10px; background: var(--honey-soft, #faeeda); color: var(--honey-dark); font-size: 18px; }
+.plan-filters { display: flex; gap: 8px; overflow-x: auto; margin: 8px 0 14px; padding-bottom: 2px; }
+.plan-filters button { flex: 0 0 auto; border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 12px; color: var(--ink-3); background: #fff; }
+.plan-filters button.is-on { border-color: var(--honey); background: var(--honey-soft, #faeeda); color: var(--honey-dark); font-weight: 700; }
+.plan-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.plan-badges span { font-size: 12px; color: var(--ink-2, #5c564e); background: var(--honey-soft, #faeeda); border-radius: 999px; padding: 4px 8px; }
+.plan-hero { margin-bottom: 12px; }
+.plan-evidence p { margin: 6px 0 0; color: var(--ink-3); font-size: 13px; line-height: 1.7; }
+.plan-days { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; }
+.plan-days button { flex: 0 0 auto; min-width: 54px; border-radius: 14px; border: 1px solid var(--line); background: #fff; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; color: var(--ink-3); }
+.plan-days button.is-on { border-color: var(--honey); background: var(--honey-soft, #faeeda); color: var(--honey-dark); }
+.plan-days strong { font-size: 16px; }
+.plan-days em { font-style: normal; font-size: 11px; }
+.plan-macro { margin-bottom: 12px; }
+.plan-macro-head, .plan-meal-head, .plan-today-head, .plan-today-meal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.plan-track { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: #f3efe6; margin: 8px 0; }
+.plan-track i:nth-child(1) { background: #7da66a; }
+.plan-track i:nth-child(2) { background: #e6a43b; }
+.plan-track i:nth-child(3) { background: #c99075; }
+.plan-legend { display: flex; flex-wrap: wrap; gap: 8px 12px; color: var(--ink-3); font-size: 12px; }
+.plan-meal { margin-bottom: 10px; }
+.plan-meal-head span, .plan-row span, .plan-food-pick span { display: block; color: var(--ink-3); font-size: 12px; }
+.plan-row, .plan-food-pick { display: flex; width: 100%; text-align: left; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.plan-row-main { text-align: left; }
+.plan-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.plan-top h1 { font-size: 18px; margin: 0; }
+.plan-search { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--line); padding: 0 12px; margin-bottom: 10px; background: #fff; }
+.plan-detail-page { padding-left: 0; padding-right: 0; background: #f6f3ee; }
+.plan-detail-cover { position: relative; min-height: 252px; padding: calc(18px + var(--safe-area-inset-top, env(safe-area-inset-top))) 18px 22px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff8e8; background: #cbb89a center/cover no-repeat; }
+.plan-detail-cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(24,18,12,.28), rgba(24,18,12,.72)); }
+.plan-detail-cover > * { position: relative; z-index: 1; }
+.plan-detail-cover h1 { margin: 12px 0 0; max-width: 18em; color: #fff; font-size: 26px; line-height: 1.3; letter-spacing: -.4px; }
+.plan-back { width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.92); color: #2a2723; font-size: 26px; line-height: 1; }
+.plan-detail-cover .plan-back { position: absolute; top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top))); left: 14px; z-index: 2; }
+.plan-back.plain { background: transparent; color: inherit; }
+.plan-detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-detail-tags span { padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.38); font-size: 12px; }
+.plan-detail-desc { margin: 14px 18px 0; color: var(--ink-2, #5c564e); font-size: 14px; line-height: 1.7; }
+.plan-stat-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 18px 0; }
+.plan-stat-row span { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 12px; font-weight: 700; }
+.plan-stat-row .is-gain { color: #2f8a55; }
+.plan-detail-page .plan-evidence, .plan-detail-page .plan-days, .plan-detail-page .plan-macro, .plan-detail-page .plan-meal-block, .plan-detail-page .notice { margin-left: 18px; margin-right: 18px; }
+.plan-meal-block { margin-top: 18px; }
+.plan-meal-block .plan-meal-head strong { display: block; font-size: 18px; }
+.plan-meal-block .plan-meal-head small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 11px; }
+.plan-add { width: 32px; height: 32px; margin-left: auto; border-radius: 50%; background: var(--honey); color: #4a3208; font-size: 22px; line-height: 1; }
+.plan-food-list { position: relative; margin-top: 6px; padding-left: 22px; }
+.plan-food-list::before { content: ""; position: absolute; left: 6px; top: 18px; bottom: 18px; border-left: 2px dashed #d8cab2; }
+.plan-food-row { display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.plan-food-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+.plan-food-copy { min-width: 0; }
+.plan-food-copy strong, .plan-editor-title h2 { display: block; font-size: 16px; }
+.plan-food-copy span { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
+.food-thumb { width: 36px; height: 36px; flex: 0 0 auto; border-radius: 12px; object-fit: cover; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; color: var(--honey-dark); font-weight: 700; font-size: 14px; }
+.food-thumb.is-round { border-radius: 50%; }
+.plan-food-actions { display: flex; gap: 6px; }
+.plan-food-actions button { width: 34px; height: 34px; border: 1px solid #e6dccb; border-radius: 12px; background: rgba(255,255,255,.8); color: var(--honey-dark); display: grid; place-items: center; }
+.plan-food-actions button.is-danger { color: #d05c4e; }
+.plan-food-actions svg, .plan-search-bar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.plan-cta-space { height: 78px; }
+.plan-cta { position: fixed; z-index: 25; left: 50%; transform: translateX(-50%); bottom: calc(74px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom))); width: min(calc(100% - 36px), 444px); min-height: 54px; border-radius: 18px; background: var(--honey); color: var(--honey-btn-ink); font-size: 16px; font-weight: 700; box-shadow: 0 12px 28px rgba(150, 96, 10, .22); }
+.plan-cta.in-sheet { position: static; transform: none; width: calc(100% - 32px); margin: 4px 16px 16px; display: grid; gap: 2px; }
+.plan-cta small { display: block; font-size: 12px; font-weight: 500; opacity: .75; }
+.plan-search-page .plan-top h1 { flex: 1; text-align: center; font-size: 20px; }
+.plan-search-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink-3); }
+.plan-search-bar input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; }
+.plan-search-list { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.plan-search-row { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.plan-search-row:last-child { border-bottom: 0; }
+.plan-editor { padding-top: 8px; background: #f7f4ef; }
+.plan-editor-head { display: grid; grid-template-columns: 38px 1fr 38px; align-items: center; padding: 12px 14px 8px; }
+.plan-editor-title { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+.plan-editor-title h2 { margin: 0; font-size: 18px; }
+.plan-editor-title .food-thumb { width: 28px; height: 28px; border-radius: 8px; }
+.plan-editor-close { width: 34px; height: 34px; border-radius: 50%; background: #efeae2; font-size: 22px; }
+.plan-editor-macros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px 10px 14px; text-align: center; }
+.plan-editor-macros strong { display: block; font-size: 18px; font-variant-numeric: tabular-nums; transition: transform .18s ease; }
+.plan-editor-macros span { color: var(--ink-3); font-size: 11px; }
+.plan-editor-readout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 16px 12px; }
+.plan-editor-readout div { min-height: 72px; border: 1px solid var(--line); border-radius: 16px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.plan-editor-readout strong { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.plan-editor-readout span { color: var(--ink-3); font-size: 12px; }
+.plan-picker { position: relative; height: 220px; margin: 0 16px 14px; display: grid; grid-template-columns: .9fr .9fr 1.2fr; }
+.plan-picker-lens { position: absolute; z-index: 0; left: 0; right: 0; top: 88px; height: 44px; border-radius: 14px; background: #e6e0d6; box-shadow: inset 0 0 0 1px rgba(42, 39, 35, .06); }
+.plan-wheel-scroll { position: relative; z-index: 1; height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent); }
+.plan-wheel-scroll::-webkit-scrollbar { display: none; }
+.plan-wheel-pad { height: 88px; }
+.plan-wheel-item { height: 44px; width: 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; color: #b7ad9f; font-size: 16px; font-variant-numeric: tabular-nums; }
+.plan-wheel-item.is-on { color: #2a2723; font-size: 22px; font-weight: 800; }
+.plan-cta:disabled { opacity: .4; }
+.plan-qty { margin-top: 12px; }
+.plan-qty-row { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.plan-qty-row button { width: 36px; height: 36px; border-radius: 10px; background: var(--honey-soft, #faeeda); }
+.plan-today { margin-bottom: 14px; }
+.plan-today-meal { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.plan-today-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; color: var(--ink-2, #5c564e); }
+.plan-food-pick.is-on { background: var(--honey-soft, #faeeda); border-radius: 10px; padding: 8px; }
+

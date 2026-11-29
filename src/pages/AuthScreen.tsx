@@ -35,6 +35,9 @@ export function AuthScreen({ onSignedIn, onOpenLegal, initialInviteCode = '' }: 
   // 原生端专用：连接自检面板（懒加载；Web 端恒为 null，分包不会被加载）
   const NativeDiagnostics = useNativeDiagnosticsEntry()
   const [channel, setChannel] = useState<Channel>('phone')
+  const [typing, setTyping] = useState(false)
+  const typingTimer = useRef<number | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -288,24 +291,39 @@ export function AuthScreen({ onSignedIn, onOpenLegal, initialInviteCode = '' }: 
     }
   }
 
+  useEffect(() => {
+    const el = pageRef.current
+    if (!el) return
+    const isField = (target: EventTarget | null): target is HTMLElement =>
+      target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+    const onIn = (e: globalThis.FocusEvent) => {
+      if (!isField(e.target)) return
+      if (typingTimer.current) window.clearTimeout(typingTimer.current)
+      setTyping(true)
+    }
+    const onOut = (e: globalThis.FocusEvent) => {
+      if (!isField(e.target)) return
+      if (isField(e.relatedTarget)) {
+        if (typingTimer.current) window.clearTimeout(typingTimer.current)
+        return
+      }
+      typingTimer.current = window.setTimeout(() => setTyping(false), 400)
+    }
+    el.addEventListener('focusin', onIn)
+    el.addEventListener('focusout', onOut)
+    return () => {
+      el.removeEventListener('focusin', onIn)
+      el.removeEventListener('focusout', onOut)
+      if (typingTimer.current) window.clearTimeout(typingTimer.current)
+    }
+  }, [])
+
   return (
     <div className="app-shell">
-      <div className="page">
+      <div ref={pageRef} className={typing ? 'page auth-typing' : 'page'}>
         <div className="page-top" />
         <div className="hero">
-          <div
-            style={{
-              width: 54,
-              height: 54,
-              borderRadius: 17,
-              background: 'var(--honey-soft)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 18,
-            }}
-            aria-hidden="true"
-          >
+          <div className="bee-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="30" height="30">
               <ellipse cx="12" cy="14.5" rx="6" ry="5" fill="var(--honey)" />
               <path d="M8 6.2c0-1.7 1.2-2.9 2.6-2.9s2.4 1.1 2.4 2.6M16 6.4c0-1.6-1-2.7-2.3-2.7" stroke="var(--honey-dark)" strokeWidth="1.5" fill="none" strokeLinecap="round" />
@@ -407,7 +425,7 @@ export function AuthScreen({ onSignedIn, onOpenLegal, initialInviteCode = '' }: 
             <button className="btn" disabled={busy || phoneCode.length < 4} onClick={submitPhoneLogin}>
               {busy ? <span className="spinner" /> : '登录 / 注册'}
             </button>
-            <div className="helper" style={{ textAlign: 'center', marginTop: 10 }}>
+            <div className="helper auth-note" style={{ textAlign: 'center', marginTop: 10 }}>
               未注册的手机号将自动创建账号
             </div>
           </>

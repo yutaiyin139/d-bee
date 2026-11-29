@@ -97,7 +97,8 @@ export interface DeviceCatalogItem {
 /**
  * 健康应用目录。status 是唯一扩展点：未来接 SDK 只改状态，不改 UI 结构。
  * 🔴 2026-11-15 用户拍板：Apple 已真机验证 → available；华为/小米资质与 SDK
- *    逐个推进中 → in_progress（零假功能，不标「现在可连接」）；vivo/OPPO 暂缓合作申请。
+ *    逐个推进中 → in_progress（零假功能，不标「现在可连接」）；OPPO 暂缓合作申请。
+ *    2026-11-28：vivo 健康卡片四端删除，目录不再列出。
  */
 export const HEALTH_APP_CATALOG: DeviceCatalogItem[] = [
   { key: 'apple', label: 'Apple 健康', status: 'available', note: '真同步 · iOS · 已真机验证' },
@@ -110,7 +111,6 @@ export const HEALTH_APP_CATALOG: DeviceCatalogItem[] = [
   { key: 'health_connect', label: '系统健康（Health Connect）', status: 'in_progress', note: '安卓 · 一次连接通吃穿戴设备' },
   { key: 'huawei', label: '华为运动健康', status: 'in_progress', note: '资质与 SDK 逐个推进' },
   { key: 'xiaomi', label: '小米运动健康', status: 'in_progress', note: '资质与 SDK 逐个推进' },
-  { key: 'vivo', label: 'vivo 健康', status: 'guided', note: '暂缓 · 后续启动合作申请' },
   { key: 'oppo', label: 'OPPO 健康', status: 'guided', note: '暂缓 · 后续启动合作申请' },
   // WX-1~WX-3（2026-11-17）：网关解密 + 小程序主动同步已落地源码，
   // 但 status 保持 planned —— 须真机验收（上传体验版 + 对齐微信运动榜单）后才改 available（D7 零假绿）。
@@ -230,7 +230,7 @@ export const SMART_DEVICE_FUTURE_NOTE = '不在这里逐个配对。设备数据
  *
  * 🔴 诚实原则：D-Bee 不直连手表硬件，只读系统健康平台（已拍板决策）。
  * 这里每个手表品牌的「绑定」= 连接其对应的系统健康应用（与 HEALTH_APP_CATALOG 同一真源），
- * 绝不提供「扫码绑定硬件」的假按钮。5 品牌顺序对齐竞品图，但状态复用真目录。
+ * 绝不提供「扫码绑定硬件」的假按钮。状态复用真目录。vivo 健康卡片已删除，手表列表不再单列 VIVO Watch。
  */
 export interface WatchCatalogItem {
   /** 映射到 HEALTH_APP_CATALOG 的 key */
@@ -244,7 +244,6 @@ export const WATCH_CATALOG: WatchCatalogItem[] = [
   { key: 'oppo', label: 'OPPO Watch', statusNote: '合作申请暂缓 · 生态对接待启动' },
   { key: 'huawei', label: 'HUAWEI WATCH', statusNote: '资质与 SDK 逐个推进中' },
   { key: 'apple', label: 'Apple Watch', statusNote: '连接 Apple 健康后自动同步手表数据' },
-  { key: 'vivo', label: 'VIVO Watch', statusNote: '合作申请暂缓 · 生态对接待启动' },
   { key: 'xiaomi', label: 'XIAOMI WATCH', statusNote: '资质与 SDK 逐个推进中' },
 ]
 

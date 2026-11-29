@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { cloud } from './cloud'
-import { IconChart, IconMe, IconToday } from './components/Icons'
+import { IconChart, IconMe, IconPlan, IconToday } from './components/Icons'
 import { getProfile } from './lib/api'
 import type { Profile } from './types'
 import type { DocId } from './content/legal'
 import { readLegalFromUrl, syncLegalUrl } from './lib/legalRoute'
 import { AuthScreen } from './pages/AuthScreen'
 import { Dashboard } from './pages/Dashboard'
+import { PlanScreen } from './pages/PlanScreen'
 import { LegalPage } from './pages/LegalPage'
 import { Onboarding } from './pages/Onboarding'
 import { PaywallSheet } from './pages/PaywallSheet'
@@ -18,7 +19,7 @@ import { errText } from './lib/errmsg'
 import { rescheduleIfPermitted, cancelAllNotifications } from './lib/notifications'
 
 type Stage = 'loading' | 'auth' | 'onboarding' | 'main'
-type Tab = 'today' | 'report' | 'me'
+type Tab = 'today' | 'plan' | 'report' | 'me'
 
 /** 从 URL 读取邀请码（?invite=CODE），好友分享链接落地时自动带入注册 */
 function readInviteFromUrl(): string {
@@ -253,7 +254,8 @@ function AppInner({ onOpenLegal }: { onOpenLegal: (id: DocId) => void }) {
 
   return (
     <div className="app-shell">
-      {tab === 'today' && <Dashboard profile={profile} onOpenLegal={onOpenLegal} />}
+      {tab === 'today' && <Dashboard profile={profile} onOpenLegal={onOpenLegal} onOpenPlan={() => setTab('plan')} />}
+      {tab === 'plan' && <PlanScreen profile={profile} />}
       {tab === 'report' && <ReportScreen profile={profile} />}
       {tab === 'me' && (
         <ProfileScreen
@@ -270,6 +272,10 @@ function AppInner({ onOpenLegal }: { onOpenLegal: (id: DocId) => void }) {
         <button className={tab === 'today' ? 'active' : ''} aria-current={tab === 'today' ? 'page' : undefined} onClick={() => setTab('today')}>
           <IconToday active={tab === 'today'} />
           今日
+        </button>
+        <button className={tab === 'plan' ? 'active' : ''} aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => setTab('plan')}>
+          <IconPlan active={tab === 'plan'} />
+          计划
         </button>
         <button className={tab === 'report' ? 'active' : ''} aria-current={tab === 'report' ? 'page' : undefined} onClick={() => setTab('report')}>
           <IconChart active={tab === 'report'} />

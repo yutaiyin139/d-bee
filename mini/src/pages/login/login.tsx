@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useLoad } from '@tarojs/taro'
 import { IconBee } from '../../components/Icons'
@@ -36,6 +36,8 @@ function leaveAfterLogin() {
 export default function Login() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [typing, setTyping] = useState(false)
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // 手机号登录态
   const [phone, setPhone] = useState('')
@@ -56,6 +58,19 @@ export default function Login() {
 
   const native = canNativeSignIn()
   const platform = currentPlatformName()
+
+  useEffect(() => () => {
+    if (typingTimer.current) clearTimeout(typingTimer.current)
+  }, [])
+
+  function focusField() {
+    if (typingTimer.current) clearTimeout(typingTimer.current)
+    setTyping(true)
+  }
+
+  function blurField() {
+    typingTimer.current = setTimeout(() => setTyping(false), 400)
+  }
 
   useLoad(async () => {
     // 分享卡片落地的邀请码：预填并标记为「已识别」（对齐主工程 initialInviteCode）
@@ -182,10 +197,10 @@ export default function Login() {
   }
 
   return (
-    <View className='login'>
+    <View className={typing ? 'login is-typing' : 'login'}>
       <View className='brand'>
         <View className='brand-logo'>
-          <IconBee size={54} />
+          <IconBee size={typing ? 36 : 54} />
         </View>
         <Text className='title'>自律蜜蜂</Text>
         <Text className='tagline'>拍一张照片，就知道这餐吃了多少热量。</Text>
@@ -212,6 +227,8 @@ export default function Login() {
               type='number'
               placeholder='手机号'
               value={phone}
+              onFocus={focusField}
+              onBlur={blurField}
               onInput={(e) => setPhone(e.detail.value)}
             />
             <View className='code-row'>
@@ -220,6 +237,8 @@ export default function Login() {
                 type='number'
                 placeholder='验证码'
                 value={code}
+                onFocus={focusField}
+                onBlur={blurField}
                 onInput={(e) => setCode(e.detail.value)}
               />
               <Button className='send-btn' loading={sending} disabled={sending} onClick={onSendOtp}>
@@ -244,6 +263,8 @@ export default function Login() {
                 placeholder='邀请码（选填）'
                 value={inviteCode}
                 maxlength={INVITE_CODE_MAX}
+                onFocus={focusField}
+                onBlur={blurField}
                 onInput={(e) => onInviteInput(e.detail.value)}
               />
             )}

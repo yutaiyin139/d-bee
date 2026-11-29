@@ -44,6 +44,16 @@ export function IconPlus({ color = 'currentColor' }: { color?: string }) {
   )
 }
 
+export function IconPlan({ active }: IconProps) {
+  const c = active ? 'var(--honey-dark)' : 'currentColor'
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4" y="3.5" width="16" height="17" rx="2.5" stroke={c} strokeWidth="1.7" />
+      <path d="M8 3.5v3M16 3.5v3M4 9h16M8 13h5M8 16.5h8" stroke={c} strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function IconChart({ active }: IconProps) {
   const c = active ? 'var(--honey-dark)' : 'currentColor'
   return (

@@ -1,0 +1,520 @@
+import { useEffect, useRef, useState } from 'react'
+import { Image, Input, ScrollView, Text, View } from '@tarojs/components'
+import Taro, { useDidShow } from '@tarojs/taro'
+import {
+  DIET_FOOD_PHOTOS, DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
+  buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
+  dietPlanFoodDaily, dietPlanMatches, dietPlanRemoveFood, dietPlanReplaceFood,
+  dietSearchFoods, dietSlotItems,
+  type DietFood, type DietMealSlot, type DietPlan, type DietPlanRun,
+} from '@dbee/shared'
+import { getProfile, type Profile } from '../../lib/api'
+import { dietAssetUrl, dietFoodPhotoUrl } from '../../lib/dietAsset'
+import { endDietRun, fetchActiveDietRun, fetchDietCatalog, saveDietRunSnapshot, startDietRun } from '../../lib/dietPlanRemote'
+import { GOAL_LABELS } from '../../lib/nutrition'
+import { AppTabBar } from '../../components/AppTabBar'
+import './plan.scss'
+
+type ViewName = 'gallery' | 'detail' | 'search'
+
+interface FoodContext {
+  slot: DietMealSlot
+  index: number | null
+}
+
+const COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+const FRACTIONS = [
+  { label: '—', value: 0 },
+  { label: '1/8', value: 1 / 8 },
+  { label: '1/4', value: 1 / 4 },
+  { label: '1/3', value: 1 / 3 },
+  { label: '1/2', value: 1 / 2 },
+  { label: '2/3', value: 2 / 3 },
+  { label: '3/4', value: 3 / 4 },
+]
+
+function serveMeasure(serve: string): { amount: number; unit: string } {
+  const match = /^(\d+(?:\.\d+)?)\s*(.+)$/.exec(serve.trim())
+  if (!match) return { amount: 1, unit: '' }
+  return { amount: Number(match[1]) || 1, unit: match[2].trim() }
+}
+
+function editorUnits(food: DietFood): string[] {
+  if (food.units.includes('个') || serveMeasure(food.serve).unit === '个') {
+    return ['小', '中', '大', ...food.units.filter((item) => item !== '个')]
+  }
+  return [...food.units]
+}
+
+function normalizeEditorUnit(food: DietFood, unit: string): string {
+  const list = editorUnits(food)
+  if (list.includes(unit)) return unit
+  if ((unit === '个' || unit === '') && list.includes('中')) return '中'
+  return list[0] || '份'
+}
+
+function splitAmount(qty: number): { count: number; fraction: number } {
+  const safe = Math.max(0, qty)
+  let count = Math.min(COUNTS[COUNTS.length - 1], Math.floor(safe + 1e-6))
+  const rest = safe - count
+  let fraction = 0
+  let gap = Number.POSITIVE_INFINITY
+  for (const item of FRACTIONS) {
+    const next = Math.abs(item.value - rest)
+    if (next < gap) {
+      gap = next
+      fraction = item.value
+    }
+  }
+  if (1 - rest + 1e-6 < gap && count < COUNTS[COUNTS.length - 1]) {
+    count += 1
+    fraction = 0
+  }
+  return { count, fraction }
+}
+
+function formatTotal(value: number): string {
+  const rounded = Math.round(value * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded)
+}
+
+function wheelRowPx(): number {
+  const width = Taro.getSystemInfoSync().windowWidth || 375
+  return (88 * width) / 750
+}
+
+export default function PlanPage() {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [filter, setFilter] = useState('全部')
+  const [customDays, setCustomDays] = useState(7)
+  const [view, setView] = useState<ViewName>('gallery')
+  const [draft, setDraft] = useState<DietPlan | null>(null)
+  const [dayIndex, setDayIndex] = useState(0)
+  const [context, setContext] = useState<FoodContext | null>(null)
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<DietFood | null>(null)
+  const [qty, setQty] = useState(1)
+  const [unit, setUnit] = useState('份')
+  const [message, setMessage] = useState('')
+  const [foods, setFoods] = useState<DietFood[]>([])
+  const [templates, setTemplates] = useState<DietPlan[] | null>(null)
+  const [featuredIds, setFeaturedIds] = useState<string[]>([])
+  const [run, setRun] = useState<DietPlanRun | null>(null)
+  const [followsRun, setFollowsRun] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const viewRef = useRef<ViewName>('gallery')
+  viewRef.current = view
+
+  useDidShow(() => {
+    void (async () => {
+      try {
+        const [catalog, active, nextProfile] = await Promise.all([
+          fetchDietCatalog(),
+          fetchActiveDietRun(),
+          getProfile().catch(() => null),
+        ])
+        setFoods(catalog.foods)
+        setTemplates(catalog.plans)
+        setFeaturedIds(catalog.featuredIds)
+        setProfile(nextProfile)
+        if (viewRef.current === 'gallery') {
+          setRun(active)
+          setMessage('')
+        }
+      } catch (e) {
+        if (viewRef.current === 'gallery') {
+          setMessage(e instanceof Error ? e.message : '读取计划目录失败')
+          setTemplates((current) => current ?? [])
+        }
+      } finally {
+        setLoading(false)
+      }
+    })()
+  })
+
+  const featured = (templates ?? []).filter((plan) => featuredIds.includes(plan.id))
+  const more = (templates ?? []).filter((plan) => !featuredIds.includes(plan.id) && dietPlanMatches(plan, filter))
+  const showFeatured = filter === '全部'
+
+  function openPlan(plan: DietPlan) {
+    const active = Boolean(run && run.plan.id === plan.id)
+    const source = active && run ? run.plan : plan
+    const cover = source.image || templates?.find((item) => item.id === source.id)?.image || ''
+    setDraft(cloneDietPlan(cover === source.image ? source : { ...source, image: cover }))
+    setFollowsRun(active)
+    setDayIndex(0)
+    setMessage('')
+    setView('detail')
+  }
+
+  function openCustom() {
+    const goalKey = profile?.goal === 'keep' || profile?.goal === 'gain' || profile?.goal === 'lose' ? profile.goal : 'lose'
+    const plan = buildCustomDietPlan({
+      days: customDays,
+      goalLabel: GOAL_LABELS[goalKey],
+      dailyBudget: profile?.daily_calorie_target ?? null,
+    })
+    if (!plan) {
+      setMessage('还没有每日热量预算。先在「我的」里完善身体数据，再生成参考食谱。')
+      return
+    }
+    setMessage('')
+    setDraft(cloneDietPlan(plan))
+    setFollowsRun(false)
+    setDayIndex(0)
+    setView('detail')
+  }
+
+  function remember(next: DietPlan) {
+    setDraft(next)
+    if (followsRun && run && run.plan.id === next.id) {
+      const saved = { ...run, plan: next }
+      setRun(saved)
+      void saveDietRunSnapshot(next).catch(() => setMessage('修改还没保存到账号，请稍后重试'))
+    }
+  }
+
+  function startPlan() {
+    if (!draft) return
+    void startDietRun(draft).then((saved) => {
+      setRun(saved)
+      setDraft(cloneDietPlan(saved.plan))
+      setFollowsRun(true)
+      setMessage('已开始执行。今日页可以按这一天的食材记入，记入后才算吃过。')
+    }).catch((e) => setMessage(e instanceof Error ? e.message : '开始计划失败'))
+  }
+
+  function stopPlan() {
+    void endDietRun().then(() => {
+      setRun(null)
+      setFollowsRun(false)
+      setMessage('已结束这份计划。今天已经记入的饮食还在。')
+    }).catch((e) => setMessage(e instanceof Error ? e.message : '结束计划失败'))
+  }
+
+  function openSearch(slot: DietMealSlot, index: number | null) {
+    setContext({ slot, index })
+    setQuery('')
+    setPicked(null)
+    setQty(1)
+    setUnit('份')
+    setView('search')
+  }
+
+  function confirmFood() {
+    if (!draft || !context || !picked || qty <= 0) return
+    const item = { food: picked.id, qty, unit: unit || picked.units[0] || '份' }
+    const next = context.index == null
+      ? dietPlanAddFood(draft, dayIndex, context.slot, item)
+      : dietPlanReplaceFood(draft, dayIndex, context.slot, context.index, item)
+    remember(next)
+    setView('detail')
+  }
+
+  if (view === 'search' && draft && context) {
+    const matches = dietSearchFoods(query, foods)
+    const slotName = DIET_MEAL_SLOTS.find((slot) => slot.id === context.slot)?.name ?? '这一餐'
+    return (
+      <View className='page plan-page plan-search-page'>
+        <View className='plan-top'>
+          <View className='plan-back plain' onClick={() => { setPicked(null); setView('detail') }}>‹</View>
+          <Text className='plan-top-title'>搜索食物</Text>
+          <View className='plan-back plain' />
+        </View>
+        <View className='plan-search-bar'>
+          <Input value={query} placeholder={`搜索食物，添加${slotName}`} onInput={(e) => setQuery(e.detail.value)} />
+        </View>
+        <View className='plan-search-list'>
+          {matches.length === 0 ? <Text className='hint'>没有找到。试试「鸡蛋」或「米饭」。</Text> : null}
+          {matches.map((food) => (
+            <View className='plan-search-row' key={food.id}>
+              <FoodThumb food={food} round />
+              <View className='plan-food-copy'>
+                <Text className='plan-food-name'>{food.name}</Text>
+                <Text className='hint'>{food.kcal} 千卡 · {food.serve}</Text>
+              </View>
+              <View className='plan-add' onClick={() => { setPicked(food); setQty(1); setUnit(food.units[0] || '份') }}>+</View>
+            </View>
+          ))}
+        </View>
+        {picked ? (
+          <FoodEditor
+            key={picked.id}
+            food={picked}
+            qty={qty}
+            unit={unit}
+            confirmLabel={context.index == null ? '加入这一餐' : '替换这项'}
+            onQty={setQty}
+            onUnit={setUnit}
+            onClose={() => setPicked(null)}
+            onConfirm={confirmFood}
+          />
+        ) : null}
+        <View className='bottom-space' />
+        <AppTabBar active='plan' />
+      </View>
+    )
+  }
+
+  if (view === 'detail' && draft) {
+    const day = draft.meals[Math.min(dayIndex, draft.meals.length - 1)]
+    const totals = day ? dietDayTotals(day, foods) : { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+    const split = day ? dietMacroSplit(day, foods) : { kcal: 0, proteinPct: 0, carbPct: 0, fatPct: 0 }
+    const foodDaily = dietPlanFoodDaily(draft, foods)
+    const running = followsRun && run != null
+    const cover = draft.image ? dietAssetUrl(draft.image) : ''
+    return (
+      <View className='page plan-detail-page'>
+        <View className='plan-detail-cover' style={cover ? { backgroundImage: `url(${cover})` } : undefined}>
+          <View className='plan-back' onClick={() => { setMessage(''); setView('gallery') }}>‹</View>
+          <View className='plan-detail-tags'>
+            <Text>{draft.cat}</Text>
+            {draft.tag ? <Text>{draft.tag}</Text> : null}
+          </View>
+          <Text className='plan-cover-title'>{draft.title}</Text>
+        </View>
+        <Text className='plan-detail-desc'>{draft.desc}</Text>
+        <View className='plan-stat-row'>
+          <Text>{draft.days} 天</Text>
+          <Text>食材日均 {foodDaily} 千卡</Text>
+          {draft.expected ? <Text className='is-gain'>预计 {draft.expected}</Text> : <Text>每日预算 {draft.daily} 千卡</Text>}
+        </View>
+        <View className='card plan-evidence'>
+          <Text className='plan-food-name'>食谱依据</Text>
+          <Text className='hint'>{draft.evidence}</Text>
+          {draft.daily !== foodDaily ? <Text className='hint'>模板标注每日 {draft.daily} 千卡，食材逐项相加的日均是 {foodDaily} 千卡。页面以食材合计为准。</Text> : null}
+        </View>
+        <ScrollView scrollX className='plan-days'>
+          {draft.meals.map((_, index) => {
+            const mark = draft.marks.length ? draft.marks[index % draft.marks.length] : null
+            return (
+              <View key={index} className={dayIndex === index ? 'plan-day is-on' : 'plan-day'} onClick={() => setDayIndex(index)}>
+                <Text>Day</Text>
+                <Text className='plan-day-num'>{index + 1}</Text>
+                {mark ? <Text className='plan-day-mark'>{mark}</Text> : null}
+              </View>
+            )
+          })}
+        </ScrollView>
+        <View className='card plan-macro'>
+          <View className='plan-macro-head'>
+            <Text className='plan-food-name'>这一天的食材合计</Text>
+            <Text>{totals.kcal} 千卡</Text>
+          </View>
+          <View className='plan-track'>
+            <View style={{ width: `${split.proteinPct}%` }} />
+            <View style={{ width: `${split.carbPct}%` }} />
+            <View style={{ width: `${split.fatPct}%` }} />
+          </View>
+          <Text className='hint'>蛋白 {split.proteinPct}% · {totals.protein} 克　碳水 {split.carbPct}% · {totals.carbs} 克　脂肪 {split.fatPct}% · {totals.fat} 克</Text>
+        </View>
+        {day && DIET_MEAL_SLOTS.map((slot) => {
+          const items = dietSlotItems(day, slot.id)
+          if (slot.id === 'snack' && items.length === 0) return null
+          return (
+            <View className='plan-meal-block' key={slot.id}>
+              <View className='plan-meal-head'>
+                <View>
+                  <Text className='plan-food-name'>{slot.name}</Text>
+                  <Text className='hint'>{slot.time}</Text>
+                </View>
+                <View className='plan-add' onClick={() => openSearch(slot.id, null)}>+</View>
+              </View>
+              <View className='plan-food-list'>
+                {items.length === 0 ? <Text className='hint'>这一餐没有食材。</Text> : null}
+                {items.map((item, index) => {
+                  const line = dietLine(item, foods)
+                  const food = foods.find((row) => row.id === item.food)
+                  if (!line || !food) return <Text className='hint' key={index}>这项食材不在食物库里</Text>
+                  return (
+                    <View className='plan-food-row' key={`${item.food}-${index}`}>
+                      <View className='plan-food-main' onClick={() => openSearch(slot.id, index)}>
+                        <FoodThumb food={food} />
+                        <View className='plan-food-copy'>
+                          <Text className='plan-food-name'>{line.name}</Text>
+                          <Text className='hint'>{line.kcal} 千卡，{line.amount}</Text>
+                        </View>
+                      </View>
+                      <View className='plan-food-actions'>
+                        <View onClick={() => openSearch(slot.id, index)}>换</View>
+                        <View className='is-danger' onClick={() => remember(dietPlanRemoveFood(draft, dayIndex, slot.id, index))}>删</View>
+                      </View>
+                    </View>
+                  )
+                })}
+              </View>
+            </View>
+          )
+        })}
+        {message ? <Text className='hint plan-message'>{message}</Text> : null}
+        <View className='plan-cta-space' />
+        <View className='plan-cta' onClick={running ? stopPlan : startPlan}>{running ? '结束这份计划' : '开始执行'}</View>
+        <AppTabBar active='plan' />
+      </View>
+    )
+  }
+
+  return (
+    <View className='page plan-page'>
+      <Text className='plan-title'>计划</Text>
+      <Text className='hint'>{loading ? '正在从账号读取计划目录…' : `数据库里 ${templates?.length ?? 0} 份食谱。热量按食物库逐项相加。`}</Text>
+      {run ? (
+        <View className='card plan-running' onClick={() => openPlan(run.plan)}>
+          <Text className='plan-kicker'>正在执行</Text>
+          <Text className='plan-food-name'>{run.plan.title}</Text>
+          <Text className='hint'>从 {run.startedOn} 开始 · 查看这一份</Text>
+        </View>
+      ) : null}
+      <View className='card plan-custom'>
+        <Text className='plan-kicker'>用你的热量预算</Text>
+        <Text className='plan-title'>生成参考食谱</Text>
+        <Text className='hint'>周期只决定排几天。食材是固定的三天轮换，预算用档案里的 {profile?.daily_calorie_target ?? '—'} 千卡，不另估体重。</Text>
+        <View className='plan-duration'>
+          <Text>计划周期</Text>
+          <View onClick={() => setCustomDays((n) => Math.max(7, n - 1))}>−</View>
+          <Text className='plan-food-name'>{customDays} 天</Text>
+          <View onClick={() => setCustomDays((n) => Math.min(90, n + 1))}>+</View>
+        </View>
+        <View className='btn plan-generate' onClick={openCustom}>生成参考食谱</View>
+      </View>
+      {message ? <Text className='hint'>{message}</Text> : null}
+      <ScrollView scrollX className='plan-filters'>
+        {DIET_PLAN_FILTERS.map((item) => (
+          <View key={item} className={filter === item ? 'plan-filter is-on' : 'plan-filter'} onClick={() => setFilter(item)}>{item}</View>
+        ))}
+      </ScrollView>
+      {showFeatured ? (
+        <View>
+          <Text className='plan-kicker'>为你推荐 · {featured.length + more.length} 个计划</Text>
+          {featured.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openPlan(plan)} />)}
+        </View>
+      ) : null}
+      <Text className='plan-kicker'>{showFeatured ? '更多计划' : '匹配的计划'} · {templates == null ? '…' : `${more.length} 个计划`}</Text>
+      {templates != null && more.length === 0 ? <Text className='hint'>这个分类下没有计划。</Text> : null}
+      {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openPlan(plan)} />)}
+      <View className='bottom-space' />
+      <AppTabBar active='plan' />
+    </View>
+  )
+}
+
+function FoodThumb({ food, round = false }: { food: DietFood; round?: boolean }) {
+  const [failed, setFailed] = useState(false)
+  if (failed || !DIET_FOOD_PHOTOS.has(food.id)) {
+    return <View className={round ? 'food-thumb is-round' : 'food-thumb'}><Text>{food.name.slice(0, 1)}</Text></View>
+  }
+  return <Image className={round ? 'food-thumb is-round' : 'food-thumb'} src={dietFoodPhotoUrl(food.id)} mode='aspectFill' onError={() => setFailed(true)} />
+}
+
+function SnapWheel({ name, items, index, onIndex }: { name: string; items: string[]; index: number; onIndex: (index: number) => void }) {
+  const row = wheelRowPx()
+  const [scrollTop, setScrollTop] = useState(index * row)
+  useEffect(() => { setScrollTop(index * row) }, [name])
+  return (
+    <ScrollView
+      scrollY
+      className='plan-wheel-scroll'
+      scrollTop={scrollTop}
+      scrollWithAnimation
+      onScroll={(event) => {
+        const next = Math.max(0, Math.min(items.length - 1, Math.round(event.detail.scrollTop / row)))
+        if (next !== index) onIndex(next)
+      }}
+    >
+      <View className='plan-wheel-pad' />
+      {items.map((text, itemIndex) => (
+        <View
+          key={`${text}-${itemIndex}`}
+          className={itemIndex === index ? 'plan-wheel-item is-on' : 'plan-wheel-item'}
+          onClick={() => { setScrollTop(itemIndex * row); onIndex(itemIndex) }}
+        >{text}</View>
+      ))}
+      <View className='plan-wheel-pad' />
+    </ScrollView>
+  )
+}
+
+function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onConfirm }: {
+  food: DietFood
+  qty: number
+  unit: string
+  confirmLabel: string
+  onQty: (qty: number) => void
+  onUnit: (unit: string) => void
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const units = editorUnits(food)
+  const opened = splitAmount(qty)
+  const [countIndex, setCountIndex] = useState(Math.max(0, COUNTS.indexOf(opened.count)))
+  const [fractionIndex, setFractionIndex] = useState(Math.max(0, FRACTIONS.findIndex((item) => item.value === opened.fraction)))
+  const [unitIndex, setUnitIndex] = useState(Math.max(0, units.indexOf(normalizeEditorUnit(food, unit))))
+  const count = COUNTS[countIndex] ?? 0
+  const fraction = FRACTIONS[fractionIndex]?.value ?? 0
+  const pickedUnit = units[unitIndex] || units[0] || '份'
+  const amount = count + fraction
+  const kcal = Math.round(food.kcal * amount)
+  const protein = Math.round(food.protein * amount * 10) / 10
+  const carbs = Math.round(food.carbs * amount * 10) / 10
+  const fat = Math.round(food.fat * amount * 10) / 10
+
+  useEffect(() => {
+    if (amount <= 0) return
+    onQty(amount)
+    onUnit(pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大' ? '个' : pickedUnit)
+  }, [amount, pickedUnit])
+
+  return (
+    <View className='sheet-mask' onClick={onClose}>
+      <View className='sheet plan-editor' onClick={(event) => event.stopPropagation()}>
+        <View className='plan-editor-head'>
+          <View />
+          <View className='plan-editor-title'>
+            <FoodThumb food={food} />
+            <Text className='plan-food-name'>{food.name}</Text>
+          </View>
+          <View className='plan-editor-close' onClick={onClose}>×</View>
+        </View>
+        <View className='plan-editor-macros'>
+          <View><Text className='plan-macro-num'>{kcal}</Text><Text className='hint'>千卡</Text></View>
+          <View><Text className='plan-macro-num'>{protein} 克</Text><Text className='hint'>蛋白质</Text></View>
+          <View><Text className='plan-macro-num'>{carbs} 克</Text><Text className='hint'>碳水化合物</Text></View>
+          <View><Text className='plan-macro-num'>{fat} 克</Text><Text className='hint'>脂肪</Text></View>
+        </View>
+        <View className='plan-editor-readout'>
+          <View><Text className='plan-readout-num'>{formatTotal(amount)}</Text></View>
+          <View><Text className='plan-readout-num'>{pickedUnit}</Text><Text className='hint'>参考 {food.serve}</Text></View>
+        </View>
+        <View className='plan-picker'>
+          <View className='plan-picker-lens' />
+          <SnapWheel name={`${food.id}-count`} items={COUNTS.map(String)} index={countIndex} onIndex={setCountIndex} />
+          <SnapWheel name={`${food.id}-fraction`} items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} />
+          <SnapWheel name={`${food.id}-unit`} items={units} index={unitIndex} onIndex={setUnitIndex} />
+        </View>
+        <View className={amount <= 0 ? 'plan-cta in-sheet is-off' : 'plan-cta in-sheet'} onClick={() => { if (amount > 0) onConfirm() }}>
+          <Text>{confirmLabel}</Text>
+          <Text className='plan-cta-sub'>{kcal} 千卡</Text>
+        </View>
+      </View>
+    </View>
+  )
+}
+
+function PlanCard({ plan, foods, onOpen }: { plan: DietPlan; foods: DietFood[]; onOpen: () => void }) {
+  const foodDaily = dietPlanFoodDaily(plan, foods)
+  const cover = plan.image ? dietAssetUrl(plan.image) : ''
+  return (
+    <View className='card plan-card' onClick={onOpen}>
+      {cover ? <Image className='plan-cover' src={cover} mode='aspectFill' /> : null}
+      <Text className='plan-kicker'>{plan.cat}</Text>
+      <Text className='plan-food-name'>{plan.title}</Text>
+      <Text className='hint'>{plan.desc}</Text>
+      <Text className='plan-source'>依据 {plan.evidence}</Text>
+      <View className='plan-badges'>
+        <Text>{plan.days} 天</Text>
+        <Text>食材日均 {foodDaily} 千卡</Text>
+        {plan.expected ? <Text>模板预计 {plan.expected}</Text> : null}
+      </View>
+    </View>
+  )
+}

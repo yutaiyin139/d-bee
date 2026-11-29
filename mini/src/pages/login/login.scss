@@ -45,6 +45,45 @@
     }
   }
 
+  &.is-typing {
+    padding-top: 24px;
+
+    .brand {
+      flex-direction: row;
+      justify-content: center;
+      width: 100%;
+      gap: 16px;
+
+      .brand-logo {
+        width: 72px;
+        height: 72px;
+        border-radius: 22px;
+        margin-bottom: 0;
+      }
+
+      .title {
+        font-size: 36px;
+      }
+
+      .tagline,
+      .desc {
+        display: none;
+      }
+    }
+
+    .btn-primary {
+      margin-top: 28px;
+    }
+
+    .divider {
+      margin-top: 24px;
+    }
+
+    .form {
+      margin-top: 20px;
+    }
+  }
+
   .btn-primary {
     margin-top: 64px;
     width: 100%;

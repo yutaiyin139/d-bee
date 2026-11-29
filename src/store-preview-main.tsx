@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { cloud } from './cloud'
-import { IconChart, IconMe, IconToday } from './components/Icons'
+import { IconChart, IconMe, IconPlan, IconToday } from './components/Icons'
 import { Dashboard } from './pages/Dashboard'
 import { LogSheet } from './pages/LogSheet'
 import { PaywallSheet } from './pages/PaywallSheet'
@@ -104,7 +104,7 @@ function Screen() {
   }
 }
 
-type TabKey = 'today' | 'report' | 'me'
+type TabKey = 'today' | 'plan' | 'report' | 'me'
 
 function Tabbar({ active }: { active: TabKey }) {
   // 还原 App.tsx 的 tabbar 结构与类名（含真实图标组件），
@@ -114,6 +114,10 @@ function Tabbar({ active }: { active: TabKey }) {
       <button type="button" className={active === 'today' ? 'active' : ''}>
         <IconToday active={active === 'today'} />
         今日
+      </button>
+      <button type="button" className={active === 'plan' ? 'active' : ''}>
+        <IconPlan active={active === 'plan'} />
+        计划
       </button>
       <button type="button" className={active === 'report' ? 'active' : ''}>
         <IconChart active={active === 'report'} />

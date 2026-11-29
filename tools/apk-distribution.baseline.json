@@ -1,15 +1,15 @@
 {
   "_about": "Android APK 公网分发（待办清单 A7）就绪状态登记。建立于 2026-11-16，与 tools/release-readiness.baseline.json 同范式：本文件是【预期基线 + 生产侧状态的人工登记】，不是自动探测结果。App 备案状态 / 服务器静态目录 / 备案编号都在仓库之外，本地静态扫描无法获知，必须由发版人核对后更新。护栏 30 只保证：登记的 sha256/字节数/版本号与真实 APK 逐字一致、合规闸门未就绪时不被静默改成已就绪、下载页在备案编号缺失时不渲染假号。护栏全绿不等于可以分发。",
   "_why_in_git": "release/ 被 .gitignore 排除（APK 不入库），故分发所需的元数据与合规闸门状态必须另有入库载体，否则换机器或重装后无法复现「哪个包可发、为什么还不能发」。",
-  "updatedAt": "2026-11-23",
+  "updatedAt": "2026-11-29",
   "apk": {
-    "file": "release/D-Bee-1.7.9-vc31-dbee.cn-FORMAL-20261119.apk",
-    "versionName": "1.7.9",
-    "versionCode": 31,
+    "file": "release/D-Bee-0.8.0-vc33-dbee.cn-FORMAL-20261129.apk",
+    "versionName": "0.8.0",
+    "versionCode": 33,
     "packageName": "cn.com.dbee.app",
-    "bytes": 9800369,
-    "sha256": "59139461f1add10bdc519179bf901e9a325cc23fd514cf85fddb6b038731ab81",
-    "webEntry": "index-Bi5hyWXh.js",
+    "bytes": 25915320,
+    "sha256": "7c7e51dec9d343b0becdb0c941822aea5bd25f9c27a821a677ff5a5c76b915cc",
+    "webEntry": "index-CUV1pTGv.js",
     "applicationLabel": "自律蜜蜂",
     "minSdk": 26,
     "targetSdk": 36,
@@ -19,6 +19,20 @@
     "_verify_2026_11_19_vc30": "本包为【华为 P40「连接」无反应根因修复 + App 备案号落地】后重打的产物（已归档，未分发）。本机实测证据：① apksigner verify --print-certs = V2 Signer，证书 MD5 0abe7fc5005987ed9b6eae9a45fb9dc9（与既有签名一致，未换证书）；② aapt2 dump badging = cn.com.dbee.app / versionCode 30 / versionName 1.7.9 / targetSdkVersion 36 / application-label D-Bee；③ Python zipfile 比对 APK 内 assets/public（18 文件）与本地 dist：不一致 0、双向差集仅 cordova.js 与 cordova_plugins.js（Capacitor 注入，dist 中本就没有，属既有设计非缺失）；④ 解包全部 js 分包探针（UTF-8 直读，中文未转义故无需 \\uXXXX 解码）：App备案号「京ICP备2026075565号-3A」1 处、网站ICP「京ICP备2026075565号-2」1 处、华为中性 tip「本机型暂不支持自动同步步数」2 处、中性 label「手机健康数据」2 处、荣耀独立分支 android-other 2 处、端点 https://d-bee.cn 6 处、版本串 1.7.9 1 处；⑤ dexdump -d classes.dex 方法名实证 HC-3 异步加固已编入：createPermissionIntentAsync 86 次、buildPermissionIntent 8 次、deliverIntent 9 次、sdkStatusWithTimeout 91 次、clientWithTimeout 91 次（classes2.dex 为 0，插件在主 dex）；⑥ 门禁 31 文件 / 1467 项全绿（含 HW-1 华为修复 10 项断言 + 护栏 8 App 备案 8 项断言，均已做过红验证）。🔴🔴 铁律 #13 未满足：以上全部是【本机产物侧证据】，华为/小米真机安装验证与 App 备案号在真机页脚的肉眼可见确认仍为 0 次，不得宣称「已修复上线」。"
   },
   "supersededApks": [
+    {
+      "file": "release/D-Bee-1.7.9-vc31-dbee.cn-FORMAL-20261119.apk",
+      "bytes": 9800369,
+      "sha256": "59139461f1add10bdc519179bf901e9a325cc23fd514cf85fddb6b038731ab81",
+      "webEntry": "index-Bi5hyWXh.js",
+      "versionCode": 31,
+      "supersededAt": "2026-11-29",
+      "reason": "被 0.8.0 vc33 取代。vc31 是公开下载页上的 1.7.9 包，不含本轮饮食计划与蜜色开始按钮。",
+      "archived": {
+        "deletedAt": "2026-11-29",
+        "deletedBy": "登记 vc33 时本机 release/ 已无此文件（此前未入库，release/ 被 gitignore）",
+        "note": "本机没有 vc31 安装包副本。服务器上的旧包不由本次发布删除；下载页入口改为 vc33 之后，旧文件仍留在下载目录里。"
+      }
+    },
     {
       "file": "release/D-Bee-1.7.9-vc30-dbee.cn-FORMAL-20261119.apk",
       "bytes": 9800341,
@@ -83,7 +97,7 @@
   },
   "distribution": {
     "status": "published",
-    "publishedAt": "2026-11-23",
+    "publishedAt": "2026-11-29",
     "channel": "public_site",
     "downloadPath": "/download/",
     "publicUrl": "https://d-bee.cn/download/",

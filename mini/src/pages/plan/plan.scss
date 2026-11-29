@@ -1,0 +1,87 @@
+.plan-page {
+  padding: 32px 36px 200px;
+  background: #fbf8f1;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.plan-title { display: block; font-size: 44px; font-weight: 700; margin: 8px 0; color: #2a2723; }
+.plan-kicker { display: block; color: #b9740d; font-size: 24px; font-weight: 700; margin: 8px 0; }
+.plan-food-name { display: block; font-size: 32px; font-weight: 700; color: #2a2723; }
+.hint { display: block; color: #8a8175; font-size: 24px; line-height: 1.6; }
+.card { background: #fff; border: 1px solid #efe6d6; border-radius: 28px; padding: 28px; margin: 16px 0; }
+.plan-card { overflow: hidden; padding: 0 28px 28px; }
+.plan-cover { display: block; width: calc(100% + 56px); height: 336px; margin: 0 -28px 16px; background: #f3e6c8; }
+.plan-source { display: block; margin-top: 8px; color: #8a8175; font-size: 24px; line-height: 1.6; }
+.plan-badges { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.plan-badges Text { font-size: 22px; color: #5c564e; background: #faeeda; border-radius: 999px; padding: 6px 14px; }
+.plan-duration { display: flex; align-items: center; gap: 16px; margin: 16px 0; }
+.plan-duration View { width: 64px; height: 64px; line-height: 64px; text-align: center; border-radius: 20px; background: #faeeda; color: #b9740d; font-size: 36px; }
+.plan-generate { margin-top: 8px; text-align: center; }
+.plan-filters { white-space: nowrap; margin: 12px 0 20px; }
+.plan-filter { display: inline-block; margin-right: 12px; border: 1px solid #efe6d6; border-radius: 999px; padding: 12px 22px; font-size: 24px; color: #8a8175; background: #fff; }
+.plan-filter.is-on { border-color: #e6b15c; background: #faeeda; color: #b9740d; font-weight: 700; }
+
+.plan-detail-page { padding: 0 0 200px; background: #f6f3ee; min-height: 100vh; }
+.plan-detail-cover { position: relative; min-height: 504px; padding: 36px 36px 44px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff8e8; background: #cbb89a center/cover no-repeat; }
+.plan-cover-title { display: block; margin-top: 16px; color: #fff; font-size: 52px; font-weight: 700; line-height: 1.3; }
+.plan-detail-tags { display: flex; flex-wrap: wrap; gap: 12px; }
+.plan-detail-tags Text { padding: 6px 16px; border-radius: 999px; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.38); font-size: 22px; color: #fff; }
+.plan-back { position: absolute; top: 24px; left: 24px; width: 72px; height: 72px; line-height: 64px; text-align: center; border-radius: 50%; background: rgba(255,255,255,.92); color: #2a2723; font-size: 48px; }
+.plan-back.plain { position: static; background: transparent; }
+.plan-detail-desc { display: block; margin: 24px 36px 0; color: #5c564e; font-size: 28px; line-height: 1.7; }
+.plan-stat-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 36px 0; }
+.plan-stat-row Text { padding: 10px 20px; border-radius: 999px; background: #fff; border: 1px solid #efe6d6; font-size: 22px; font-weight: 700; color: #2a2723; }
+.plan-stat-row .is-gain { color: #2f8a55; }
+.plan-detail-page .card, .plan-detail-page .plan-meal-block, .plan-detail-page .plan-message { margin-left: 36px; margin-right: 36px; }
+.plan-days { white-space: nowrap; margin: 20px 0; padding-left: 36px; }
+.plan-day { display: inline-flex; flex-direction: column; align-items: center; min-width: 108px; margin-right: 12px; border-radius: 28px; border: 1px solid #efe6d6; background: #fff; padding: 12px 8px; color: #8a8175; font-size: 22px; }
+.plan-day.is-on { border-color: #e6b15c; background: #faeeda; color: #b9740d; }
+.plan-day-num { font-size: 32px; font-weight: 700; }
+.plan-day-mark { font-size: 20px; }
+.plan-macro-head, .plan-meal-head { display: flex; justify-content: space-between; align-items: center; }
+.plan-track { display: flex; height: 16px; border-radius: 99px; overflow: hidden; background: #f3efe6; margin: 12px 0; }
+.plan-track View:nth-child(1) { background: #7da66a; height: 16px; }
+.plan-track View:nth-child(2) { background: #e6a43b; height: 16px; }
+.plan-track View:nth-child(3) { background: #c99075; height: 16px; }
+.plan-meal-block { margin-top: 28px; }
+.plan-add { width: 64px; height: 64px; line-height: 60px; text-align: center; border-radius: 50%; background: #e6b15c; color: #4a3208; font-size: 40px; }
+.plan-food-list { margin-top: 8px; }
+.plan-food-row { display: flex; align-items: center; gap: 12px; min-height: 120px; }
+.plan-food-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+.plan-food-copy { min-width: 0; flex: 1; }
+.food-thumb { width: 72px; height: 72px; border-radius: 24px; background: #fff; border: 1px solid #efe6d6; color: #b9740d; font-weight: 700; font-size: 28px; display: flex; align-items: center; justify-content: center; }
+.food-thumb.is-round { border-radius: 50%; }
+.plan-editor-title .food-thumb { width: 56px; height: 56px; border-radius: 16px; }
+.plan-food-actions { display: flex; gap: 8px; }
+.plan-food-actions View { width: 64px; height: 64px; line-height: 64px; text-align: center; border: 1px solid #e6dccb; border-radius: 20px; background: rgba(255,255,255,.8); color: #b9740d; font-size: 24px; }
+.plan-food-actions .is-danger { color: #d05c4e; }
+.plan-cta-space { height: 140px; }
+.plan-cta { position: fixed; z-index: 25; left: 36px; right: 36px; bottom: calc(140px + env(safe-area-inset-bottom)); min-height: 96px; border-radius: 32px; background: #f2a93b; color: #4a3208; font-size: 32px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.plan-cta.in-sheet { position: static; margin: 8px 32px 32px; }
+.plan-cta.is-off { opacity: .4; }
+.plan-cta-sub { display: block; font-size: 22px; font-weight: 500; opacity: .75; color: #4a3208; }
+.plan-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.plan-top-title { font-size: 36px; font-weight: 700; }
+.plan-search-bar { min-height: 88px; margin-bottom: 16px; padding: 0 24px; border: 1px solid #efe6d6; border-radius: 28px; background: #fff; display: flex; align-items: center; }
+.plan-search-list { background: #fff; border: 1px solid #efe6d6; border-radius: 28px; overflow: hidden; }
+.plan-search-row { display: flex; align-items: center; gap: 16px; min-height: 124px; padding: 12px 24px; border-bottom: 1px solid #efe6d6; }
+.sheet-mask { position: fixed; z-index: 40; left: 0; right: 0; top: 0; bottom: 0; background: rgba(24, 20, 16, .45); display: flex; align-items: flex-end; }
+.sheet.plan-editor { width: 100%; background: #f7f4ef; border-radius: 32px 32px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+.plan-editor-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 8px; }
+.plan-editor-title { display: flex; align-items: center; gap: 12px; }
+.plan-editor-close { width: 64px; height: 64px; line-height: 60px; text-align: center; border-radius: 50%; background: #efeae2; font-size: 40px; }
+.plan-editor-macros { display: flex; padding: 8px 8px 16px; text-align: center; }
+.plan-editor-macros View { flex: 1; }
+.plan-macro-num { display: block; font-size: 32px; font-weight: 700; }
+.plan-editor-readout { display: flex; gap: 16px; padding: 0 32px 16px; }
+.plan-editor-readout View { flex: 1; min-height: 128px; border: 1px solid #efe6d6; border-radius: 28px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.plan-readout-num { font-size: 48px; font-weight: 800; }
+.plan-picker { position: relative; height: 440px; margin: 0 32px 16px; display: flex; }
+.plan-picker-lens { position: absolute; z-index: 0; left: 0; right: 0; top: 176px; height: 88px; border-radius: 28px; background: #e6e0d6; }
+.plan-wheel-scroll { position: relative; z-index: 1; flex: 1; height: 440px; }
+.plan-wheel-pad { height: 176px; }
+.plan-wheel-item { height: 88px; line-height: 88px; text-align: center; color: #b7ad9f; font-size: 32px; }
+.plan-wheel-item.is-on { color: #2a2723; font-size: 40px; font-weight: 800; }
+.bottom-space { height: 160px; }
+.btn { background: #f2a93b; color: #4a3208; border-radius: 24px; min-height: 88px; line-height: 88px; font-size: 30px; font-weight: 700; }

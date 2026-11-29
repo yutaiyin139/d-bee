@@ -22,6 +22,7 @@ import {
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../../lib/validate'
 import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON } from '@dbee/shared'
 import { openPaywall } from '../../lib/upsell'
+import { AppTabBar } from '../../components/AppTabBar'
 import './report.scss'
 
 const RANGES = [
@@ -465,6 +466,7 @@ export default function ReportPage() {
       )}
 
       <View className='bottom-space' />
+      <AppTabBar active='report' />
     </View>
   )
 }

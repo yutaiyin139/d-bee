@@ -111,7 +111,7 @@ def main() -> int:
 
     cli = paramiko.SSHClient()
     cli.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    print(f"\n连接 {user}@{host} ...")
+    print("\n连接生产机 ...")
     cli.connect(host, username=user, password=pwd, timeout=25,
                 banner_timeout=25, auth_timeout=25)
     tr = cli.get_transport()

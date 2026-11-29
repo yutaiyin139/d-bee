@@ -1,0 +1,30 @@
+.app-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: #fff;
+  border-top: 1px solid #efe6d6;
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 50;
+
+  .tab-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 14px 0 10px;
+  }
+
+  .tab-label {
+    font-size: 22px;
+    color: #8a8175;
+  }
+
+  .is-active .tab-label {
+    color: #b9740d;
+    font-weight: 600;
+  }
+}

@@ -1,0 +1,547 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
+  buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
+  dietPlanFoodDaily, dietPlanMatches, dietPlanRemoveFood, dietPlanReplaceFood,
+  dietSearchFoods, dietSlotItems,
+  type DietFood, type DietMealSlot, type DietPlan, type DietPlanRun,
+} from '@dbee/shared'
+import { DIET_FOOD_PHOTOS } from '../lib/dietPhotoMatch'
+import { endDietRun, fetchActiveDietRun, fetchDietCatalog, saveDietRunSnapshot, startDietRun } from '../lib/dietPlanRemote'
+import { GOAL_LABELS } from '../lib/nutrition'
+import type { Profile } from '../types'
+
+type View = 'gallery' | 'detail' | 'search'
+
+interface FoodContext {
+  slot: DietMealSlot
+  index: number | null
+}
+
+export function PlanScreen({ profile }: { profile: Profile }) {
+  const [filter, setFilter] = useState<string>('全部')
+  const [customDays, setCustomDays] = useState(7)
+  const [view, setView] = useState<View>('gallery')
+  const [draft, setDraft] = useState<DietPlan | null>(null)
+  const [dayIndex, setDayIndex] = useState(0)
+  const [context, setContext] = useState<FoodContext | null>(null)
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<DietFood | null>(null)
+  const [qty, setQty] = useState(1)
+  const [unit, setUnit] = useState('份')
+  const [message, setMessage] = useState('')
+  const [foods, setFoods] = useState<DietFood[]>([])
+  const [templates, setTemplates] = useState<DietPlan[] | null>(null)
+  const [featuredIds, setFeaturedIds] = useState<string[]>([])
+  const [run, setRun] = useState<DietPlanRun | null>(null)
+  const [followsRun, setFollowsRun] = useState(false)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const catalog = await fetchDietCatalog()
+        const active = await fetchActiveDietRun()
+        if (!alive) return
+        setFoods(catalog.foods)
+        setTemplates(catalog.plans)
+        setFeaturedIds(catalog.featuredIds)
+        setRun(active)
+        setMessage('')
+      } catch (e) {
+        if (!alive) return
+        setMessage(e instanceof Error ? e.message : '读取计划目录失败')
+        setTemplates([])
+      } finally {
+        if (alive) setLoading(false)
+      }
+    })()
+    return () => { alive = false }
+  }, [])
+
+  const featured = (templates ?? []).filter((plan) => featuredIds.includes(plan.id))
+  const more = (templates ?? []).filter((plan) => !featuredIds.includes(plan.id) && dietPlanMatches(plan, filter))
+  const showFeatured = filter === '全部'
+
+  function openPlan(plan: DietPlan) {
+    const active = Boolean(run && run.plan.id === plan.id)
+    const source = active && run ? run.plan : plan
+    const cover = source.image || templates?.find((item) => item.id === source.id)?.image || ''
+    setDraft(cloneDietPlan(cover === source.image ? source : { ...source, image: cover }))
+    setFollowsRun(active)
+    setDayIndex(0)
+    setMessage('')
+    setView('detail')
+  }
+
+  function openTemplate(id: string) {
+    const plan = templates?.find((item) => item.id === id)
+    if (plan) openPlan(plan)
+  }
+
+  function openCustom() {
+    const goal = GOAL_LABELS[profile.goal ?? 'lose']
+    const plan = buildCustomDietPlan({
+      days: customDays,
+      goalLabel: goal,
+      dailyBudget: profile.daily_calorie_target,
+    })
+    if (!plan) {
+      setMessage('还没有每日热量预算。先在「我的」里完善身体数据，再生成参考食谱。')
+      return
+    }
+    setMessage('')
+    setDraft(cloneDietPlan(plan))
+    setFollowsRun(false)
+    setDayIndex(0)
+    setView('detail')
+  }
+
+  function remember(next: DietPlan) {
+    setDraft(next)
+    if (followsRun && run && run.plan.id === next.id) {
+      const saved = { ...run, plan: next }
+      setRun(saved)
+      void saveDietRunSnapshot(next).catch(() => setMessage('修改还没保存到账号，请稍后重试'))
+    }
+  }
+
+  function startPlan() {
+    if (!draft) return
+    void startDietRun(draft).then((saved) => {
+      setRun(saved)
+      setDraft(cloneDietPlan(saved.plan))
+      setFollowsRun(true)
+      setMessage('已开始执行。今日页可以按这一天的食材记入，记入后才算吃过。')
+    }).catch((e) => setMessage(e instanceof Error ? e.message : '开始计划失败'))
+  }
+
+  function stopPlan() {
+    void endDietRun().then(() => {
+      setRun(null)
+      setFollowsRun(false)
+      setMessage('已结束这份计划。今天已经记入的饮食还在。')
+    }).catch((e) => setMessage(e instanceof Error ? e.message : '结束计划失败'))
+  }
+
+  function openSearch(slot: DietMealSlot, index: number | null) {
+    setContext({ slot, index })
+    setQuery('')
+    setPicked(null)
+    setQty(1)
+    setUnit('份')
+    setView('search')
+  }
+
+  function openEditor(food: DietFood) {
+    setPicked(food)
+    setQty(1)
+    setUnit(food.units[0] || '份')
+  }
+
+  function confirmFood() {
+    if (!draft || !context || !picked) return
+    const item = { food: picked.id, qty, unit: unit || picked.units[0] || '份' }
+    const next = context.index == null
+      ? dietPlanAddFood(draft, dayIndex, context.slot, item)
+      : dietPlanReplaceFood(draft, dayIndex, context.slot, context.index, item)
+    remember(next)
+    setView('detail')
+  }
+
+  if (view === 'search' && draft && context) {
+    const matches = dietSearchFoods(query, foods)
+    const slotName = DIET_MEAL_SLOTS.find((slot) => slot.id === context.slot)?.name ?? '这一餐'
+    return (
+      <div className="page plan-search-page">
+        <div className="page-top" />
+        <header className="plan-top">
+          <button type="button" className="plan-back plain" onClick={() => { setPicked(null); setView('detail') }} aria-label="返回计划">‹</button>
+          <h1>搜索食物</h1>
+          <span />
+        </header>
+        <label className="plan-search-bar">
+          <SearchIcon />
+          <input value={query} placeholder={`搜索食物，添加${slotName}`} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <div className="plan-search-list">
+          {matches.length === 0 && <div className="hint">没有找到。试试「鸡蛋」或「米饭」。</div>}
+          {matches.map((food) => (
+            <div className="plan-search-row" key={food.id}>
+              <FoodThumb food={food} round />
+              <div className="plan-food-copy">
+                <strong>{food.name}</strong>
+                <span>{food.kcal} 千卡 · {food.serve}</span>
+              </div>
+              <button type="button" className="plan-add" aria-label={`添加${food.name}`} onClick={() => openEditor(food)}>+</button>
+            </div>
+          ))}
+        </div>
+        {picked && (
+          <FoodEditor
+            key={picked.id}
+            food={picked}
+            qty={qty}
+            unit={unit}
+            confirmLabel={context.index == null ? '加入这一餐' : '替换这项'}
+            onQty={setQty}
+            onUnit={setUnit}
+            onClose={() => setPicked(null)}
+            onConfirm={confirmFood}
+          />
+        )}
+      </div>
+    )
+  }
+
+  if (view === 'detail' && draft) {
+    const day = draft.meals[Math.min(dayIndex, draft.meals.length - 1)]
+    const totals = day ? dietDayTotals(day, foods) : { kcal: 0, protein: 0, carbs: 0, fat: 0 }
+    const split = day ? dietMacroSplit(day, foods) : { kcal: 0, proteinPct: 0, carbPct: 0, fatPct: 0 }
+    const foodDaily = dietPlanFoodDaily(draft, foods)
+    const running = followsRun && run != null
+    return (
+      <div className="page plan-detail-page">
+        <div className="plan-detail-cover" style={draft.image ? { backgroundImage: `url("${draft.image}")` } : undefined}>
+          <button type="button" className="plan-back" onClick={() => { setMessage(''); setView('gallery') }} aria-label="返回计划">‹</button>
+          <div className="plan-detail-tags">
+            <span>{draft.cat}</span>
+            {draft.tag ? <span>{draft.tag}</span> : null}
+          </div>
+          <h1>{draft.title}</h1>
+        </div>
+        <p className="plan-detail-desc">{draft.desc}</p>
+        <div className="plan-stat-row">
+          <span>{draft.days} 天</span>
+          <span>食材日均 {foodDaily} 千卡</span>
+          {draft.expected ? <span className="is-gain">预计 {draft.expected}</span> : <span>每日预算 {draft.daily} 千卡</span>}
+        </div>
+        <div className="card plan-evidence">
+          <strong>食谱依据</strong>
+          <p>{draft.evidence}</p>
+          {draft.daily !== foodDaily && (
+            <p>模板标注每日 {draft.daily} 千卡，食材逐项相加的日均是 {foodDaily} 千卡。页面以食材合计为准。</p>
+          )}
+        </div>
+        <div className="plan-days" role="tablist">
+          {draft.meals.map((_, index) => {
+            const mark = draft.marks.length ? draft.marks[index % draft.marks.length] : null
+            return (
+              <button type="button" role="tab" aria-selected={dayIndex === index} className={dayIndex === index ? 'is-on' : ''} key={index} onClick={() => setDayIndex(index)}>
+                <span>Day</span>
+                <strong>{index + 1}</strong>
+                {mark ? <em>{mark}</em> : null}
+              </button>
+            )
+          })}
+        </div>
+        <div className="card plan-macro">
+          <div className="plan-macro-head"><strong>这一天的食材合计</strong><span>{totals.kcal} 千卡</span></div>
+          <div className="plan-track">
+            <i style={{ width: `${split.proteinPct}%` }} />
+            <i style={{ width: `${split.carbPct}%` }} />
+            <i style={{ width: `${split.fatPct}%` }} />
+          </div>
+          <div className="plan-legend">
+            <span>蛋白 {split.proteinPct}% · {totals.protein} 克</span>
+            <span>碳水 {split.carbPct}% · {totals.carbs} 克</span>
+            <span>脂肪 {split.fatPct}% · {totals.fat} 克</span>
+          </div>
+        </div>
+        {day && DIET_MEAL_SLOTS.map((slot) => {
+          const items = dietSlotItems(day, slot.id)
+          if (slot.id === 'snack' && items.length === 0) return null
+          return (
+            <section className="plan-meal-block" key={slot.id}>
+              <div className="plan-meal-head">
+                <div><strong>{slot.name}</strong><small>{slot.time}</small></div>
+                <button type="button" className="plan-add" aria-label={`添加${slot.name}`} onClick={() => openSearch(slot.id, null)}>+</button>
+              </div>
+              <div className="plan-food-list">
+                {items.length === 0 && <div className="hint">这一餐没有食材。</div>}
+                {items.map((item, index) => {
+                  const line = dietLine(item, foods)
+                  const food = foods.find((row) => row.id === item.food)
+                  if (!line || !food) return <div className="hint" key={index}>这项食材不在食物库里</div>
+                  return (
+                    <div className="plan-food-row" key={`${item.food}-${index}`}>
+                      <button type="button" className="plan-food-main" onClick={() => openSearch(slot.id, index)}>
+                        <FoodThumb food={food} />
+                        <span className="plan-food-copy">
+                          <strong>{line.name}</strong>
+                          <span>{line.kcal} 千卡，{line.amount}</span>
+                        </span>
+                      </button>
+                      <div className="plan-food-actions">
+                        <button type="button" aria-label={`替换${line.name}`} onClick={() => openSearch(slot.id, index)}><RefreshIcon /></button>
+                        <button type="button" className="is-danger" aria-label={`删除${line.name}`} onClick={() => remember(dietPlanRemoveFood(draft, dayIndex, slot.id, index))}><TrashIcon /></button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
+        {message && <div className="notice ok">{message}</div>}
+        <div className="plan-cta-space" />
+        <button type="button" className="plan-cta" onClick={running ? stopPlan : startPlan}>
+          {running ? '结束这份计划' : '开始执行'}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="page plan-page">
+      <div className="page-top" />
+      <div className="hero">
+        <h1>计划</h1>
+        <p>{loading ? '正在从账号读取计划目录…' : `数据库里 ${templates?.length ?? 0} 份食谱。热量按食物库逐项相加。`}</p>
+      </div>
+      {run && (
+        <button type="button" className="card plan-running" onClick={() => openPlan(run.plan)}>
+          <span className="plan-kicker">正在执行</span>
+          <strong>{run.plan.title}</strong>
+          <span className="hint">从 {run.startedOn} 开始 · 查看这一份</span>
+        </button>
+      )}
+      <div className="card plan-custom">
+        <span className="plan-kicker">用你的热量预算</span>
+        <h2>生成参考食谱</h2>
+        <p>周期只决定排几天。食材是固定的三天轮换，预算用档案里的 {profile.daily_calorie_target ?? '—'} 千卡，不另估体重。</p>
+        <div className="plan-duration">
+          <span>计划周期</span>
+          <button type="button" aria-label="减少周期" onClick={() => setCustomDays((n) => Math.max(7, n - 1))}>−</button>
+          <strong>{customDays} 天</strong>
+          <button type="button" aria-label="增加周期" onClick={() => setCustomDays((n) => Math.min(90, n + 1))}>+</button>
+        </div>
+        <button type="button" className="btn" onClick={openCustom}>生成参考食谱</button>
+      </div>
+      {message && <div className="notice err">{message}</div>}
+      <div className="plan-filters">
+        {DIET_PLAN_FILTERS.map((item) => (
+          <button type="button" className={filter === item ? 'is-on' : ''} key={item} onClick={() => setFilter(item)}>{item}</button>
+        ))}
+      </div>
+      {showFeatured && (
+        <>
+          <div className="section-title">为你推荐<span className="hint">{featured.length + more.length} 个计划</span></div>
+          <div className="plan-list">{featured.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openTemplate(plan.id)} />)}</div>
+        </>
+      )}
+      <div className="section-title">{showFeatured ? '更多计划' : '匹配的计划'}<span className="hint">{templates == null ? '…' : `${more.length} 个计划`}</span></div>
+      <div className="plan-list">
+        {templates != null && more.length === 0 && <div className="card hint">这个分类下没有计划。</div>}
+        {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openTemplate(plan.id)} />)}
+      </div>
+    </div>
+  )
+}
+
+function FoodThumb({ food, round = false }: { food: DietFood; round?: boolean }) {
+  const [failed, setFailed] = useState(false)
+  if (failed || !DIET_FOOD_PHOTOS.has(food.id)) return <span className={`food-thumb ${round ? 'is-round' : ''}`}>{food.name.slice(0, 1)}</span>
+  return <img className={`food-thumb ${round ? 'is-round' : ''}`} src={`/food-covers/${food.id}.jpg`} alt="" onError={() => setFailed(true)} />
+}
+
+const WHEEL_ROW = 44
+const COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+const FRACTIONS = [
+  { label: '—', value: 0 },
+  { label: '1/8', value: 1 / 8 },
+  { label: '1/4', value: 1 / 4 },
+  { label: '1/3', value: 1 / 3 },
+  { label: '1/2', value: 1 / 2 },
+  { label: '2/3', value: 2 / 3 },
+  { label: '3/4', value: 3 / 4 },
+]
+
+function serveMeasure(serve: string): { amount: number; unit: string } {
+  const match = /^(\d+(?:\.\d+)?)\s*(.+)$/.exec(serve.trim())
+  if (!match) return { amount: 1, unit: '' }
+  return { amount: Number(match[1]) || 1, unit: match[2].trim() }
+}
+
+function editorUnits(food: DietFood): string[] {
+  if (food.units.includes('个') || serveMeasure(food.serve).unit === '个') {
+    return ['小', '中', '大', ...food.units.filter((item) => item !== '个')]
+  }
+  return [...food.units]
+}
+
+function normalizeEditorUnit(food: DietFood, unit: string): string {
+  const list = editorUnits(food)
+  if (list.includes(unit)) return unit
+  if ((unit === '个' || unit === '') && list.includes('中')) return '中'
+  return list[0] || '份'
+}
+
+function splitAmount(qty: number): { count: number; fraction: number } {
+  const safe = Math.max(0, qty)
+  let count = Math.min(COUNTS[COUNTS.length - 1], Math.floor(safe + 1e-6))
+  const rest = safe - count
+  let fraction = 0
+  let gap = Number.POSITIVE_INFINITY
+  for (const item of FRACTIONS) {
+    const next = Math.abs(item.value - rest)
+    if (next < gap) {
+      gap = next
+      fraction = item.value
+    }
+  }
+  if (1 - rest + 1e-6 < gap && count < COUNTS[COUNTS.length - 1]) {
+    count += 1
+    fraction = 0
+  }
+  return { count, fraction }
+}
+
+function formatTotal(value: number): string {
+  const rounded = Math.round(value * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded)
+}
+
+function SnapWheel({ name, items, index, onIndex }: { name: string; items: string[]; index: number; onIndex: (index: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const snapped = useRef(index)
+  const locking = useRef(true)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    locking.current = true
+    snapped.current = index
+    el.scrollTo({ top: index * WHEEL_ROW, behavior: 'auto' })
+    const release = window.setTimeout(() => { locking.current = false }, 90)
+    return () => window.clearTimeout(release)
+  }, [name])
+  function onScroll() {
+    const el = ref.current
+    if (!el || locking.current) return
+    const next = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ROW)))
+    if (next === snapped.current) return
+    snapped.current = next
+    onIndex(next)
+  }
+  return (
+    <div className="plan-wheel-scroll" ref={ref} onScroll={onScroll} aria-label={name}>
+      <div className="plan-wheel-pad" />
+      {items.map((text, itemIndex) => (
+        <button
+          type="button"
+          key={`${text}-${itemIndex}`}
+          className={itemIndex === index ? 'plan-wheel-item is-on' : 'plan-wheel-item'}
+          style={{ opacity: itemIndex === index ? 1 : Math.abs(itemIndex - index) === 1 ? 0.55 : 0.28 }}
+          onClick={() => ref.current?.scrollTo({ top: itemIndex * WHEEL_ROW, behavior: 'smooth' })}
+        >{text}</button>
+      ))}
+      <div className="plan-wheel-pad" />
+    </div>
+  )
+}
+
+function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onConfirm }: {
+  food: DietFood
+  qty: number
+  unit: string
+  confirmLabel: string
+  onQty: (qty: number) => void
+  onUnit: (unit: string) => void
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const units = editorUnits(food)
+  const opened = splitAmount(qty)
+  const [countIndex, setCountIndex] = useState(COUNTS.indexOf(opened.count))
+  const [fractionIndex, setFractionIndex] = useState(Math.max(0, FRACTIONS.findIndex((item) => item.value === opened.fraction)))
+  const [unitIndex, setUnitIndex] = useState(Math.max(0, units.indexOf(normalizeEditorUnit(food, unit))))
+  const count = COUNTS[countIndex] ?? 0
+  const fraction = FRACTIONS[fractionIndex]?.value ?? 0
+  const pickedUnit = units[unitIndex] || units[0] || '份'
+  const amount = count + fraction
+  const kcal = Math.round(food.kcal * amount)
+  const protein = Math.round(food.protein * amount * 10) / 10
+  const carbs = Math.round(food.carbs * amount * 10) / 10
+  const fat = Math.round(food.fat * amount * 10) / 10
+  const hint = pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大'
+    ? `参考 ${food.serve}`
+    : `参考 ${food.serve}`
+
+  useEffect(() => {
+    if (amount <= 0) return
+    onQty(amount)
+    onUnit(pickedUnit === '小' || pickedUnit === '中' || pickedUnit === '大' ? '个' : pickedUnit)
+  }, [amount, pickedUnit])
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet plan-editor" onClick={(event) => event.stopPropagation()} role="dialog" aria-label={food.name}>
+        <div className="plan-editor-head">
+          <span />
+          <div className="plan-editor-title">
+            <FoodThumb food={food} />
+            <h2>{food.name}</h2>
+          </div>
+          <button type="button" className="plan-editor-close" onClick={onClose} aria-label="关闭">×</button>
+        </div>
+        <div className="plan-editor-macros">
+          <div><strong>{kcal}</strong><span>千卡</span></div>
+          <div><strong>{protein} 克</strong><span>蛋白质</span></div>
+          <div><strong>{carbs} 克</strong><span>碳水化合物</span></div>
+          <div><strong>{fat} 克</strong><span>脂肪</span></div>
+        </div>
+        <div className="plan-editor-readout">
+          <div><strong>{formatTotal(amount)}</strong></div>
+          <div><strong>{pickedUnit}</strong><span>{hint}</span></div>
+        </div>
+        <div className="plan-picker">
+          <div className="plan-picker-lens" />
+          <SnapWheel name="个数" items={COUNTS.map(String)} index={countIndex} onIndex={setCountIndex} />
+          <SnapWheel name="分数" items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} />
+          <SnapWheel name="单位" items={units} index={unitIndex} onIndex={setUnitIndex} />
+        </div>
+        <button type="button" className="plan-cta in-sheet" onClick={onConfirm} disabled={amount <= 0}>
+          {confirmLabel}
+          <small>{kcal} 千卡</small>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M16 16l4 4" /></svg>
+  )
+}
+
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6" /><path d="M20 5v5h-5" /></svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14" /><path d="M9 7V5h6v2" /><path d="M8 7l1 12h6l1-12" /></svg>
+  )
+}
+
+function PlanCard({ plan, foods, onOpen }: { plan: DietPlan; foods: DietFood[]; onOpen: () => void }) {
+  const foodDaily = dietPlanFoodDaily(plan, foods)
+  return (
+    <button type="button" className="card plan-card" onClick={onOpen}>
+      {plan.image ? <img className="plan-cover" src={plan.image} alt="" /> : null}
+      <span className="plan-kicker">{plan.cat}</span>
+      <strong>{plan.title}</strong>
+      <p>{plan.desc}</p>
+      <p className="plan-source"><span>依据</span>{plan.evidence}</p>
+      <div className="plan-badges">
+        <span>{plan.days} 天</span>
+        <span>食材日均 {foodDaily} 千卡</span>
+        {plan.expected ? <span>模板预计 {plan.expected}</span> : null}
+      </div>
+    </button>
+  )
+}

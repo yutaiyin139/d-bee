@@ -31,6 +31,7 @@ import { STREAK_BADGES } from '../lib/badge'
 import { AI_REDEEM_DAILY_LIMIT, FREE_DAILY_AI, HEALTH_SYNC_INTERVAL_MS, MEAL_PAYWALL_REASON, proDaysLeft } from '../lib/entitlement'
 import { categoryOf } from '../lib/foods'
 import { LEVEL_LABELS, levelOfScore, nextMealAdvice, summarizeEntries } from '../lib/foodInsight'
+import type { DietFood, DietPlanRun } from '@dbee/shared'
 import { ACTIVITY_EATBACK_RATIO, connectHealth, DEFAULT_STEP_GOAL, estimateActivityKcal, getHealthVendor, healthConnectInstallOffered, healthStatusHint, isHealthConnectable, isHealthConnectAvailable, isHealthConnected, isUsableHealthStatus, openHealthConnect, probeHealthConnectAvailability, syncFromHealth, type HealthSyncData } from '../lib/health'
 import { isAndroid } from '../lib/platform'
 import { CHECKIN_EXERCISE, CHECKIN_MEAL, CHECKIN_WATER, dailyCheckinHoney, streakMilestoneHoney } from '../lib/invite'
@@ -45,6 +46,8 @@ import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
 import type { ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog } from '../types'
+import { TodayPlanCard } from '../components/TodayPlanCard'
+import { fetchActiveDietRun, fetchDietCatalog } from '../lib/dietPlanRemote'
 import { CoachSheet } from './CoachSheet'
 import { InviteCenter } from './InviteCenter'
 import { LeaderboardSheet } from './LeaderboardSheet'
@@ -53,6 +56,7 @@ import { LogSheet } from './LogSheet'
 interface DashboardProps {
   profile: Profile
   onOpenLegal: (id: DocId) => void
+  onOpenPlan?: () => void
 }
 
 // 配色对应参考稿：蛋白质绿、碳水橙、脂肪黄
@@ -103,7 +107,7 @@ function healthSyncView(
   }
 }
 
-export function Dashboard({ profile, onOpenLegal }: DashboardProps) {
+export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) {
   const { pro, lifetime, entitlement, aiRemaining, openPaywall, grantStreakBonus } = usePlan()
   const [logDate, setLogDate] = useState(todayKey())
   const [entries, setEntries] = useState<MealEntry[]>([])
@@ -112,6 +116,8 @@ export function Dashboard({ profile, onOpenLegal }: DashboardProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [sheetMeal, setSheetMeal] = useState<MealType | null>(null)
+  const [dietFoods, setDietFoods] = useState<DietFood[]>([])
+  const [dietRun, setDietRun] = useState<DietPlanRun | null>(null)
   const [coachOpen, setCoachOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   // 邀请中心直接在本页可达：增长主入口不再只藏在「我的」二级页
@@ -159,6 +165,20 @@ export function Dashboard({ profile, onOpenLegal }: DashboardProps) {
       alive = false
       document.removeEventListener('visibilitychange', onVisible)
     }
+  }, [])
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const [catalog, active] = await Promise.all([fetchDietCatalog(), fetchActiveDietRun()])
+        if (!alive) return
+        setDietFoods(catalog.foods)
+        setDietRun(active)
+      } catch {
+        if (alive) setDietRun(null)
+      }
+    })()
+    return () => { alive = false }
   }, [])
   const healthVendor = useMemo(() => getHealthVendor(), [hcEpoch])
   // 是否支持健康数据源连接（仅原生 App：iOS HealthKit / 华为·小米 Health Kit / Health Connect）。
@@ -1146,6 +1166,17 @@ export function Dashboard({ profile, onOpenLegal }: DashboardProps) {
           </button>
         </div>
       </div>
+
+      {onOpenPlan && dietRun && (
+        <TodayPlanCard
+          run={dietRun}
+          foods={dietFoods}
+          logDate={logDate}
+          entries={entries}
+          onLogged={() => void load()}
+          onOpenPlan={onOpenPlan}
+        />
+      )}
 
       <div className="section-title">
         {isToday ? '今日餐次' : '这一天'}

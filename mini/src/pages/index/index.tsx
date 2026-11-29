@@ -3,8 +3,10 @@ import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useDidShow, useLoad, useRouter, useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 import {
   IconDrop, IconFire, IconFork, IconPea, IconPlus, IconRun, IconWater,
-  IconChart, IconMe, IconToday,
 } from '../../components/Icons'
+import { AppTabBar } from '../../components/AppTabBar'
+import { TodayPlanCard } from '../../components/TodayPlanCard'
+import { fetchActiveDietRun, fetchDietCatalog } from '../../lib/dietPlanRemote'
 import { Ring } from '../../components/Ring'
 import { WeekStrip } from '../../components/WeekStrip'
 import { MonthPicker } from '../../components/MonthPicker'
@@ -44,7 +46,7 @@ import {
   consumePendingInvite, getPendingInvite, readInviteFromEnterOptions,
   readInviteFromParams, setPendingInvite,
 } from '../../lib/inviteLink'
-import { STREAK_BONUS_AMOUNT, fmtNum, isPro, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON } from '@dbee/shared'
+import { STREAK_BONUS_AMOUNT, fmtNum, isPro, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, type DietFood, type DietPlanRun } from '@dbee/shared'
 import { explainMeal, LlmFeatureError } from '../../lib/ai'
 import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
@@ -106,6 +108,8 @@ export default function Index() {
   const [logSheetMeal, setLogSheetMeal] = useState<MealType | null>(null)
   // 首次完成引导后落地首页自动展示一次方案 Sheet（老用户不写旗标，天然不弹）
   const [introPlan, setIntroPlan] = useState(false)
+  const [dietRun, setDietRun] = useState<DietPlanRun | null>(null)
+  const [dietFoods, setDietFoods] = useState<DietFood[]>([])
 
   const today = todayKey()
 
@@ -295,17 +299,21 @@ export default function Index() {
     setLoading(true)
     setError('')
     try {
-      const [m, w, x, recent, p] = await Promise.all([
+      const [m, w, x, recent, p, catalog, active] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
         listExerciseByDate(logDate),
         listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
         getProfile(),
+        fetchDietCatalog().catch(() => null),
+        fetchActiveDietRun().catch(() => null),
       ])
       setEntries(m)
       setWater(w)
       setExercise(x)
       setRecentMeals(recent)
+      setDietFoods(catalog?.foods ?? [])
+      setDietRun(active)
       if (p) setProfile(p)
       // 已登录但尚未完成引导 → 跳转新手引导（对齐主工程 loading→onboarding 阶段流转）
       if (p && !p.onboarded) {
@@ -604,8 +612,6 @@ export default function Index() {
   function openLogSheet(meal?: MealType) {
     setLogSheetMeal(meal ?? guessMealType())
   }
-  function goReport() { Taro.navigateTo({ url: '/pages/report/report' }) }
-  function goProfile() { Taro.navigateTo({ url: '/pages/profile/profile' }) }
   function goInvite() { Taro.navigateTo({ url: '/pages/invite/invite' }) }
   function goCoach() { Taro.navigateTo({ url: '/pages/coach/coach' }) }
   function goLeaderboard() { Taro.navigateTo({ url: '/pages/leaderboard/leaderboard' }) }
@@ -935,6 +941,16 @@ export default function Index() {
         </View>
       </View>
 
+      {dietRun ? (
+        <TodayPlanCard
+          run={dietRun}
+          foods={dietFoods.length > 0 ? dietFoods : undefined}
+          logDate={logDate}
+          entries={entries}
+          onLogged={() => void load()}
+        />
+      ) : null}
+
       {/* 餐次 */}
       <View className='section-title'>
         <Text>{isToday ? '今日餐次' : '这一天'}</Text>
@@ -1080,21 +1096,7 @@ export default function Index() {
         <Text>记一餐</Text>
       </Button>
 
-      {/* 底部导航（对齐主工程三 tab：今日 / 报告 / 我的） */}
-      <View className='tabbar'>
-        <View className='tab-item is-active' onClick={() => {}}>
-          <IconToday active size={20} />
-          <Text className='tab-label'>今日</Text>
-        </View>
-        <View className='tab-item' onClick={goReport}>
-          <IconChart active={false} size={20} />
-          <Text className='tab-label'>报告</Text>
-        </View>
-        <View className='tab-item' onClick={goProfile}>
-          <IconMe active={false} size={20} />
-          <Text className='tab-label'>我的</Text>
-        </View>
-      </View>
+      <AppTabBar active='today' />
     </View>
   )
 }

@@ -439,8 +439,8 @@ describe('健康档案 · 四段 / 合规 / 零编造', () => {
 /* ── 五、智能设备诚实降级 ─────────────────────────────────────── */
 
 describe('智能设备 · 零假功能', () => {
-  it('健康应用目录 7 项', () => {
-    expect(HEALTH_APP_CATALOG.length).toBe(7)
+  it('健康应用目录 6 项', () => {
+    expect(HEALTH_APP_CATALOG.length).toBe(6)
   })
 
   it('可真同步的仅 Apple（已真机验证）', () => {
@@ -461,8 +461,12 @@ describe('智能设备 · 零假功能', () => {
     expect(HEALTH_APP_CATALOG.find((d) => d.key === 'health_connect')?.status).toBe('in_progress')
   })
 
-  it('vivo / OPPO 为引导查看，不给绑定', () => {
-    expect(HEALTH_APP_CATALOG.filter((d) => d.key === 'vivo' || d.key === 'oppo').every((d) => d.status === 'guided')).toBe(true)
+  it('目录不再列出 vivo 健康', () => {
+    expect(HEALTH_APP_CATALOG.some((d) => d.key === 'vivo' || d.label.includes('vivo'))).toBe(false)
+  })
+
+  it('OPPO 为引导查看，不给绑定', () => {
+    expect(HEALTH_APP_CATALOG.find((d) => d.key === 'oppo')?.status).toBe('guided')
   })
 
   it('更多设备全部为引导读取，不标成现在可连接', () => {
@@ -626,17 +630,17 @@ describe('我的食物 · 能力对齐', () => {
 })
 
 /* ── 八、智能手表 · 手表端蜜蜂健康 App 绑定 ───────────────────── */
-// 入口卡片「其他 → 手表端蜜蜂健康App绑定」→ 打开「智能手表」页，列 5 个品牌。
+// 入口卡片「其他 → 手表端蜜蜂健康App绑定」→ 打开「智能手表」页。vivo 健康卡片已删除，不再单列 VIVO Watch。
 // 诚实原则：D-Bee 不直连手表硬件；每个品牌的「绑定」= 连接其对应的系统健康平台，
 // 状态复用 HEALTH_APP_CATALOG（单一真源）。零假「扫码绑定」按钮。
 
 describe('智能手表 · 手表端绑定', () => {
-  it('手表目录恰好 5 个品牌', () => {
-    expect(WATCH_CATALOG.length).toBe(5)
+  it('手表目录恰好 4 个品牌', () => {
+    expect(WATCH_CATALOG.length).toBe(4)
   })
 
-  it('手表品牌顺序与竞品图一致（OPPO/HUAWEI/Apple/VIVO/XIAOMI）', () => {
-    expect(WATCH_CATALOG.map((w) => w.key)).toEqual(['oppo', 'huawei', 'apple', 'vivo', 'xiaomi'])
+  it('手表品牌顺序为 OPPO/HUAWEI/Apple/XIAOMI，不含 vivo', () => {
+    expect(WATCH_CATALOG.map((w) => w.key)).toEqual(['oppo', 'huawei', 'apple', 'xiaomi'])
   })
 
   it('每个手表品牌都映射到健康应用目录（复用真状态，不另起炉灶）', () => {

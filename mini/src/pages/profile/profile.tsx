@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, Button, Input, Switch } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { IconCrown, IconDownload, IconTrash } from '../../components/Icons'
+import { AppTabBar } from '../../components/AppTabBar'
 import {
   listWeightLogs, saveProfile, saveWeight, clearAllRecords, deleteAccount,
   exportAllData, buildMealsCsv,
@@ -1107,6 +1108,8 @@ export default function ProfilePage() {
           onDisconnect={() => void handleDisconnectHealth()}
         />
       ) : null}
+      <View style={{ height: '120px' }} />
+      <AppTabBar active='me' />
     </View>
   )
 }

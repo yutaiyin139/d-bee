@@ -142,6 +142,23 @@ export function IconToday({ active = false, size = 20 }: { active?: boolean; siz
   )
 }
 
+/** 计划 tab（日历清单） */
+export function IconPlan({ active = false, size = 20 }: { active?: boolean; size?: number }) {
+  const c = active ? '#b9740d' : '#2a2723'
+  const body =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" width="24" height="24">` +
+    `<rect x="4" y="3.5" width="16" height="17" rx="2.5" stroke="${c}" stroke-width="1.7"/>` +
+    `<path d="M8 3.5v3M16 3.5v3M4 9h16M8 13h5M8 16.5h8" stroke="${c}" stroke-width="1.7" stroke-linecap="round"/>` +
+    `</svg>`
+  return (
+    <Image
+      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`}
+      style={{ width: `${size}px`, height: `${size}px`, flexShrink: 0 }}
+      mode='aspectFit'
+    />
+  )
+}
+
 /** 报告 tab（柱状图） */
 export function IconChart({ active = false, size = 20 }: { active?: boolean; size?: number }) {
   const c = active ? '#b9740d' : '#2a2723'
