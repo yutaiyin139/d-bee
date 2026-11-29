@@ -394,9 +394,8 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
               >
                 <div className="pay-option-name">{p.name}</div>
                 <div className="pay-option-price">
-                  {isIOS() && payingId === p.id ? (
-                    <span className="spinner" />
-                  ) : isIOS() ? (
+                  {isIOS() && payingId === p.id && <span className="spinner" aria-hidden="true" />}
+                  {isIOS() ? (
                     // iOS 只显示商店真实价：加载中显示占位，失败显示「—」，绝不回退硬编码价
                     iosPriceState === 'ok' ? storePrice[p.id] : iosPriceState === 'loading' ? '获取中…' : '—'
                   ) : (

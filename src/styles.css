@@ -1126,12 +1126,19 @@ select {
 }
 
 .spinner {
+  display: inline-block;
   width: 18px;
   height: 18px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.45);
   border-top-color: var(--honey-btn-ink);
   animation: spin 0.7s linear infinite;
+  vertical-align: -3px;
+}
+.pay-option .spinner {
+  border-color: rgba(74, 50, 8, 0.28);
+  border-top-color: #c4841d;
+  margin-right: 6px;
 }
 
 @keyframes spin {
