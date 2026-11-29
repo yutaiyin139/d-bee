@@ -6,8 +6,9 @@ import StoreKit
  * DbeeIap —— D-Bee 原生 StoreKit 2 内购插件（iOS-only）。
  *
  * 交易纪律：购买成功后绝不立即 finish。客户端先把 transactionId 和
- * StoreKit 2 的 jwsRepresentation 交给服务端幂等核销，核销成功后才调用
+ * VerificationResult 上的 jwsRepresentation 交给服务端幂等核销，核销成功后才调用
  * finishTransaction。否则断网时会同时丢掉权益与 Transaction.unfinished 的恢复入口。
+ * 新版 StoreKit 的 Transaction 本身不再提供 jwsRepresentation。
  *
  * 本插件负责商店商品、StoreKit 交易和交易生命周期；权益落库仍由服务端负责。
  */
@@ -31,12 +32,7 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
         transactionUpdatesTask = Task { [weak self] in
             for await result in Transaction.updates {
                 guard let self else { return }
-                do {
-                    let transaction = try self.checkVerified(result)
-                    await self.handleTransactionUpdate(transaction)
-                } catch {
-                    NSLog("DbeeIap: ignored unverified transaction update: \(error.localizedDescription)")
-                }
+                await self.handleTransactionUpdate(result)
             }
         }
     }
@@ -93,7 +89,7 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
                         return
                     }
                     // 不 finish：等 TS 层确认服务端已发权益后调用 finishTransaction。
-                    call.resolve(transactionPayload(transaction))
+                    call.resolve(try transactionPayload(verification))
                 case .userCancelled:
                     call.reject("DbeeIap.purchase cancelled", "USER_CANCELLED")
                 case .pending:
@@ -116,7 +112,7 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
                 do {
                     let transaction = try checkVerified(result)
                     if transaction.revocationDate == nil {
-                        transactions.append(transactionPayload(transaction))
+                        transactions.append(try transactionPayload(result))
                     }
                 } catch {
                     NSLog("DbeeIap.restore: skipped unverified transaction: \(error.localizedDescription)")
@@ -137,7 +133,7 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
                         // 退款/撤销更新也可能进入 unfinished；只 finish，绝不重新核销。
                         await transaction.finish()
                     } else {
-                        transactions.append(transactionPayload(transaction))
+                        transactions.append(try transactionPayload(result))
                     }
                 } catch {
                     NSLog("DbeeIap.getUnfinished: skipped unverified transaction: \(error.localizedDescription)")
@@ -169,19 +165,25 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// 后台更新中的退款交易直接 finish；只有未撤销交易才能进入 JS 核销闭环。
-    private func handleTransactionUpdate(_ transaction: Transaction) async {
-        if transaction.revocationDate != nil {
-            await transaction.finish()
-            NSLog("DbeeIap: finished revoked transaction \(transaction.id) without settlement")
-            return
+    private func handleTransactionUpdate(_ result: VerificationResult<Transaction>) async {
+        do {
+            let transaction = try checkVerified(result)
+            if transaction.revocationDate != nil {
+                await transaction.finish()
+                NSLog("DbeeIap: finished revoked transaction \(transaction.id) without settlement")
+                return
+            }
+            notifyListeners("transactionUpdated", data: try transactionPayload(result))
+        } catch {
+            NSLog("DbeeIap: ignored unverified transaction update: \(error.localizedDescription)")
         }
-        notifyListeners("transactionUpdated", data: transactionPayload(transaction))
     }
 
-    private func transactionPayload(_ transaction: Transaction) -> [String: String] {
-        // 核销凭证用这笔交易自己的 JWS。appStoreReceiptURL 在 StoreKit 2 上经常是空文件，
-        // 空凭证会让客户端在核销前失败，钱已经扣了、会员却到不了账。
-        let signed = transaction.jwsRepresentation
+    private func transactionPayload(_ result: VerificationResult<Transaction>) throws -> [String: String] {
+        let transaction = try checkVerified(result)
+        // 核销凭证用这笔交易自己的 JWS，取自验签结果而不是 Transaction。
+        // appStoreReceiptURL 在 StoreKit 2 上经常是空文件，空凭证会让客户端在核销前失败。
+        let signed = result.jwsRepresentation
         let proof = signed.isEmpty ? loadReceiptBase64() : signed
         return [
             "status": "purchased",
