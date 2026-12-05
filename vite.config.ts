@@ -21,17 +21,16 @@ const PRODUCTION_NATIVE_ENDPOINT = 'https://d-bee.cn'
  * 默认 'false'：未显式开启时 Web 只展示价格、明示网页不收款，**不出现任何
  * 「去小程序下单」字样**，与 mini 默认「免费提供、不销售」口径一致。
  *
- * 读取方式与 mini 相同（只读 `process.env`，不读 .env 文件）：两端同一条命令
+ * 命令行前缀优先；没写时读项目根目录 .env 里的同名变量。两端同一条命令
  * 前缀即可同时构建，例如
  *   D_BEE_XPAY_ENABLED=true npm run build      # Web
  *   D_BEE_XPAY_ENABLED=true npm run build:weapp # mini（在 mini/ 下）
  */
-function resolveXpaySaleFlag(): 'true' | 'false' {
-  const raw = process.env.D_BEE_XPAY_ENABLED ?? 'false'
+function resolveXpaySaleFlag(raw = process.env.D_BEE_XPAY_ENABLED ?? 'false'): 'true' | 'false' {
   const norm = raw.trim().toLowerCase()
   if (norm !== 'true' && norm !== 'false') {
     throw new Error(
-      `[vite] D_BEE_XPAY_ENABLED 只接受 'true' / 'false'，收到 ${JSON.stringify(process.env.D_BEE_XPAY_ENABLED)}。` +
+      `[vite] D_BEE_XPAY_ENABLED 只接受 'true' / 'false'，收到 ${JSON.stringify(raw)}。` +
         '该开关同时决定「小程序是否售卖虚拟商品」与「Web 是否引导去小程序下单」，' +
         '两端必须同值，故不允许含糊取值。开启前请确认 mini/src/lib/xpayEnabled.ts 文件头' +
         '列出的平台侧前置条件（虚拟支付进件、道具发布、消息推送）已全部就绪，' +
@@ -71,12 +70,11 @@ function resolveXpaySaleFlag(): 'true' | 'false' {
  *   微信支付商户号 + APP 支付权限 / 支付宝企业应用、`APPPay_*` env 齐备、
  *   0047 迁移上生产、`apppay.mjs` 已部署、App 备案下证、真机 1 分钱联调通过。
  */
-function resolveApppaySaleFlag(): 'true' | 'false' {
-  const raw = process.env.D_BEE_APPPAY_ENABLED ?? 'false'
+function resolveApppaySaleFlag(raw = process.env.D_BEE_APPPAY_ENABLED ?? 'false'): 'true' | 'false' {
   const norm = raw.trim().toLowerCase()
   if (norm !== 'true' && norm !== 'false') {
     throw new Error(
-      `[vite] D_BEE_APPPAY_ENABLED 只接受 'true' / 'false'，收到 ${JSON.stringify(process.env.D_BEE_APPPAY_ENABLED)}。` +
+      `[vite] D_BEE_APPPAY_ENABLED 只接受 'true' / 'false'，收到 ${JSON.stringify(raw)}。` +
         '该开关同时决定「Android 是否可发起支付」与「Web 是否引导去 App 购买」，两端必须同值。',
     )
   }
@@ -106,7 +104,7 @@ function readMiniProgramAppId(): string {
  * 服务端 WECHAT_PAY_APPID / ALIPAY_APP_ID 不在这个构建里，填错只能到真机才发现；
  * 这里能挡住的是：把小程序 AppID 打进 Android 包，以及微信支付开关打开后移动应用 AppID 仍为空。
  */
-function assertAppPayClientIds(env: Record<string, string>, sale: 'true' | 'false'): void {
+function assertAppPayClientIds(env: Record<string, string>, sale: 'true' | 'false', alipaySale: 'true' | 'false'): void {
   const wechat = (env.VITE_WECHAT_APPID ?? '').trim()
   const alipay = (env.VITE_ALIPAY_APPID ?? '').trim()
   const mini = readMiniProgramAppId()
@@ -122,7 +120,7 @@ function assertAppPayClientIds(env: Record<string, string>, sale: 'true' | 'fals
         'Android 收款走微信 APP 支付，必须填微信开放平台「移动应用」AppID。支付宝另走 D_BEE_ALIPAY_ENABLED，不能代替微信。',
     )
   }
-  if (resolveAlipaySaleFlag() === 'true' && !alipay) {
+  if (alipaySale === 'true' && !alipay) {
     throw new Error(
       '[vite] D_BEE_ALIPAY_ENABLED=true，但 VITE_ALIPAY_APPID 为空。支付宝按钮不会出现，请先填 AppID，或把开关改回 false。',
     )
@@ -130,12 +128,11 @@ function assertAppPayClientIds(env: Record<string, string>, sale: 'true' | 'fals
 }
 
 /** 支付宝按钮单独开关。默认 false：Android 先只走微信支付。 */
-function resolveAlipaySaleFlag(): 'true' | 'false' {
-  const raw = process.env.D_BEE_ALIPAY_ENABLED ?? 'false'
+function resolveAlipaySaleFlag(raw = process.env.D_BEE_ALIPAY_ENABLED ?? 'false'): 'true' | 'false' {
   const norm = raw.trim().toLowerCase()
   if (norm !== 'true' && norm !== 'false') {
     throw new Error(
-      `[vite] D_BEE_ALIPAY_ENABLED 只接受 'true' / 'false'，收到 ${JSON.stringify(process.env.D_BEE_ALIPAY_ENABLED)}。`,
+      `[vite] D_BEE_ALIPAY_ENABLED 只接受 'true' / 'false'，收到 ${JSON.stringify(raw)}。`,
     )
   }
   return norm
@@ -193,10 +190,21 @@ function validateNativeBuild(mode: string, env: Record<string, string>): void {
  * 页脚（src/content/legal.ts 的 SITE.version）直接引用，
  * 避免发版时出现「package.json 已升版、界面还显示旧版本」的不一致。
  */
+function saleFlag(name: string, env: Record<string, string>): string {
+  const fromProc = process.env[name]
+  if (fromProc != null && fromProc.trim() !== '') return fromProc
+  const fromFile = env[name]
+  if (fromFile != null && fromFile.trim() !== '') return fromFile
+  return 'false'
+}
+
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const env = loadEnv(mode, process.cwd(), '')
+  const xpaySale = resolveXpaySaleFlag(saleFlag('D_BEE_XPAY_ENABLED', env))
+  const apppaySale = resolveApppaySaleFlag(saleFlag('D_BEE_APPPAY_ENABLED', env))
+  const alipaySale = resolveAlipaySaleFlag(saleFlag('D_BEE_ALIPAY_ENABLED', env))
   validateNativeBuild(mode, env)
-  assertAppPayClientIds(env, resolveApppaySaleFlag())
+  assertAppPayClientIds(env, apppaySale, alipaySale)
 
   return {
     define: {
@@ -204,12 +212,12 @@ export default defineConfig(({ mode }) => {
       // 🔴 注入**布尔字面量**（不是字符串 'true'），故产物里可直接 grep
       //    `__XPAY_SALE_ENABLED__` 被替换后的 `true`/`false`，用于核对
       //    「发出去的 Web 包到底引不引导下单」——与 mini 的 defineConstants 同理。
-      __XPAY_SALE_ENABLED__: resolveXpaySaleFlag() === 'true' ? 'true' : 'false',
+      __XPAY_SALE_ENABLED__: xpaySale === 'true' ? 'true' : 'false',
       // App 端售卖（同上面一样注入**布尔字面量**，可被 terser 死代码折叠）：
       // 默认 false 时 Android 支付按钮与 Web 的 App 引导一起被折叠掉，
       // 产物里 grep 不到「去 App 内购买」即为验证通过。
-      __APPPAY_SALE_ENABLED__: resolveApppaySaleFlag() === 'true' ? 'true' : 'false',
-      __ALIPAY_SALE_ENABLED__: resolveAlipaySaleFlag() === 'true' ? 'true' : 'false',
+      __APPPAY_SALE_ENABLED__: apppaySale === 'true' ? 'true' : 'false',
+      __ALIPAY_SALE_ENABLED__: alipaySale === 'true' ? 'true' : 'false',
     },
     plugins: [react()],
     server: {

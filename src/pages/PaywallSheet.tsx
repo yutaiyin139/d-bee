@@ -12,7 +12,8 @@ import { openManageSubscriptions } from '../lib/manageSubscription'
 import { isAlipayAvailable } from '../lib/payment/alipay'
 import { isWechatPayAvailable } from '../lib/payment/wechatPay'
 import { isIOS, isWeb, isAndroid } from '../lib/platform'
-import { ALIPAY_SALE_ENABLED, APPPAY_SALE_ENABLED } from '../lib/miniOrderGuide'
+import { ALIPAY_SALE_ENABLED, APPPAY_SALE_ENABLED, MINI_APP_NAME } from '../lib/miniOrderGuide'
+import { publicConfig } from '../cloudConfig'
 import { MiniOrderGuide } from '../components/MiniOrderGuide'
 
 /**
@@ -112,15 +113,30 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
   const [payChannels, setPayChannels] = useState({ wechat: false, alipay: false })
   useEffect(() => {
     if (!paywall.open || isIOS()) return
-    // 🔴 三道门必须全过才渲染支付按钮（缺一即「可点但收不到钱」= 引人误解宣传）：
-    //    ① APPPAY_SALE_ENABLED —— 构建期开关，与 Web「去 App 购买」引导同源同值；
-    //    ② isAndroid() —— **仅 Android**：Web 暂不收费是 11-09 用户定案，即便 Web
-    //       产物里带了 VITE_WECHAT_APPID 使 isWechatPayAvailable() 为 true，也在此
-    //       排除，杜绝 Web 出现任何收款入口（护栏 18 的运行时兜底）。
-    //    ③ isWechatPayAvailable()/isAlipayAvailable() —— AppID + 原生插件齐备探测。
-    setPayChannels(APPPAY_SALE_ENABLED && isAndroid()
+    let cancelled = false
+    // 四道门都过才渲染支付按钮：构建期开关、仅 Android、本机插件、服务端该渠道已配齐。
+    // 服务端没配齐的渠道不画按钮，避免点下去必然失败。
+    const local = APPPAY_SALE_ENABLED && isAndroid()
       ? { wechat: isWechatPayAvailable(), alipay: ALIPAY_SALE_ENABLED && isAlipayAvailable() }
-      : { wechat: false, alipay: false })
+      : { wechat: false, alipay: false }
+    if (!local.wechat && !local.alipay) {
+      setPayChannels(local)
+      return
+    }
+    void (async () => {
+      try {
+        const resp = await fetch(`${publicConfig.endpoint}/.cloud/payment/apppay/channels`)
+        const data = await resp.json() as { wechat?: boolean; alipay?: boolean }
+        if (cancelled) return
+        setPayChannels({
+          wechat: local.wechat && data?.wechat === true,
+          alipay: local.alipay && data?.alipay === true,
+        })
+      } catch {
+        if (!cancelled) setPayChannels({ wechat: false, alipay: false })
+      }
+    })()
+    return () => { cancelled = true }
   }, [paywall.open])
   const noPayChannel = !isIOS() && !payChannels.wechat && !payChannels.alipay
 
@@ -369,8 +385,9 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
             <MiniOrderGuide showRedeemHint />
           ) : (
             <div className="notice info" style={{ marginTop: 14 }}>
-              当前暂无可用支付通道。你可以在 iOS / Android App 内开通会员，
-              或在下方输入兑换码解锁（同样立即生效）。
+              {isAndroid()
+                ? `当前安装包还不能在应用内付款。你可以在微信小程序「${MINI_APP_NAME}」里购买，或在下方输入兑换码解锁。`
+                : '当前暂无可用支付通道。你可以在已开放购买的客户端开通会员，或在下方输入兑换码解锁。'}
             </div>
           ))}
           {/* 商品选择：iOS 点商品直接内购；Android/Web 先选中商品，再在下方选微信/支付宝 */}
@@ -524,7 +541,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
             {/* 🔴 阶段 0 分端口径（总纲 L3 #7）：Android/Web 是一次性预付或根本不收款，
                 「系统设置中取消订阅」只适用于 iOS 的 App Store 自动续期订阅，
                 在非 iOS 端展示属误导性表述。 */}
-            {isIOS() ? '。订阅可随时在系统设置中取消。' : '。一次性购买不自动续费，无需取消。'}
+            {isIOS() ? '。订阅可随时在系统设置中取消。退款请到 App Store 的购买记录里申请。' : '。一次性购买不自动续费，无需取消。如需退款，在「我的」页按公示规则申请。'}
           </div>
 
           {/* 透明定价承诺：对标 Cal AI 动态定价/试用陷阱的差异化武器 */}
@@ -534,7 +551,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
               · 统一定价，对所有人一样，永不杀熟<br />
               {isIOS()
                 ? '· 订阅可随时取消，无隐藏扣费、无自动续费陷阱'
-                : '· 一次性购买，不自动续费、不自动扣款'}<br />
+                : '· 一次性购买，不自动续费、不自动扣款。如需退款，在「我的」页按公示规则申请'}<br />
               · 免费版永久可用，不逼你付费
             </div>
           </div>

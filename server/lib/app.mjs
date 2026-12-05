@@ -15,6 +15,7 @@ import { createLlmHandlers } from './llm.mjs'
 import { createIapHandlers } from './iap.mjs'
 import { createXpayHandlers } from './xpay.mjs'
 import { createAppPayHandlers } from './apppay.mjs'
+import { createUserRefundHandlers } from './userRefund.mjs'
 // WX-1（2026-11-17）：微信运动步数解密端点。复用 createAuthHandlers 暴露的
 // exchangeWechatCode / authOwnerIdStrict，不重复 code2session 逻辑。
 import { createWerunHandlers } from './werun.mjs'
@@ -165,7 +166,12 @@ export function createApp(deps) {
     //   路径与 apppay.mjs 头注 / cfg.publicBaseUrl 拼出的 notify_url 逐字一致。
     router.on('POST', '/.cloud/payment/wechat-app/notify', (req, res) => apppay.wechatNotify(req, res))
     router.on('POST', '/.cloud/payment/alipay/notify', (req, res) => apppay.alipayNotify(req, res))
+    router.on('GET', `${P}/channels`, wrap(apppay.channels))
   }
+
+  const userRefund = createUserRefundHandlers({ cfg, pool, logger, gatewayPool, xpay, apppay })
+  router.on('POST', '/.cloud/payment/refund/preview', wrap(userRefund.preview))
+  router.on('POST', '/.cloud/payment/refund', wrap(userRefund.submit))
 
   // 探活：不鉴权。返回各依赖可达性，供 nginx/systemd/deploy 脚本判活
   router.on('GET', '/.cloud/healthz', async (req, res) => {

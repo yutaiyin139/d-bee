@@ -226,7 +226,7 @@ describe('护栏 19-B · 生产水位与支付 env 登记（补 §1.4 零断言�
 
 describe('护栏 19-C · 收银台门控 ↔ 法务口径 ↔ 实装登记 三者一致（(A) 已实装）', () => {
   it('Android 支付按钮受构建期开关 APPPAY_SALE_ENABLED 门控（不再是硬编码常量）', () => {
-    expect(/setPayChannels\(APPPAY_SALE_ENABLED && isAndroid\(\)/.test(code(PAYWALL))).toBe(true)
+    expect(/const local = APPPAY_SALE_ENABLED && isAndroid\(\)/.test(code(PAYWALL))).toBe(true)
   })
 
   it('APPPAY_SALE_ENABLED 从唯一真源 lib/miniOrderGuide 导入（付费墙不自定义开关）', () => {

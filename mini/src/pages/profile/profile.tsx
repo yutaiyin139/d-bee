@@ -37,6 +37,7 @@ import { HealthRecordSheet } from '../../components/HealthRecordSheet'
 import { MyFoodSheet } from '../../components/MyFoodSheet'
 import { WeekRecipeSheet } from '../../components/WeekRecipeSheet'
 import { SmartDeviceSheet } from '../../components/SmartDeviceSheet'
+import { RefundRequest } from '../../components/RefundRequest'
 import {
   HEALTH_PLAN_CHANGE_WILL, HEALTH_PLAN_CHANGE_WONT,
   HEALTH_PLAN_EDIT_CURRENT_PREFIX, HEALTH_PLAN_EDIT_CONFIRM_TAIL,
@@ -638,6 +639,8 @@ export default function ProfilePage() {
           </Button>
         )}
       </View>
+
+      <RefundRequest onRefunded={() => { void loadEntitlement() }} />
 
       <PhoneBindCard />
 

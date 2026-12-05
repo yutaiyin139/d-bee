@@ -182,7 +182,8 @@ describe('护栏 20-B · D_BEE_APPPAY_ENABLED 一个变量同决定 Android 按�
   })
 
   it('注入的是**布尔字面量** __APPPAY_SALE_ENABLED__（可被 terser 死代码折叠）', () => {
-    expect(/__APPPAY_SALE_ENABLED__: resolveApppaySaleFlag\(\) === 'true' \? 'true' : 'false'/.test(VITE.code)).toBe(true)
+    expect(/__APPPAY_SALE_ENABLED__: apppaySale === 'true' \? 'true' : 'false'/.test(VITE.code)).toBe(true)
+    expect(/resolveApppaySaleFlag\(saleFlag\('D_BEE_APPPAY_ENABLED'/.test(VITE.code)).toBe(true)
   })
 
   it('VITE_WECHAT_APPID 与小程序 AppID 相同则构建失败', () => {
@@ -213,7 +214,8 @@ describe('护栏 20-B · D_BEE_APPPAY_ENABLED 一个变量同决定 Android 按�
   })
 
   it('Android 付费墙的渠道门用的是同一个 APPPAY_SALE_ENABLED（不是另起一个常量）', () => {
-    expect(/setPayChannels\(APPPAY_SALE_ENABLED && isAndroid\(\)/.test(PAYWALL.code)).toBe(true)
+    expect(/const local = APPPAY_SALE_ENABLED && isAndroid\(\)/.test(PAYWALL.code)).toBe(true)
+    expect(/data\?\.wechat === true/.test(PAYWALL.code)).toBe(true)
   })
 
   it('付费墙不自定义该开关（只从唯一真源 import）', () => {
@@ -238,7 +240,7 @@ describe('护栏 20-C · Web 端永不出现支付按钮（仅 Android）', () =
   })
 
   it('开关关或非 Android 时渠道显式置 false（不是留 undefined 靠默认）', () => {
-    expect(/: \{ wechat: false, alipay: false \}\)/.test(PAYWALL.code)).toBe(true)
+    expect(/\{ wechat: false, alipay: false \}/.test(PAYWALL.code)).toBe(true)
   })
 
   it('apppayClient 的网关查询只在 android 平台启用', () => {

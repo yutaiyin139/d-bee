@@ -66,6 +66,7 @@ import { verifyJwt, bearerFrom } from './jwt.mjs'
 import { cloudError, readBody } from './http.mjs'
 import { getTokenVersion } from './identity.mjs'
 import { loadSessionKey, safeStrEqual } from './wechatSession.mjs'
+import { makeRefundOrderId } from './refundId.mjs'
 
 // ── 签名工具（纯函数，导出供自测正/负用例）──────────────────────────────
 
@@ -508,6 +509,7 @@ export function createXpayHandlers(deps) {
              FROM public.payment_orders
             WHERE provider = 'wechat_xpay'
               AND status = 'paid'
+              AND user_refund_cents IS NULL
               AND created_at > now() - interval '45 days'
             ORDER BY created_at DESC
             LIMIT 40`,
@@ -929,6 +931,137 @@ export function createXpayHandlers(deps) {
       }
       // 0/1/6：未支付或已关闭
       return { status: 200, body: { settled: false, paid: false, status: st } }
+    },
+
+    /**
+     * 用户在「我的」页申请退掉最近一笔小程序现金单。
+     * 苹果支付（order_type=7）不能由这里退，调用方改走 App Store。
+     * 退款金额由调用方按公示规则算好。部分退款在微信受理后立刻调整时长，
+     * 并把交易标成已撤销，避免对账再整笔收回。全额退款仍等状态变成 5 或 8，
+     * 没变成终态时交给已有的退款对账。
+     */
+    async refundPaidOrder(ownerId, orderRow) {
+      if (!cfg.xpayOfferId || !cfg.xpayAppKey) {
+        return { status: 503, body: { message: '微信支付未配置', error: 'xpay_not_configured' } }
+      }
+      const openid = typeof ownerId === 'string' && ownerId.startsWith('wx:') ? ownerId.slice(3) : ''
+      if (!openid) {
+        return { status: 409, body: { message: '请用购买时的微信账号申请退款', error: 'invalid_owner' } }
+      }
+      const orderNo = String(orderRow?.order_no || '')
+      if (!orderNo) return { status: 409, body: { message: '没有可退款的订单', error: 'nothing_to_refund' } }
+      const env = Number(cfg.xpayEnv) || 0
+      const quoted = Number(orderRow?.refund_cents)
+      const partial = orderRow?.refund_full === false
+
+      const applyEffect = async (cents) => {
+        if (partial) {
+          await pool.query(
+            `SELECT public.finish_user_refund($1,$2,false,$3,$4,$5) AS r`,
+            [
+              orderNo,
+              Math.floor(Number(cents)),
+              Math.floor(Number(orderRow?.grant_months) || 1),
+              Math.floor(Number(orderRow?.keep_months) || 0),
+              Math.floor(Number(orderRow?.keep_days) || 0),
+            ],
+          )
+          return
+        }
+        await pool.query(`SELECT public.revoke_xpay_purchase($1, NULL, 'refund') AS r`, [orderNo])
+      }
+
+      let data
+      try {
+        data = await callQueryOrder({ openid, env, orderNo })
+      } catch (err) {
+        logger.warn(`[xpay] 用户退款查单失败: ${err?.message || err}`)
+        return { status: 502, body: { message: '暂时无法向微信确认订单，请稍后重试', error: 'upstream_error' } }
+      }
+      if (!data || data.errcode !== 0 || !data.order) {
+        logger.warn(`[xpay] 用户退款查单异常 errcode=${data?.errcode}`)
+        return { status: 502, body: { message: '暂时无法向微信确认订单，请稍后重试', error: 'upstream_error' } }
+      }
+
+      const remote = data.order
+      if (Number(remote.order_type) === 7) {
+        return { status: 409, body: { error: 'apple_refund', channel: 'apple', refundable: false } }
+      }
+      const st = Number(remote.status)
+      if (st === 5 || st === 8) {
+        try {
+          await applyEffect(quoted)
+        } catch (err) {
+          logger.error(`[xpay] 用户退款收回失败: ${err?.message || err}`)
+        }
+        return { status: 200, body: { refunded: true, pending: false } }
+      }
+      if (st !== 2 && st !== 3 && st !== 4) {
+        return { status: 409, body: { message: '这笔订单当前不能退款', error: 'not_refundable' } }
+      }
+
+      const left = Number(remote.left_fee ?? remote.paid_fee ?? remote.order_fee)
+      if (!Number.isFinite(left) || left <= 0) {
+        return { status: 409, body: { message: '这笔订单没有可退金额', error: 'nothing_to_refund' } }
+      }
+      const refundFee = Number.isFinite(quoted) && quoted > 0 ? Math.min(left, Math.floor(quoted)) : left
+      if (refundFee <= 0) {
+        return { status: 409, body: { message: '这笔订单没有可退金额', error: 'nothing_to_refund' } }
+      }
+
+      let refunded
+      try {
+        refunded = await callXpayApi('/xpay/refund_order', {
+          openid,
+          env,
+          order_id: orderNo,
+          refund_order_id: makeRefundOrderId(orderNo),
+          left_fee: left,
+          refund_fee: refundFee,
+          biz_meta: 'user',
+          refund_reason: '3',
+          req_from: '2',
+        }, env)
+      } catch (err) {
+        logger.warn(`[xpay] 用户退款提交失败: ${err?.message || err}`)
+        return { status: 502, body: { message: '退款提交失败，请稍后重试', error: 'upstream_error' } }
+      }
+      if (!refunded || refunded.errcode !== 0) {
+        logger.warn(`[xpay] 用户退款未受理 errcode=${refunded?.errcode}`)
+        try {
+          const again = await callQueryOrder({ openid, env, orderNo })
+          const againSt = Number(again?.order?.status)
+          if (againSt === 5 || againSt === 8) {
+            await applyEffect(refundFee)
+            return { status: 200, body: { refunded: true, pending: false } }
+          }
+        } catch (err) {
+          logger.warn(`[xpay] 用户退款复核失败: ${err?.message || err}`)
+        }
+        return { status: 502, body: { message: '微信没有接受这笔退款，请稍后重试', error: 'refund_rejected' } }
+      }
+
+      if (partial) {
+        try {
+          await applyEffect(refundFee)
+          return { status: 200, body: { refunded: true, pending: false } }
+        } catch (err) {
+          logger.error(`[xpay] 部分退款调整会员失败: ${err?.message || err}`)
+          return { status: 200, body: { refunded: false, pending: true } }
+        }
+      }
+
+      try {
+        const after = await callQueryOrder({ openid, env, orderNo })
+        const afterSt = Number(after?.order?.status)
+        if (afterSt === 5 || afterSt === 8) {
+          await applyEffect(refundFee)
+          return { status: 200, body: { refunded: true, pending: false } }
+        }
+      } catch (err) {
+        logger.warn(`[xpay] 用户退款确认失败: ${err?.message || err}`)
+      }
+      return { status: 200, body: { refunded: false, pending: true } }
     },
   }
 }

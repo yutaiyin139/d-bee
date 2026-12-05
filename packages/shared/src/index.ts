@@ -10,6 +10,7 @@
 export * from './constants'
 export * from './aigc'
 export * from './content/transparency'
+export * from './content/refund'
 export * from './rules'
 export * from './types'
 export * from './numfmt'

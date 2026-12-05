@@ -41,6 +41,7 @@ import { createSign, createVerify, createCipheriv, createDecipheriv, randomBytes
 import { verifyJwt, bearerFrom } from './jwt.mjs'
 import { cloudError, readBody } from './http.mjs'
 import { getTokenVersion } from './identity.mjs'
+import { makeRefundOrderId } from './refundId.mjs'
 
 // ══════════════════════════════════════════════════════════════════
 // 一、微信 APP 支付 V3 —— 签名 / 验签 / 回调解密（纯函数，导出供自测）
@@ -219,6 +220,7 @@ export function verifyAlipayNotifySignature({ alipayPublicKeyPem, params, sign }
 
 const WECHAT_APP_ORDER_URL = 'https://api.mch.weixin.qq.com/v3/pay/transactions/app'
 const WECHAT_APP_ORDER_PATH = '/v3/pay/transactions/app'
+const WECHAT_REFUND_PATH = '/v3/refund/domestic/refunds'
 const WECHAT_QUERY_PATH = (outTradeNo) => `/v3/pay/transactions/out-trade-no/${encodeURIComponent(outTradeNo)}?mchid=`
 const ALIPAY_GATEWAY = 'https://openapi.alipay.com/gateway.do'
 
@@ -426,7 +428,130 @@ export function createAppPayHandlers(deps) {
     }
   }
 
+  function startAppRefundReconcile() {
+    if (!wechatConfigured() && !alipayConfigured()) return
+    let cursor = 0
+    let running = false
+    const tick = async () => {
+      if (running) return
+      running = true
+      try {
+        const { rows } = await pool.query(
+          `SELECT order_no, provider
+             FROM public.payment_orders
+            WHERE provider IN ('wechat', 'alipay')
+              AND status = 'paid'
+              AND user_refund_cents IS NULL
+              AND created_at > now() - interval '45 days'
+            ORDER BY created_at DESC
+            LIMIT 40`,
+        )
+        if (!rows.length) return
+        const recent = rows.slice(0, 3)
+        const older = rows.slice(3)
+        const extra = older.length ? [older[cursor % older.length]] : []
+        cursor += 1
+        for (const row of [...recent, ...extra]) {
+          const provider = row.provider === 'alipay' ? 'alipay' : 'wechat'
+          if (provider === 'wechat' && !wechatConfigured()) continue
+          if (provider === 'alipay' && !alipayConfigured()) continue
+          const remote = provider === 'wechat'
+            ? await wechatQueryOrder(row.order_no)
+            : await alipayQueryOrder({ order_no: row.order_no })
+          if (!remote || (remote.tradeState !== 'REFUND' && remote.tradeState !== 'CLOSED_REFUND')) continue
+          const rev = await revoke(row.order_no, remote.providerTxnId, 'refund')
+          logger.info(`[apppay] 退款对账 provider=${provider} state=${remote.tradeState} revoked=${!!rev?.revoked} dup=${!!rev?.duplicate}`)
+        }
+      } catch (err) {
+        logger.warn(`[apppay] 退款对账失败: ${err?.message || err}`)
+      } finally {
+        running = false
+      }
+    }
+    const timer = setInterval(tick, 3 * 60 * 1000)
+    timer.unref?.()
+    const first = setTimeout(tick, 90 * 1000)
+    first.unref?.()
+  }
+  startAppRefundReconcile()
+
   return {
+    /** 付费墙用来决定画哪些按钮。只返回是否配齐，不含任何商户信息。 */
+    async channels() {
+      return { status: 200, body: { wechat: wechatConfigured(), alipay: alipayConfigured() } }
+    },
+
+    /**
+     * 用户申请退掉最近一笔安卓订单。金额由调用方按公示规则算好。
+     * 部分退款在平台受理后立刻调整时长；全额退款沿用原来的整笔收回。
+     */
+    async refundPaidOrder(_ownerId, orderRow) {
+      const provider = orderRow?.provider === 'alipay' ? 'alipay' : 'wechat'
+      const orderNo = String(orderRow?.order_no || '')
+      const amount = Number(orderRow?.amount_cents)
+      if (!orderNo || !Number.isFinite(amount) || amount <= 0) {
+        return { status: 409, body: { message: '没有可退款的订单', error: 'nothing_to_refund' } }
+      }
+      if (provider === 'wechat' && !wechatConfigured()) {
+        return { status: 503, body: { message: '微信支付尚未开通', error: 'wechat_not_configured' } }
+      }
+      if (provider === 'alipay' && !alipayConfigured()) {
+        return { status: 503, body: { message: '支付宝尚未开通', error: 'alipay_not_configured' } }
+      }
+      const quoted = Number(orderRow?.refund_cents)
+      const refundFee = Number.isFinite(quoted) && quoted > 0 ? Math.min(amount, Math.floor(quoted)) : amount
+      const partial = orderRow?.refund_full === false || refundFee < amount
+
+      const applyEffect = async (providerTxnId) => {
+        if (partial) {
+          await pool.query(
+            `SELECT public.finish_user_refund($1,$2,false,$3,$4,$5) AS r`,
+            [
+              orderNo,
+              refundFee,
+              Math.floor(Number(orderRow?.grant_months) || 1),
+              Math.floor(Number(orderRow?.keep_months) || 0),
+              Math.floor(Number(orderRow?.keep_days) || 0),
+            ],
+          )
+          return
+        }
+        await revoke(orderNo, providerTxnId, 'refund')
+      }
+
+      try {
+        if (provider === 'wechat') {
+          const result = await wechatCreateRefund(orderNo, amount, refundFee)
+          if (result.done || (result.pending && partial)) {
+            await applyEffect(result.providerTxnId)
+            return { status: 200, body: { refunded: true, pending: false } }
+          }
+          if (result.pending) return { status: 200, body: { refunded: false, pending: true } }
+          const remote = await wechatQueryOrder(orderNo)
+          if (remote && (remote.tradeState === 'REFUND' || remote.tradeState === 'CLOSED_REFUND')) {
+            await applyEffect(remote.providerTxnId)
+            return { status: 200, body: { refunded: true, pending: false } }
+          }
+          return { status: 502, body: { message: '微信没有接受这笔退款，请稍后重试', error: 'refund_rejected' } }
+        }
+
+        const ali = await alipayCreateRefund(orderNo, amount, refundFee)
+        if (ali.ok) {
+          await applyEffect(ali.providerTxnId)
+          return { status: 200, body: { refunded: true, pending: false } }
+        }
+        const remote = await alipayQueryOrder({ order_no: orderNo })
+        if (remote && (remote.tradeState === 'REFUND' || remote.tradeState === 'CLOSED_REFUND')) {
+          await applyEffect(remote.providerTxnId)
+          return { status: 200, body: { refunded: true, pending: false } }
+        }
+        return { status: 502, body: { message: '支付宝没有接受这笔退款，请稍后重试', error: 'refund_rejected' } }
+      } catch (err) {
+        logger.warn(`[apppay] 用户退款失败 provider=${provider}: ${err?.message || err}`)
+        return { status: 502, body: { message: '退款提交失败，请稍后重试', error: 'upstream_error' } }
+      }
+    },
+
     // ── 统一下单 ──────────────────────────────────────────────────────
     async prepay(req, res, body) {
       if (!anyConfigured()) return notConfigured(res)
@@ -718,5 +843,88 @@ export function createAppPayHandlers(deps) {
       buyerId: r.buyer_user_id || r.buyer_logon_id || '',
       paidAtSec: r.send_pay_date ? Math.floor(new Date(r.send_pay_date.replace(' ', 'T') + '+08:00').getTime() / 1000) : null,
     }
+  }
+
+  /** 微信 APP 支付退款。refundCents 缺省时退整笔。done=平台已退完；pending=已受理还在处理。 */
+  async function wechatCreateRefund(orderNo, amountCents, refundCents) {
+    const refund = Number.isFinite(Number(refundCents)) && Number(refundCents) > 0
+      ? Math.min(amountCents, Math.floor(Number(refundCents)))
+      : amountCents
+    const bodyObj = {
+      out_trade_no: orderNo,
+      out_refund_no: makeRefundOrderId(orderNo),
+      reason: '用户申请退款',
+      amount: { refund, total: amountCents, currency: 'CNY' },
+    }
+    const body = JSON.stringify(bodyObj)
+    const timestamp = String(now())
+    const nonceStr = nonce()
+    const authorization = buildWechatV3AuthHeader({
+      mchid: cfg.wechatPayMchid,
+      serialNo: cfg.wechatPaySerialNo,
+      privateKeyPem: cfg.wechatPayPrivateKey,
+      method: 'POST',
+      urlPath: WECHAT_REFUND_PATH,
+      body,
+      timestamp,
+      nonceStr,
+    })
+    const resp = await fetchImpl(`https://api.mch.weixin.qq.com${WECHAT_REFUND_PATH}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'user-agent': 'dbee-apppay/1.0',
+        authorization,
+      },
+      body,
+    })
+    const text = await resp.text()
+    let data = null
+    try { data = JSON.parse(text) } catch { data = null }
+    if (!resp.ok) {
+      logger.warn(`[apppay] 微信退款失败 status=${resp.status} code=${data?.code || ''}`)
+      return { done: false, pending: false, providerTxnId: null }
+    }
+    const status = String(data?.status || '')
+    return {
+      done: status === 'SUCCESS',
+      pending: status === 'PROCESSING',
+      providerTxnId: data?.transaction_id || null,
+    }
+  }
+
+  /** 支付宝退款。refundCents 缺省时退整笔。code 10000 表示已受理并完成。 */
+  async function alipayCreateRefund(orderNo, amountCents, refundCents) {
+    const refund = Number.isFinite(Number(refundCents)) && Number(refundCents) > 0
+      ? Math.min(amountCents, Math.floor(Number(refundCents)))
+      : amountCents
+    const timestamp = new Date(now() * 1000).toISOString().slice(0, 19).replace('T', ' ')
+    const params = {
+      app_id: cfg.alipayAppId,
+      method: 'alipay.trade.refund',
+      format: 'JSON',
+      charset: 'utf-8',
+      sign_type: 'RSA2',
+      timestamp,
+      version: '1.0',
+      biz_content: JSON.stringify({
+        out_trade_no: orderNo,
+        refund_amount: (refund / 100).toFixed(2),
+        refund_reason: '用户申请退款',
+        out_request_no: makeRefundOrderId(orderNo),
+      }),
+    }
+    const sign = rsaSign(cfg.alipayPrivateKey, alipaySignContent(params, { includeSignType: true }))
+    const usp = new URLSearchParams(params)
+    usp.append('sign', sign)
+    const resp = await fetchImpl(`${ALIPAY_GATEWAY}?${usp.toString()}`, { method: 'GET' })
+    const data = await resp.json().catch(() => null)
+    const r = data?.alipay_trade_refund_response
+    if (!resp.ok || !r || r.code !== '10000') {
+      logger.warn(`[apppay] 支付宝退款失败 code=${r?.code || resp.status}`)
+      return { ok: false, providerTxnId: null }
+    }
+    return { ok: true, providerTxnId: r.trade_no || null }
   }
 }

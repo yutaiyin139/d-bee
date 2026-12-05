@@ -44,6 +44,7 @@ import {
 } from '../lib/validate'
 import type { Profile, WeightLog } from '../types'
 import { InviteCenter } from './InviteCenter'
+import { RefundRequest } from '../components/RefundRequest'
 import { errText } from '../lib/errmsg'
 import { generatePlan, LlmFeatureError } from '../lib/ai'
 import { AiConsent } from '../components/AiConsent'
@@ -88,7 +89,7 @@ interface ProfileScreenProps {
 }
 
 export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged, onSignOut, onOpenReport }: ProfileScreenProps) {
-  const { pro, lifetime, aiRemaining, openPaywall, entitlement } = usePlan()
+  const { pro, lifetime, aiRemaining, openPaywall, entitlement, refresh } = usePlan()
   const [regenBusy, setRegenBusy] = useState(false)
   const [regenErr, setRegenErr] = useState('')
   const [adviceConsentOpen, setAdviceConsentOpen] = useState(false)
@@ -587,6 +588,8 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
           </button>
         )}
       </div>
+
+      <RefundRequest onRefunded={() => { void refresh() }} />
 
       {/* 收敛 1：账户区只承担邀请动作，积分余额与明细归宫格「蜜糖积分」 */}
       <div className="card" style={{ marginBottom: 14, cursor: 'pointer' }} onClick={() => setInviteOpen(true)} onKeyDown={onActivateKey(() => setInviteOpen(true))} role="button" tabIndex={0}>
