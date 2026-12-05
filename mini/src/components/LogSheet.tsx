@@ -42,7 +42,7 @@ import { errText } from '../lib/errmsg'
 import { FOOD_CATEGORIES, searchFoods, listFoodsByCategory, type FoodItem } from '../lib/foods'
 import {
   isPro, roundTo, isDuplicatePhoto, summarizePhoto, photoLadderHint,
-  quotaExhaustedReason, MINI_RECORDING_CAPS, FREE_DAILY_AI, HONEY_PRICE, AI_REDEEM_DAILY_LIMIT,
+  quotaExhaustedReason, photoInviteOrPayReason, MINI_RECORDING_CAPS, FREE_DAILY_AI, HONEY_PRICE, AI_REDEEM_DAILY_LIMIT,
   type PhotoSummary,
 } from '@dbee/shared'
 import './LogSheet.scss'
@@ -360,7 +360,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
     if (ladder.kind === 'redeem') {
       setError(`今日 ${FREE_DAILY_AI} 次免费识别已用完，可用 ${HONEY_PRICE.ai1Scan} 积分兑 1 次（每日最多兑 ${AI_REDEEM_DAILY_LIMIT} 次），你还有 ${balance} 积分。`)
     } else if (ladder.kind === 'inviteOrPro') {
-      setError(`今日 ${FREE_DAILY_AI} 次免费识别已用完。邀请好友赚积分可兑换识别（每日最多 ${AI_REDEEM_DAILY_LIMIT} 次），或升级 Pro 无限次识别。`)
+      setError(photoInviteOrPayReason())
     } else {
       setError(quotaExhaustedReason(MINI_RECORDING_CAPS))
     }

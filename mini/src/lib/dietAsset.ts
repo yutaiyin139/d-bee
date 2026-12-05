@@ -7,5 +7,5 @@ export function dietAssetUrl(path: string): string {
 }
 
 export function dietFoodPhotoUrl(id: string): string {
-  return dietAssetUrl(`/food-covers/${id}.jpg`)
+  return dietAssetUrl(`/food-covers/thumbs/${id}.jpg`)
 }

@@ -11,6 +11,7 @@ import {
   addWater,
   deleteExercise,
   deleteMeal,
+  getHoneyBalance,
   grantHoney,
   listExerciseByDate,
   listLoggedMeals,
@@ -28,7 +29,7 @@ import { explainMeal, LlmFeatureError, type CoachContext } from '../lib/ai'
 import { AiConsent } from '../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../lib/aiConsent'
 import { STREAK_BADGES } from '../lib/badge'
-import { AI_REDEEM_DAILY_LIMIT, FREE_DAILY_AI, HEALTH_SYNC_INTERVAL_MS, MEAL_PAYWALL_REASON, proDaysLeft } from '../lib/entitlement'
+import { AI_REDEEM_DAILY_LIMIT, FREE_DAILY_AI, HEALTH_SYNC_INTERVAL_MS, HONEY_PRICE, MEAL_PAYWALL_REASON, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, proDaysLeft } from '../lib/entitlement'
 import { categoryOf } from '../lib/foods'
 import { LEVEL_LABELS, levelOfScore, nextMealAdvice, summarizeEntries } from '../lib/foodInsight'
 import type { DietFood, DietPlanRun } from '@dbee/shared'
@@ -128,6 +129,10 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   const [mealBusy, setMealBusy] = useState(false)
   const [mealErr, setMealErr] = useState('')
   const [mealConsentOpen, setMealConsentOpen] = useState(false)
+  const [honeyBalance, setHoneyBalance] = useState<number | null>(null)
+  const [honeyPromptSeen, setHoneyPromptSeen] = useState(
+    () => localStorage.getItem('dbee.honey100.seen') === '1',
+  )
 
   // 原位编辑与删除确认：避免竞品「提交后不能改」「误触删除」两个差评点
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -141,6 +146,25 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     const t = setTimeout(() => setPendingDeleteId(null), 3000)
     return () => clearTimeout(t)
   }, [pendingDeleteId])
+
+  // 积分跨过 100 分时提示一次，可换 1 天不限次拍照。降到 100 分以下后，下次再跨过会再提示。
+  useEffect(() => {
+    if (pro) return
+    let cancelled = false
+    void getHoneyBalance()
+      .then((b) => {
+        if (cancelled) return
+        setHoneyBalance(b.balance)
+        if (b.balance < HONEY_PRICE.pro1Day) {
+          localStorage.removeItem('dbee.honey100.seen')
+          setHoneyPromptSeen(false)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [pro, entries.length])
 
   // 健康连接：品牌识别 + 连接状态（云端）+ 步数/活动能量 + 提示
   // HC probe 时序：Health Connect 可用性是异步探测的跨进程查询，缓存未热时
@@ -1293,6 +1317,24 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
         <span className="arrow">›</span>
       </button>
 
+      {!pro && honeyBalance != null && honeyBalance >= HONEY_PRICE.pro1Day && !honeyPromptSeen && (
+        <button
+          className="invite-strip upgrade-strip"
+          onClick={() => {
+            localStorage.setItem('dbee.honey100.seen', '1')
+            setHoneyPromptSeen(true)
+            setInviteOpen(true)
+          }}
+        >
+          <span className="is-ico">🍯</span>
+          <span className="is-text">
+            {`积分已满 ${HONEY_PRICE.pro1Day} 分，可以换 1 天不限次拍照`}
+            <small>在蜜糖积分里兑换，今天用完后再看月卡和年卡</small>
+          </span>
+          <span className="arrow">›</span>
+        </button>
+      )}
+
       {!pro && (
         <>
           <div className="helper" style={{ textAlign: 'center', marginTop: 6 }}>
@@ -1330,8 +1372,12 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
           <button className="invite-strip upgrade-strip" onClick={() => openPaywall('renew')}>
             <span className="is-ico">⏳</span>
             <span className="is-text">
-              {`会员还剩 ${daysLeft} 天到期`}
-              <small>续费继续享无限次识别，别让进度中断</small>
+              {daysLeft === 0 ? '会员今天到期' : `会员还剩 ${daysLeft} 天到期`}
+              <small>
+                {daysLeft === 0
+                  ? `月卡 ¥${PRICE_PRO_MONTHLY}，年卡 ¥${PRICE_PRO_YEARLY} 更合适`
+                  : '续费继续享无限次识别，别让进度中断'}
+              </small>
             </span>
             <span className="arrow">›</span>
           </button>

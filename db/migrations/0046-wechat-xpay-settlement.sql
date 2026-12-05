@@ -208,8 +208,10 @@ DECLARE
   v_order     payment_orders%ROWTYPE;
   v_channel   text;
   v_qty       integer;
-  v_months    integer;
-  v_paid_at   timestamptz;
+  v_months      integer;
+  v_paid_at     timestamptz;
+  v_prior_plan  text;
+  v_prior_until timestamptz;
 BEGIN
   -- ── 入参底线：幂等键与商品不可缺 ──
   IF p_out_trade_no IS NULL OR p_out_trade_no = '' THEN
@@ -270,14 +272,20 @@ BEGIN
     v_paid_at := to_timestamp(p_paid_at_sec);
   END IF;
 
+  -- 买断会清掉原来的到期日。先记在这笔交易上，退款时写回去。
+  SELECT plan, pro_until INTO v_prior_plan, v_prior_until
+    FROM entitlements WHERE owner_id = v_owner;
+
   -- ── 记录交易（先于权益写：UNIQUE 冲突 = 并发重复核销，整个事务回滚）──
   INSERT INTO xpay_transactions
     (out_trade_no, provider_txn_id, openid, owner_id, product_id, plan, order_no,
-     quantity, orig_price_cents, actual_price_cents, channel, env, attach, paid_at)
+     quantity, orig_price_cents, actual_price_cents, channel, env, attach, paid_at,
+     prior_plan, prior_pro_until)
   VALUES
     (p_out_trade_no, p_provider_txn_id, COALESCE(p_openid, ''), v_owner,
      p_product_id, v_prod.plan, p_out_trade_no,
-     v_qty, p_orig_price, p_actual_price, v_channel, p_env, p_attach, v_paid_at);
+     v_qty, p_orig_price, p_actual_price, v_channel, p_env, p_attach, v_paid_at,
+     v_prior_plan, v_prior_until);
 
   -- ── 权益落库 ──
   IF v_prod.plan = 'lifetime' THEN
@@ -349,8 +357,11 @@ VOLATILE SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_txn   xpay_transactions%ROWTYPE;
-  v_owner text;
+  v_txn       xpay_transactions%ROWTYPE;
+  v_owner     text;
+  v_months    integer;
+  v_new_until timestamptz;
+  v_plan      text;
 BEGIN
   SELECT * INTO v_txn FROM xpay_transactions
    WHERE out_trade_no = p_out_trade_no;
@@ -373,20 +384,72 @@ BEGIN
      SET revoked = true, revoked_reason = p_reason, revoked_at = now()
    WHERE id = v_txn.id;
 
-  -- 权益回收：只动 **本笔交易扣款方** 来源的权益（source = channel）。
-  --   · 用户若另有兑换码/蜜糖兑换的权益（source='redeem' 等），不能被误伤；
-  --   · iOS 买的（channel='apple'）退款只清 apple 来源，不影响微信支付来源。
-  -- 与 0037 同款保守策略：整段回收该来源权益，不做「扣掉这一笔时长贡献」
-  -- 的复杂计算（多次购买交叠时有争议），宁可少给不可多给（退款白嫖是资损）。
-  UPDATE entitlements
-     SET plan = 'free', pro_until = NULL, source = NULL, updated_at = now()
-   WHERE owner_id = v_owner AND source = v_txn.channel;
+  -- 权益回收：只动本笔交易扣款方来源的权益（source = channel）。
+  --   · 兑换码 / 蜜糖（source 不是本渠道）不动。
+  --   · 时长档退款只扣掉这一笔的月数。之前已经在账上的会员留着。
+  --     扣完仍晚于现在 → 保持 pro；扣完已过期 → 回到 free。
+  --   · 买断退款才把 lifetime 收回。账上若已是 lifetime，退一笔月卡/年卡不降级。
+  v_months := 1;
+  IF v_txn.plan = 'lifetime' THEN
+    IF v_txn.prior_plan = 'pro'
+       AND v_txn.prior_pro_until IS NOT NULL
+       AND v_txn.prior_pro_until > now() THEN
+      UPDATE entitlements
+         SET plan = 'pro',
+             pro_until = v_txn.prior_pro_until,
+             source = v_txn.channel,
+             updated_at = now()
+       WHERE owner_id = v_owner AND plan = 'lifetime' AND source = v_txn.channel;
+    ELSIF v_txn.prior_plan = 'lifetime' THEN
+      -- 买之前已经是终身：退掉这一笔，终身还在。
+      NULL;
+    ELSE
+      UPDATE entitlements
+         SET plan = 'free', pro_until = NULL, source = NULL, updated_at = now()
+       WHERE owner_id = v_owner AND plan = 'lifetime' AND source = v_txn.channel;
+    END IF;
+  ELSE
+    SELECT COALESCE(pp.months, 1) INTO v_months
+      FROM payment_products pp
+     WHERE pp.product_id = v_txn.product_id;
+    IF NOT FOUND OR v_months IS NULL OR v_months < 1 THEN
+      v_months := 1;
+    END IF;
+    v_months := v_months * CASE
+      WHEN v_txn.quantity IS NULL OR v_txn.quantity < 1 THEN 1
+      WHEN v_txn.quantity > 100 THEN 100
+      ELSE v_txn.quantity
+    END;
+
+    SELECT e.pro_until - make_interval(months => v_months)
+      INTO v_new_until
+      FROM entitlements e
+     WHERE e.owner_id = v_owner AND e.plan = 'pro' AND e.source = v_txn.channel;
+
+    IF FOUND THEN
+      IF v_new_until > now() THEN
+        UPDATE entitlements
+           SET pro_until = v_new_until, updated_at = now()
+         WHERE owner_id = v_owner AND plan = 'pro' AND source = v_txn.channel;
+      ELSE
+        UPDATE entitlements
+           SET plan = 'free', pro_until = NULL, source = NULL, updated_at = now()
+         WHERE owner_id = v_owner AND plan = 'pro' AND source = v_txn.channel;
+      END IF;
+    END IF;
+  END IF;
 
   UPDATE payment_orders
      SET status = 'refunded', updated_at = now()
    WHERE order_no = v_txn.out_trade_no AND status = 'paid';
 
-  RETURN json_build_object('revoked', true, 'owner_id', v_owner, 'plan_now', 'free');
+  SELECT plan INTO v_plan FROM entitlements WHERE owner_id = v_owner;
+
+  RETURN json_build_object(
+    'revoked', true,
+    'owner_id', v_owner,
+    'plan_now', COALESCE(v_plan, 'free')
+  );
 END;
 $$;
 

@@ -493,6 +493,57 @@ export function createXpayHandlers(deps) {
     }
   }
 
+  // 退款通知解不开时，靠主动查单把已退款的会员收回。
+  // 最近 3 笔每次都查；更早的轮流查，避免打满微信频率。
+  function startRefundReconcile() {
+    if (!cfg.xpayOfferId || !cfg.xpayAppKey) return
+    let cursor = 0
+    let running = false
+    const tick = async () => {
+      if (running) return
+      running = true
+      try {
+        const { rows } = await pool.query(
+          `SELECT order_no, owner_id
+             FROM public.payment_orders
+            WHERE provider = 'wechat_xpay'
+              AND status = 'paid'
+              AND created_at > now() - interval '45 days'
+            ORDER BY created_at DESC
+            LIMIT 40`,
+        )
+        if (!rows.length) return
+        const recent = rows.slice(0, 3)
+        const older = rows.slice(3)
+        const extra = older.length ? [older[cursor % older.length]] : []
+        cursor += 1
+        for (const row of [...recent, ...extra]) {
+          const ownerId = String(row.owner_id || '')
+          const openid = ownerId.startsWith('wx:') ? ownerId.slice(3) : ''
+          if (!openid || !row.order_no) continue
+          const data = await callQueryOrder({ openid, env: cfg.xpayEnv, orderNo: row.order_no })
+          const st = Number(data?.order?.status)
+          if (!data || data.errcode !== 0 || (st !== 5 && st !== 8)) continue
+          const rev = await pool.query(
+            `SELECT public.revoke_xpay_purchase($1, NULL, 'refund') AS r`,
+            [row.order_no],
+          )
+          const result = rev.rows[0]?.r
+          logger.info(`[xpay] 退款对账 wx_status=${st} revoked=${!!result?.revoked} dup=${!!result?.duplicate}`)
+        }
+      } catch (err) {
+        logger.warn(`[xpay] 退款对账失败: ${err?.message || err}`)
+      } finally {
+        running = false
+      }
+    }
+    const timer = setInterval(tick, 3 * 60 * 1000)
+    timer.unref?.()
+    const first = setTimeout(tick, 90 * 1000)
+    first.unref?.()
+  }
+  startRefundReconcile()
+
   return {
     /**
      * POST /.cloud/payment/wechat/params —— 生成 wx.requestVirtualPayment 参数。

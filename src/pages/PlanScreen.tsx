@@ -343,7 +343,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
 function FoodThumb({ food, round = false }: { food: DietFood; round?: boolean }) {
   const [failed, setFailed] = useState(false)
   if (failed || !DIET_FOOD_PHOTOS.has(food.id)) return <span className={`food-thumb ${round ? 'is-round' : ''}`}>{food.name.slice(0, 1)}</span>
-  return <img className={`food-thumb ${round ? 'is-round' : ''}`} src={`/food-covers/${food.id}.jpg`} alt="" onError={() => setFailed(true)} />
+  return <img className={`food-thumb ${round ? 'is-round' : ''}`} src={`/food-covers/thumbs/${food.id}.jpg`} alt="" width={36} height={36} decoding="async" onError={() => setFailed(true)} />
 }
 
 const WHEEL_ROW = 44
@@ -504,11 +504,13 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
           <div><strong>{formatTotal(shown)}</strong></div>
           <div><strong>{pickedUnit}</strong><span>{hint}</span></div>
         </div>
-        <div className={`plan-picker${pickedUnit === '克' ? ' is-grams' : ''}`}>
+        <div className="plan-picker">
           <div className="plan-picker-lens" />
           <SnapWheel name={`个数-${pickedUnit}`} items={stops.map(String)} index={Math.min(countIndex, stops.length - 1)} onIndex={setCountIndex} />
-          {pickedUnit !== '克' && (
+          {pickedUnit !== '克' ? (
             <SnapWheel name="分数" items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} />
+          ) : (
+            <div className="plan-picker-slot" aria-hidden="true" />
           )}
           <SnapWheel name="单位" items={units} index={unitIndex} onIndex={pickUnit} />
         </div>

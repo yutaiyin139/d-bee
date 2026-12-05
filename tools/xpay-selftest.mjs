@@ -174,10 +174,23 @@ function createMockPool() {
     txn.revoked = true
     txn.revoked_reason = reason
     const e = ents.get(txn.owner_id)
-    if (e && e.source === txn.channel) ents.set(txn.owner_id, { plan: 'free', pro_until: null, source: null })
+    if (e && e.source === txn.channel) {
+      if (txn.plan === 'lifetime') {
+        ents.set(txn.owner_id, { plan: 'free', pro_until: null, source: null })
+      } else if (e.plan === 'pro' && e.pro_until) {
+        const months = (products.get(txn.product_id)?.months ?? 1) * (txn.quantity ?? 1)
+        const until = new Date(e.pro_until)
+        until.setMonth(until.getMonth() - months)
+        if (until.getTime() > Date.now()) {
+          ents.set(txn.owner_id, { plan: 'pro', pro_until: until.toISOString(), source: e.source })
+        } else {
+          ents.set(txn.owner_id, { plan: 'free', pro_until: null, source: null })
+        }
+      }
+    }
     const ord = orders.get(txn.out_trade_no)
     if (ord?.status === 'paid') ord.status = 'refunded'
-    return { revoked: true, owner_id: txn.owner_id, plan_now: 'free' }
+    return { revoked: true, owner_id: txn.owner_id, plan_now: ents.get(txn.owner_id)?.plan ?? 'free' }
   }
 
   return {

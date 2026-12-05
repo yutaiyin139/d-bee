@@ -502,7 +502,7 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
         <View className='plan-picker'>
           <View className='plan-picker-lens' />
           <SnapWheel name={`${food.id}-count-${pickedUnit}`} items={stops.map(String)} index={Math.min(countIndex, stops.length - 1)} onIndex={setCountIndex} />
-          {pickedUnit !== '克' ? <SnapWheel name={`${food.id}-fraction`} items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} /> : null}
+          {pickedUnit !== '克' ? <SnapWheel name={`${food.id}-fraction`} items={FRACTIONS.map((item) => item.label)} index={fractionIndex} onIndex={setFractionIndex} /> : <View className='plan-wheel-scroll' />}
           <SnapWheel name={`${food.id}-unit`} items={units} index={unitIndex} onIndex={pickUnit} />
         </View>
         <View className={serveQty <= 0 ? 'plan-cta in-sheet is-off' : 'plan-cta in-sheet'} onClick={() => { if (serveQty > 0) onConfirm() }}>

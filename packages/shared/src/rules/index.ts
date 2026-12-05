@@ -217,9 +217,18 @@ export function quotaExhaustedReason(caps: RecordingCaps = FULL_RECORDING_CAPS):
     'AI 问答',
   ].join('、')
   return (
-    `今日 ${FREE_DAILY_AI} 次免费拍照识别已用完（积分可再兑换 ${AI_REDEEM_DAILY_LIMIT} 次），明天 0 点重置。` +
-    `升级 Pro 可无限次拍照识别。` +
+    `今日 ${FREE_DAILY_AI} 次免费拍照和 ${AI_REDEEM_DAILY_LIMIT} 次积分兑换都已用完，明天 0 点重置。` +
+    `开通月卡或年卡可无限次拍照识别。` +
     `${stillFree}都免费不限次数。`
+  )
+}
+
+/** 免费次数用完、积分还不够兑换时的提示。先说积分和邀请，再说月卡、年卡。 */
+export function photoInviteOrPayReason(): string {
+  return (
+    `今日 ${FREE_DAILY_AI} 次免费识别已用完。` +
+    `邀请好友可赚积分，满 ${HONEY_PRICE.ai1Scan} 分再换 1 次（每天最多 ${AI_REDEEM_DAILY_LIMIT} 次），` +
+    `满 ${HONEY_PRICE.pro1Day} 分可换 1 天不限次拍照。也可以开通月卡或年卡。`
   )
 }
 

@@ -28,16 +28,21 @@ fail() { echo "❌ $*" >&2; exit 1; }
 [ -f "$MINI/dist/common.js" ] || fail "mini/dist/ 未构建，先跑：cd mini && npm run build:weapp"
 
 # 🔴 发版前护栏：产物必须零云端域名、且确实指向自建库（铁律 #13：本地绿≠线上绿）
-HITS="$(grep -rl 'workbuddy.host\|zilv-mifeng.app\|www.workbuddy.cn' "$MINI/dist/" 2>/dev/null | wc -l)"
+# grep 没找到时退出码是 1。开了 pipefail 时，干净产物会在这里把脚本直接打断，后面的上传不会执行。
+HITS="$(grep -rl 'workbuddy.host\|zilv-mifeng.app\|www.workbuddy.cn' "$MINI/dist/" 2>/dev/null | wc -l | tr -d '[:space:]')" || HITS=0
 [ "$HITS" -eq 0 ] || fail "产物里仍有 $HITS 个文件含云端/平台域名，禁止上传。先排查构建配置。"
 grep -rq 'd-bee.cn' "$MINI/dist/" || fail "产物里找不到 d-bee.cn，endpoint 可能被改错，禁止上传。"
 
 echo "=== 前置检查通过：产物零云端域名、endpoint = d-bee.cn ==="
 echo "=== 校验开发者工具登录态 ==="
-"$CLI" islogin 2>&1 | tail -5 || true
-
-echo "=== 上传：版本 $VERSION ==="
-"$CLI" upload --project "$MINI" --version "$VERSION" --desc "$DESC"
+# 从 Git Bash 直接执行带空格的 cli.bat，cmd 会把 C:\Program Files 拆开。先切到工具目录再调用。
+WIN_MINI="$(cygpath -w "$MINI")"
+(
+  cd "/c/Program Files (x86)/Tencent/微信web开发者工具"
+  cmd.exe //c "cli.bat islogin" || true
+  echo "=== 上传：版本 $VERSION ==="
+  cmd.exe //c "cli.bat upload --project \"$WIN_MINI\" --version $VERSION --desc \"$DESC\""
+)
 
 echo
 echo "=== 上传完成后的剩余步骤（本脚本不做，避免越权发版）==="

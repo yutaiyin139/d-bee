@@ -16,6 +16,7 @@ import {
   getProfile, grantHoney, refundCheckinHoney, refundCheckinWater, refundCheckinExercise,
   settleInviteCheckin, unlockBadge, grantPhotoBonus, getMyInviteCode,
   getEntitlement,
+  getHoneyBalance,
   type MealEntry, type MealSlim, type WaterLog, type ExerciseLog, type Profile,
 } from '../../lib/api'
 import { LogSheet } from '../../components/LogSheet'
@@ -46,7 +47,7 @@ import {
   consumePendingInvite, getPendingInvite, readInviteFromEnterOptions,
   readInviteFromParams, setPendingInvite,
 } from '../../lib/inviteLink'
-import { STREAK_BONUS_AMOUNT, fmtNum, isPro, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, type DietFood, type DietPlanRun } from '@dbee/shared'
+import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, proDaysLeft, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
 import { explainMeal, LlmFeatureError } from '../../lib/ai'
 import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
@@ -85,6 +86,11 @@ export default function Index() {
   const [mealConsentOpen, setMealConsentOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [inviteCode, setInviteCode] = useState('')
+  const [homeEntitlement, setHomeEntitlement] = useState<Entitlement | null>(null)
+  const [honeyBalance, setHoneyBalance] = useState<number | null>(null)
+  const [honeyPromptSeen, setHoneyPromptSeen] = useState(
+    () => Taro.getStorageSync('dbee.honey100.seen') === '1',
+  )
 
   // 原位编辑与删除确认
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -391,6 +397,29 @@ export default function Index() {
     const query = inviteCode ? `invite=${encodeURIComponent(inviteCode)}` : ''
     return { title, query }
   })
+
+  // 积分跨过 100 分提示一次；会员到期当天在首页写出月卡和年卡。
+  useEffect(() => {
+    if (!loggedIn) return
+    let cancelled = false
+    void (async () => {
+      const [ent, bal] = await Promise.all([
+        getEntitlement().catch(() => null),
+        getHoneyBalance().catch(() => null),
+      ])
+      if (cancelled) return
+      setHomeEntitlement(ent)
+      const balance = bal ? bal.balance : null
+      setHoneyBalance(balance)
+      if (balance != null && balance < HONEY_PRICE.pro1Day) {
+        Taro.removeStorageSync('dbee.honey100.seen')
+        setHoneyPromptSeen(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [loggedIn, entries.length])
 
   /* ── 积分与奖励结算引擎（严格对齐主工程 Dashboard，四端逻辑一致）── */
 
@@ -1040,6 +1069,43 @@ export default function Index() {
 
       {/* 问问小蜜（AI 教练入口，对齐主工程 Dashboard coach-entry） */}
       <Button className='coach-entry' onClick={goCoach}>饮食上有拿不准的？问问小蜜 →</Button>
+
+      {!isPro(homeEntitlement) && honeyBalance != null && honeyBalance >= HONEY_PRICE.pro1Day && !honeyPromptSeen && (
+        <View
+          className='invite-strip'
+          onClick={() => {
+            Taro.setStorageSync('dbee.honey100.seen', '1')
+            setHoneyPromptSeen(true)
+            goInvite()
+          }}
+        >
+          <Text className='is-ico'>🍯</Text>
+          <View className='is-text'>
+            <Text>{`积分已满 ${HONEY_PRICE.pro1Day} 分，可以换 1 天不限次拍照`}</Text>
+            <Text className='is-small'>在蜜糖积分里兑换，今天用完后再看月卡和年卡</Text>
+          </View>
+          <Text className='arrow'>›</Text>
+        </View>
+      )}
+
+      {isPro(homeEntitlement) && !isLifetime(homeEntitlement) && (() => {
+        const daysLeft = proDaysLeft(homeEntitlement?.pro_until)
+        if (daysLeft == null || daysLeft > 7) return null
+        return (
+          <View className='invite-strip' onClick={() => openPaywall('renew')}>
+            <Text className='is-ico'>⏳</Text>
+            <View className='is-text'>
+              <Text>{daysLeft === 0 ? '会员今天到期' : `会员还剩 ${daysLeft} 天到期`}</Text>
+              <Text className='is-small'>
+                {daysLeft === 0
+                  ? `月卡 ¥${PRICE_PRO_MONTHLY}，年卡 ¥${PRICE_PRO_YEARLY} 更合适`
+                  : '续费继续享无限次识别，别让进度中断'}
+              </Text>
+            </View>
+            <Text className='arrow'>›</Text>
+          </View>
+        )
+      })()}
 
       {/* 站内轻榜单入口（P2-1，对齐主工程首页直达） */}
       <View className='invite-strip leaderboard-strip' onClick={goLeaderboard}>

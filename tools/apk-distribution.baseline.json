@@ -3,13 +3,13 @@
   "_why_in_git": "release/ 被 .gitignore 排除（APK 不入库），故分发所需的元数据与合规闸门状态必须另有入库载体，否则换机器或重装后无法复现「哪个包可发、为什么还不能发」。",
   "updatedAt": "2026-11-29",
   "apk": {
-    "file": "release/D-Bee-0.8.0-vc33-dbee.cn-FORMAL-20261129.apk",
+    "file": "release/D-Bee-0.8.0-vc34-dbee.cn-FORMAL-20261129.apk",
     "versionName": "0.8.0",
-    "versionCode": 33,
+    "versionCode": 34,
     "packageName": "cn.com.dbee.app",
-    "bytes": 25915320,
-    "sha256": "7c7e51dec9d343b0becdb0c941822aea5bd25f9c27a821a677ff5a5c76b915cc",
-    "webEntry": "index-CUV1pTGv.js",
+    "bytes": 25915916,
+    "sha256": "4c8371f2b3c36b99985c524c50d6e7369eee89764075d43a215c329cb3cb8627",
+    "webEntry": "index-DesoYEM_.js",
     "applicationLabel": "自律蜜蜂",
     "minSdk": 26,
     "targetSdk": 36,
@@ -19,6 +19,15 @@
     "_verify_2026_11_19_vc30": "本包为【华为 P40「连接」无反应根因修复 + App 备案号落地】后重打的产物（已归档，未分发）。本机实测证据：① apksigner verify --print-certs = V2 Signer，证书 MD5 0abe7fc5005987ed9b6eae9a45fb9dc9（与既有签名一致，未换证书）；② aapt2 dump badging = cn.com.dbee.app / versionCode 30 / versionName 1.7.9 / targetSdkVersion 36 / application-label D-Bee；③ Python zipfile 比对 APK 内 assets/public（18 文件）与本地 dist：不一致 0、双向差集仅 cordova.js 与 cordova_plugins.js（Capacitor 注入，dist 中本就没有，属既有设计非缺失）；④ 解包全部 js 分包探针（UTF-8 直读，中文未转义故无需 \\uXXXX 解码）：App备案号「京ICP备2026075565号-3A」1 处、网站ICP「京ICP备2026075565号-2」1 处、华为中性 tip「本机型暂不支持自动同步步数」2 处、中性 label「手机健康数据」2 处、荣耀独立分支 android-other 2 处、端点 https://d-bee.cn 6 处、版本串 1.7.9 1 处；⑤ dexdump -d classes.dex 方法名实证 HC-3 异步加固已编入：createPermissionIntentAsync 86 次、buildPermissionIntent 8 次、deliverIntent 9 次、sdkStatusWithTimeout 91 次、clientWithTimeout 91 次（classes2.dex 为 0，插件在主 dex）；⑥ 门禁 31 文件 / 1467 项全绿（含 HW-1 华为修复 10 项断言 + 护栏 8 App 备案 8 项断言，均已做过红验证）。🔴🔴 铁律 #13 未满足：以上全部是【本机产物侧证据】，华为/小米真机安装验证与 App 备案号在真机页脚的肉眼可见确认仍为 0 次，不得宣称「已修复上线」。"
   },
   "supersededApks": [
+    {
+      "file": "release/D-Bee-0.8.0-vc33-dbee.cn-FORMAL-20261129.apk",
+      "bytes": 25915320,
+      "sha256": "7c7e51dec9d343b0becdb0c941822aea5bd25f9c27a821a677ff5a5c76b915cc",
+      "webEntry": "index-CUV1pTGv.js",
+      "versionCode": 33,
+      "supersededAt": "2026-11-29",
+      "reason": "被 0.8.0 vc34 取代。vc33 是公开下载页上的包，不含小中大份量换算。vc34 已在本机打好，尚未上传替换下载页。"
+    },
     {
       "file": "release/D-Bee-1.7.9-vc31-dbee.cn-FORMAL-20261119.apk",
       "bytes": 9800369,
@@ -96,13 +105,13 @@
     }
   },
   "distribution": {
-    "status": "published",
-    "publishedAt": "2026-11-29",
+    "status": "not_published",
+    "publishedAt": "",
     "channel": "public_site",
     "downloadPath": "/download/",
     "publicUrl": "https://d-bee.cn/download/",
     "remoteStaticDir": "/var/www/d-bee/download",
-    "_check": "🟢 已由 deploy/publish-apk.sh --apply 发布并通过生产实测（HTTP 200 + Content-Length == apk.bytes + 服务器侧 sha256 一致 + 下载页含 -3A/-2 两个备案号）。🔴 status 只能由跑过本脚本 --apply 且实测全绿的人改成 published。channel 取值：internal_test / public_site（须 appBeian.status=issued）/ app_store（须软著 + App 备案双下证）。"
+    "_check": "vc34 已在本机打好，尚未跑 publish-apk.sh --apply，所以 status 保持 not_published。公开下载页目前仍是 vc33。status 只能在该脚本实测全绿后改成 published。"
   },
   "generatedArtifacts": {
     "pageTemplate": "tools/templates/apk-download.html",

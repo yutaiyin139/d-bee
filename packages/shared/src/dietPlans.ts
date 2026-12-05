@@ -43,7 +43,7 @@ export interface DietPlan {
   tag: string
   cat: string
   evidence: string
-  /** 封面地址，与计划 id 一一对应。自定义参考食谱没有封面。 */
+  /** 封面地址。参考食谱用 custom.jpg，其余与计划 id 一一对应。 */
   image: string
   marks: (string | null)[]
   meals: DietDay[]
@@ -337,7 +337,7 @@ export function buildCustomDietPlan(input: { days: number; goalLabel: string; da
     tag: '参考 · 自定义',
     cat: '专属',
     evidence: '食材是参考食谱里的三日轮换，不是按体重重新配出来的一餐。每日预算取档案中的热量目标，不按天数推算公斤数。吃的时候以食材合计和当日预算对照。',
-    image: '',
+    image: '/plan-covers/custom.jpg',
     marks: [],
     meals: Array.from({ length: days }, (_, index) => JSON.parse(JSON.stringify(CUSTOM_CYCLE[index % CUSTOM_CYCLE.length])) as DietDay),
   }

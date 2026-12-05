@@ -180,7 +180,7 @@ export type HoneyRewardKind = keyof typeof HONEY_PRICE
  *   会让用户在界面上找不到同名入口，属导航死链式文案。
  */
 export const FREE_HONEY_PRO_ITEM =
-  `蜜糖积分可兑 Pro 天数（${HONEY_PRICE.pro1Day} 分兑 1 天、${HONEY_PRICE.pro30Day} 分兑 30 天），在「蜜糖积分」页兑换`
+  `蜜糖积分满 ${HONEY_PRICE.pro1Day} 分可兑 1 天 Pro，在「蜜糖积分」页兑换。${HONEY_PRICE.pro30Day} 分可兑 30 天，需要长期打卡才能攒够`
 
 /* ── 推送通知（P1-4）────────────────────────────────────────── */
 // 通知类型枚举（多端共用真相源）

@@ -16,7 +16,7 @@ import {
 } from '../lib/foods'
 import { analyzeProfile, LEVEL_LABELS, levelOfScore, summarizeEntries } from '../lib/foodInsight'
 import { fmtNum, roundTo } from '../lib/numfmt'
-import { quotaExhaustedReason, AI_REDEEM_DAILY_LIMIT } from '../lib/entitlement'
+import { quotaExhaustedReason, photoInviteOrPayReason, AI_REDEEM_DAILY_LIMIT } from '../lib/entitlement'
 import { HONEY_PRICE } from '../lib/invite'
 import {
   photoLadderHint,
@@ -557,7 +557,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
     } else if (ladder.kind === 'inviteOrPro') {
       setQuotaHint({
         kind: 'inviteOrPro',
-        text: `今日 ${FREE_DAILY_AI} 次免费识别已用完。邀请好友赚积分可兑换识别（每日最多 ${AI_REDEEM_DAILY_LIMIT} 次），或升级 Pro 无限次识别。`,
+        text: photoInviteOrPayReason(),
       })
     } else {
       setQuotaHint({ kind: 'pro', text: quotaExhaustedReason() })

@@ -700,6 +700,8 @@ DECLARE
   v_plan text;
   v_until timestamptz;
   v_month_honey integer;
+  v_invitee_new integer := 0;
+  v_inviter_new integer := 0;
 BEGIN
   IF v_uid IS NULL OR v_uid = '' THEN RETURN false; END IF;
   SELECT invited_by, COALESCE(invited_at::date, created_at::date) INTO v_inviter, v_bind_date FROM profiles WHERE owner_id = v_uid;
@@ -710,22 +712,28 @@ BEGIN
   SELECT COALESCE(SUM(amount), 0) INTO v_month_honey FROM honey_ledger
    WHERE owner_id = v_inviter AND reason IN ('inviter_register', 'inviter_checkin')
      AND created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai';
-  IF v_month_honey + 250 > 3000 THEN RETURN false; END IF;
+  -- 邀请人月度上限只停邀请人自己的 250。新用户的 200 分和 7 天 Pro 照发。
   INSERT INTO honey_ledger (owner_id, amount, reason, ref_id, expires_at)
   VALUES (v_uid, 200, 'invitee_checkin', 'settle-' || v_inviter, now() + make_interval(days => 365)) ON CONFLICT DO NOTHING;
-  INSERT INTO honey_ledger (owner_id, amount, reason, ref_id, expires_at)
-  VALUES (v_inviter, 250, 'inviter_checkin', 'settle-' || v_uid, now() + make_interval(days => 365)) ON CONFLICT DO NOTHING;
-  SELECT id, plan, pro_until INTO v_ent, v_plan, v_until FROM entitlements WHERE owner_id = v_uid;
-  IF v_plan IS DISTINCT FROM 'lifetime' THEN
-    IF v_ent IS NULL THEN
-      INSERT INTO entitlements (owner_id, plan, pro_until, source) VALUES (v_uid, 'pro', now() + make_interval(days => 7), 'invite');
-    ELSIF v_plan = 'pro' AND v_until IS NOT NULL AND v_until > now() THEN
-      UPDATE entitlements SET pro_until = v_until + make_interval(days => 7), updated_at = now() WHERE id = v_ent;
-    ELSE
-      UPDATE entitlements SET plan = 'pro', pro_until = now() + make_interval(days => 7), updated_at = now() WHERE id = v_ent;
+  GET DIAGNOSTICS v_invitee_new = ROW_COUNT;
+  IF v_month_honey + 250 <= 3000 THEN
+    INSERT INTO honey_ledger (owner_id, amount, reason, ref_id, expires_at)
+    VALUES (v_inviter, 250, 'inviter_checkin', 'settle-' || v_uid, now() + make_interval(days => 365)) ON CONFLICT DO NOTHING;
+    GET DIAGNOSTICS v_inviter_new = ROW_COUNT;
+  END IF;
+  IF v_invitee_new > 0 THEN
+    SELECT id, plan, pro_until INTO v_ent, v_plan, v_until FROM entitlements WHERE owner_id = v_uid;
+    IF v_plan IS DISTINCT FROM 'lifetime' THEN
+      IF v_ent IS NULL THEN
+        INSERT INTO entitlements (owner_id, plan, pro_until, source) VALUES (v_uid, 'pro', now() + make_interval(days => 7), 'invite');
+      ELSIF v_plan = 'pro' AND v_until IS NOT NULL AND v_until > now() THEN
+        UPDATE entitlements SET pro_until = v_until + make_interval(days => 7), updated_at = now() WHERE id = v_ent;
+      ELSE
+        UPDATE entitlements SET plan = 'pro', pro_until = now() + make_interval(days => 7), updated_at = now() WHERE id = v_ent;
+      END IF;
     END IF;
   END IF;
-  RETURN true;
+  RETURN v_invitee_new > 0 OR v_inviter_new > 0;
 END;
 $function$;
 
