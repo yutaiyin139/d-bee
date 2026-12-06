@@ -687,7 +687,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
                 {busy ? '正在识别食物，大约需要几秒…' : '拍照 / 选图识别'}
               </Button>
               {imageUrl ? <Image className='ls-photo' src={imageUrl} mode='aspectFit' /> : null}
-              <Text className='ls-helper'>识别结果由 AI 生成，可能存在误差，请核对份量后再保存。</Text>
+              <AiLabel inline text='识别结果可能存在误差，请核对份量后再保存。' />
             </View>
           )}
 
@@ -701,6 +701,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
                 {busy ? '识别中…' : '识别并加入待记录'}
               </Button>
               <Text className='ls-helper'>文字描述不消耗拍照次数，结果会先进下方草稿区供你核对。</Text>
+              <AiLabel inline text='识别结果可能存在误差，请核对后再保存。' />
             </View>
           )}
 
@@ -799,7 +800,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
             <View className='ls-drafts'>
               <View className='ls-drafts-head'>
                 <Text className='ls-block-title'>待记录 {items.length} 项</Text>
-                <AiLabel />
+                {items.some(isAiDraft) ? <AiLabel /> : null}
               </View>
               {items.map((it) => {
                 const v = calc(it)
@@ -865,7 +866,9 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
             onClick={handleSave}>
             {saving ? '保存中…' : `保存到${MEAL_LABELS[meal]}`}
           </Button>
-          <AiLabel inline text='识别结果由 AI 生成，可能存在误差，不构成医疗或营养建议，请核对后再保存。' />
+          {items.some(isAiDraft) ? (
+            <AiLabel inline text='识别结果可能存在误差，不构成医疗或营养建议，请核对后再保存。' />
+          ) : null}
 
           {items.length > 0 && (
             <View className='ls-block'>

@@ -410,10 +410,11 @@ export function ReportScreen({ profile }: ReportScreenProps) {
           <div className="section-title">
             本期解读
             {/* 《标识办法》第四条（一）：显著提示标识 + 来源说明 */}
-            <span className="hint">由 AI 根据上面的数据生成</span>
+            <span className="hint">人工智能生成</span>
             <AiLabel />
           </div>
           <div className="card">
+            <AiLabel inline text="解读可能存在误差，不构成医疗或营养建议。" />
             {insight ? (
               <>
                 {insight.summary && <div className="insight-summary">{insight.summary}</div>}
@@ -424,7 +425,6 @@ export function ReportScreen({ profile }: ReportScreenProps) {
                   </div>
                 ))}
                 {/* 文字周边标识：解读正文之后 */}
-                <AiLabel inline text="解读内容由 AI 生成，可能存在误差，不构成医疗或营养建议。" />
                 <button className="btn-text" style={{ marginTop: 12 }} onClick={handleInsight} disabled={insightBusy}>
                   {insightBusy ? '重新生成中…' : '重新生成'}
                 </button>

@@ -27,6 +27,7 @@ import {
 } from '../lib/api'
 import { explainMeal, LlmFeatureError, type CoachContext } from '../lib/ai'
 import { AiConsent } from '../components/AiConsent'
+import { AiLabel } from '../components/AiLabel'
 import { grantAiConsent, hasAiConsent } from '../lib/aiConsent'
 import { STREAK_BADGES } from '../lib/badge'
 import { AI_REDEEM_DAILY_LIMIT, FREE_DAILY_AI, HEALTH_SYNC_INTERVAL_MS, HONEY_PRICE, MEAL_PAYWALL_REASON, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, proDaysLeft } from '../lib/entitlement'
@@ -905,6 +906,9 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
               <button className="btn-text" style={{ marginTop: 8 }} disabled={mealBusy} onClick={() => void explainThisMeal()}>
                 {mealBusy ? '正在解读…' : '解读这一餐'}
               </button>
+              {(mealBusy || mealNote) && (
+                <AiLabel inline text="解读可能存在误差，不构成医疗或营养建议。" />
+              )}
               {mealNote && <div className="helper" style={{ marginTop: 8, lineHeight: 1.7 }}>模型建议：{mealNote}</div>}
               {mealErr && <div className="notice err" style={{ marginTop: 8 }}>{mealErr}</div>}
             </div>
@@ -1291,8 +1295,9 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
 
       {planAdvice.length > 0 && (
         <>
-          <div className="section-title">给你的建议</div>
+          <div className="section-title">给你的建议 <AiLabel /></div>
           <div className="card">
+            <AiLabel inline text="建议可能存在误差，不构成医疗或营养建议。" />
             {planAdvice.map((a, i) => (
               <div key={i} style={{ display: 'flex', gap: 9, fontSize: 13.5, color: 'var(--ink-2)', marginBottom: i === planAdvice.length - 1 ? 0 : 9 }}>
                 <span style={{ color: 'var(--honey-dark)', fontWeight: 600 }}>{i + 1}</span>

@@ -3172,32 +3172,45 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 800;
   line-height: 1.4;
   color: var(--honey-dark);
   background: var(--honey-soft, #faeeda);
-  border: 1px solid rgba(150, 96, 10, 0.25);
+  border: 1px solid rgba(150, 96, 10, 0.45);
   border-radius: 99px;
-  padding: 1px 8px;
+  padding: 2px 8px;
   white-space: nowrap;
   vertical-align: middle;
 }
 
 .ai-gen-note {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--ink-3);
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--honey-soft, #faeeda);
+  border: 1px solid rgba(150, 96, 10, 0.45);
+  border-radius: 12px;
 }
 
 .ai-gen-note .ai-badge {
   flex-shrink: 0;
-  position: relative;
-  top: -1px;
+}
+
+.ai-gen-kind {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--honey-dark);
+}
+
+.ai-gen-text {
+  flex-basis: 100%;
 }
 
 /* ── 计划页 ── */

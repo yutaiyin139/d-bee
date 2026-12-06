@@ -226,10 +226,11 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
     const KNOWN = [
       'mini/src/components/Charts.tsx:47',
       // 2026-11-14 四端同构：onboarding 顶部新增 1 行旗标 import → 88 → 89。
+      // 2026-12-06 AI 标识：再加 1 行 AiLabel import → 89 → 90、123 → 124。
       // 手写舍入内容未变，只是行号快照。
-      'mini/src/pages/onboarding/onboarding.tsx:89',
+      'mini/src/pages/onboarding/onboarding.tsx:90',
       'src/components/Charts.tsx:62',
-      'src/pages/Onboarding.tsx:123',
+      'src/pages/Onboarding.tsx:124',
       // 2026-11-07 A-5 真删号整改：ProfileScreen 顶部多 1 行 import，
       // doDeleteAccount 注释/实现改写使后半段再平移 → 168,169,510 → 169,170,514。
       // 2026-11-12 P1.4/1.5/1.6：新增 TransparencyNotes 组件 import 1 行

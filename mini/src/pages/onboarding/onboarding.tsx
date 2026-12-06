@@ -10,6 +10,7 @@ import {
   checkNumber, checkTargetWeightDiff, clampNumeric, rangeText, sanitizeNumeric,
 } from '../../lib/validate'
 import { NEWBIE_BONUS_AMOUNT, BONUS_TTL_DAYS } from '@dbee/shared'
+import { AiLabel } from '../../components/AiLabel'
 import type { Profile } from '../../lib/api'
 import './onboarding.scss'
 
@@ -363,6 +364,10 @@ export default function Onboarding() {
             ) : null}
 
             {planError ? <Text className='notice err'>{planError}（不影响继续使用）</Text> : null}
+
+            {planLoading || plan ? (
+              <AiLabel inline text='建议可能存在误差，不构成医疗或营养建议。' />
+            ) : null}
 
             {plan ? (
               <View className='plan-card'>

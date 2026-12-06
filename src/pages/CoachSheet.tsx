@@ -151,7 +151,7 @@ export function CoachSheet({ ctx, onClose }: CoachSheetProps) {
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             问问小蜜
             {/* 《标识办法》第四条（一）：交互场景界面显著提示——整个对话区都是 AI 生成 */}
-            <AiLabel text="AI 生成回答" />
+            <AiLabel />
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button className="sheet-close" onClick={onClose} ref={closeRef} aria-label="关闭">×</button>
@@ -169,12 +169,13 @@ export function CoachSheet({ ctx, onClose }: CoachSheetProps) {
                   {m.text
                     ? (
                       <>
-                        <div className="coach-ai-tag"><AiLabel text="AI 生成回答" /></div>
+                        <div className="coach-ai-tag"><AiLabel /></div>
                         {m.text}<span className="coach-caret" />
                       </>
                     )
                     : (
                       <span className="coach-thinking">
+                        <AiLabel />
                         <span className="spinner coach-spin" />
                         正在结合你的数据思考…
                       </span>
@@ -189,8 +190,8 @@ export function CoachSheet({ ctx, onClose }: CoachSheetProps) {
                     的 m.role !== 'user' 门控同源同向） */}
                 {m.role !== 'user' && (
                   <div className="coach-ai-tag">
-                    <AiLabel text="AI 生成回答" />
-                    <span className="coach-ai-hint">可能存在误差，不构成医疗或营养建议</span>
+                    <AiLabel />
+                    <span className="coach-ai-hint">人工智能生成，可能存在误差，不构成医疗或营养建议</span>
                   </div>
                 )}
                 {m.text}
@@ -203,7 +204,7 @@ export function CoachSheet({ ctx, onClose }: CoachSheetProps) {
         {/* 文字周边提示标识（《标识办法》第四条（一））：固定在输入区上方，不随消息滚动，全程可见 */}
         <AiLabel
           inline
-          text="回答由 AI 生成，可能存在误差，不构成医疗或营养建议。"
+          text="本页问答由模型实时生成，可能存在误差，不构成医疗或营养建议。"
           style={{ padding: '6px 14px 0', margin: 0 }}
         />
 

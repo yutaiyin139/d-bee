@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { View, Text } from '@tarojs/components'
 import { roundTo } from '@dbee/shared'
 import { TransparencyNotes } from './TransparencyNotes'
+import { AiLabel } from './AiLabel'
 import type { Profile } from '../lib/api'
 import {
   HEALTH_PLAN_TITLE,
@@ -275,6 +276,7 @@ export function HealthPlanSheet({
           {!isIntro && onRegenerateAdvice ? (
             <View className='hp-card' style={{ marginTop: 12 }}>
               <Text className='hp-section-chip'>模型建议</Text>
+              <AiLabel inline text='建议可能存在误差，不构成医疗或营养建议。' />
               {aiAdvice?.summary
                 ? <Text style={{ marginTop: 10 }}>{aiAdvice.summary}</Text>
                 : <Text className='hp-helper' style={{ marginTop: 10 }}>还没有模型建议。</Text>}

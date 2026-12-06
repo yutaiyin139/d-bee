@@ -1118,6 +1118,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
 
           {mode === 'photo' && (
             <>
+              <AiLabel inline text="识别结果可能存在误差，请核对份量后再保存。" />
               {preview ? (
                 <img src={preview} alt="这一餐的照片" className="preview-img" />
               ) : (
@@ -1178,13 +1179,16 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
               )}
 
               {missCode && (
-                <button
-                  className="btn btn-ghost"
-                  style={{ marginTop: 12, display: 'block', width: '100%', textAlign: 'center' }}
-                  onClick={() => void handlePickPackagePhoto()}
-                >
-                  {busy ? '正在识别包装…' : '拍包装正面，读营养表'}
-                </button>
+                <>
+                  <AiLabel inline text="营养表读取结果可能存在误差，请核对后再保存。" />
+                  <button
+                    className="btn btn-ghost"
+                    style={{ marginTop: 12, display: 'block', width: '100%', textAlign: 'center' }}
+                    onClick={() => void handlePickPackagePhoto()}
+                  >
+                    {busy ? '正在识别包装…' : '拍包装正面，读营养表'}
+                  </button>
+                </>
               )}
 
               <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
@@ -1211,6 +1215,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
 
           {mode === 'text' && (
             <>
+              <AiLabel inline text="识别结果可能存在误差，请核对后再保存。" />
               <div className="field">
                 <label htmlFor="meal-text">描述你吃了什么</label>
                 <textarea

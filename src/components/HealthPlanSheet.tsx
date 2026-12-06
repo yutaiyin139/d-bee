@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Sheet } from './Sheet'
 import { TransparencyNotes } from './TransparencyNotes'
+import { AiLabel } from './AiLabel'
 import type { Profile } from '../types'
 import { roundTo } from '../lib/numfmt'
 import {
@@ -258,6 +259,7 @@ export function HealthPlanSheet({
       {!isIntro && onRegenerateAdvice && (
         <div className="card" style={{ marginTop: 12 }}>
           <span style={sectionTitleStyle}>模型建议</span>
+          <AiLabel inline text="建议可能存在误差，不构成医疗或营养建议。" />
           {aiAdvice?.summary
             ? <div style={{ marginTop: 10, lineHeight: 1.7 }}>{aiAdvice.summary}</div>
             : <div className="helper" style={{ marginTop: 10 }}>还没有模型建议。</div>}

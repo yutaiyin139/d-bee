@@ -176,6 +176,9 @@ export default function Coach() {
 
   return (
     <View className='coach-page'>
+      <View className='coach-ai-banner'>
+        <AiLabel inline text='本页问答由模型实时生成，可能存在误差，不构成医疗或营养建议。' />
+      </View>
       <ScrollView className='coach-body' scrollY scrollIntoView='coach-bottom' scrollWithAnimation>
         {messages.map((m, i) => {
           // 流式生成中的教练气泡：无文字显示「思考中」，有文字后打字机渲染 + 光标。
@@ -186,12 +189,13 @@ export default function Coach() {
                 {m.text
                   ? (
                     <>
-                      <View className='coach-ai-tag'><AiLabel text='AI 生成回答' /></View>
+                      <View className='coach-ai-tag'><AiLabel /></View>
                       <Text>{m.text}<Text className='coach-caret'>▌</Text></Text>
                     </>
                   )
                   : (
                     <View className='coach-thinking'>
+                      <AiLabel />
                       <Text>正在结合你的数据思考…</Text>
                     </View>
                   )}
@@ -202,8 +206,8 @@ export default function Coach() {
             <View key={i} className={`coach-msg ${m.role === 'user' ? 'mine' : ''}`}>
               {m.role !== 'user' && (
                 <View className='coach-ai-tag'>
-                  <AiLabel text='AI 生成回答' />
-                  <Text className='coach-ai-hint'>可能存在误差，不构成医疗或营养建议</Text>
+                  <AiLabel />
+                  <Text className='coach-ai-hint'>人工智能生成，可能存在误差，不构成医疗或营养建议</Text>
                 </View>
               )}
               <Text>{m.text}</Text>

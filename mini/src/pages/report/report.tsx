@@ -433,9 +433,10 @@ export default function ReportPage() {
               <Text>本期解读</Text>
               <AiLabel />
             </View>
-            <Text className='hint'>由 AI 根据上面的数据生成</Text>
+            <Text className='hint'>人工智能生成</Text>
           </View>
           <View className='card'>
+            <AiLabel inline text='解读可能存在误差，不构成医疗或营养建议。' />
             {insight ? (
               <>
                 {insight.summary ? <Text className='insight-summary'>{insight.summary}</Text> : null}
@@ -445,7 +446,6 @@ export default function ReportPage() {
                     <Text className='point-text'>{p}</Text>
                   </View>
                 ))}
-                <AiLabel inline text='解读内容由 AI 生成，可能存在误差，不构成医疗或营养建议。' />
                 <Button className='btn-text' onClick={() => void handleInsight()} disabled={insightBusy}>
                   {insightBusy ? '重新生成中…' : '重新生成'}
                 </Button>

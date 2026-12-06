@@ -16,6 +16,7 @@ import {
 import { usePlan } from '../state/plan'
 import type { Profile } from '../types'
 import { errText } from '../lib/errmsg'
+import { AiLabel } from '../components/AiLabel'
 
 interface OnboardingProps {
   nickname: string | null
@@ -414,6 +415,10 @@ export function Onboarding({ nickname, onDone }: OnboardingProps) {
               )}
 
               {planError && <div className="notice err">{planError}（不影响继续使用）</div>}
+
+              {(planLoading || plan) && (
+                <AiLabel inline text="建议可能存在误差，不构成医疗或营养建议。" />
+              )}
 
               {plan && (
                 <div className="card">

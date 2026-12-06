@@ -832,6 +832,9 @@ export default function Index() {
                   index.scss 里 .hint 只有嵌套作用域（.section-title / .cal-title 内），
                   .field-err 只在 profile.scss 定义 → 在本 .checkup-detail 内两者均零规则命中，
                   字号会回落到小程序默认（≈32rpx）而明显大于周围 23px 文字（11-17 用户实测反馈）。 */}
+              {mealBusy || mealNote ? (
+                <AiLabel inline text='解读可能存在误差，不构成医疗或营养建议。' />
+              ) : null}
               {mealNote ? <Text className='helper' style={{ marginTop: 8 }}>模型建议：{mealNote}</Text> : null}
               {mealErr ? <Text className='notice err' style={{ marginTop: 8 }}>{mealErr}</Text> : null}
             </View>
@@ -1062,7 +1065,7 @@ export default function Index() {
                 <Text className='plan-text'>{a}</Text>
               </View>
             ))}
-            <AiLabel inline text='建议由 AI 根据你的目标生成，可能存在误差，不构成医疗或营养建议。' />
+            <AiLabel inline text='建议可能存在误差，不构成医疗或营养建议。' />
           </View>
         </View>
       )}
