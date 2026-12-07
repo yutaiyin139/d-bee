@@ -1,15 +1,15 @@
 {
   "name": "d-bee",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node tools/gen-legal-static.mjs",
     "build:web": "vite build",
     "build:legal-static": "node tools/gen-legal-static.mjs",
-    "build:native": "vite build --mode native-release",
-    "build:native:internal": "vite build --mode native-internal",
+    "build:native": "vite build --mode native-release && node tools/gen-legal-static.mjs",
+    "build:native:internal": "vite build --mode native-internal && node tools/gen-legal-static.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tools/",
     "test:iap": "vitest run tools/iap-checkout.test.ts && node tools/iap-selftest.mjs",

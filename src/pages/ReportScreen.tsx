@@ -21,6 +21,9 @@ import { usePlan } from '../state/plan'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../lib/validate'
 import type { MealEntry, MealSlim, Profile, WeightLog } from '../types'
 import { errText } from '../lib/errmsg'
+import { buildMonthPoster } from '@dbee/shared'
+import { canvasToBlob, createShareCanvas, drawMonthPoster } from '../lib/sharecard'
+import { shareImage } from '../lib/share'
 
 interface ReportScreenProps {
   profile: Profile
@@ -102,6 +105,8 @@ export function ReportScreen({ profile }: ReportScreenProps) {
 
   const [weightDraft, setWeightDraft] = useState('')
   const [savingWeight, setSavingWeight] = useState(false)
+  const [posterBusy, setPosterBusy] = useState(false)
+  const [posterMsg, setPosterMsg] = useState('')
 
   const today = todayKey()
 
@@ -145,6 +150,32 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     () => monthCompareFromMeals(loggedMeals as unknown as MealEntry[], today),
     [loggedMeals, today],
   )
+
+  async function handleMonthPoster() {
+    setPosterBusy(true)
+    setPosterMsg('')
+    try {
+      const poster = buildMonthPoster({
+        today,
+        targetKcal: report.targetKcal,
+        meals: loggedMeals,
+        weights,
+      })
+      const canvas = createShareCanvas()
+      drawMonthPoster(canvas, poster)
+      const blob = await canvasToBlob(canvas)
+      const res = await shareImage(blob, {
+        filename: `d-bee-month-${today.slice(0, 7)}.png`,
+        title: `自律蜜蜂 · ${poster.title}`,
+        text: poster.lines.join(''),
+      })
+      setPosterMsg(res.channel === 'download' ? '月报长图已下载。' : res.message)
+    } catch (e) {
+      setPosterMsg(errText(e, '生成月报失败'))
+    } finally {
+      setPosterBusy(false)
+    }
+  }
 
   const tone = weightTrendTone(report.weightChange, profile.goal ?? 'keep')
   const todayWeight = weights.find((w) => w.log_date === today)?.weight_kg
@@ -262,13 +293,23 @@ export function ReportScreen({ profile }: ReportScreenProps) {
           <div className="skeleton" style={{ height: 120 }} />
         </>
       ) : report.loggedDays === 0 ? (
-        <div className="card">
-          <div className="empty-state" style={{ padding: '28px 12px' }}>
-            这段时间还没有记录。
-            <br />
-            去「今日」记上几餐，报告就有内容了。
+        <>
+          <div className="card">
+            <div className="empty-state" style={{ padding: '28px 12px' }}>
+              这段时间还没有记录。
+              <br />
+              去「今日」记上几餐，报告就有内容了。
+            </div>
           </div>
-        </div>
+          {!error && (
+            <>
+              <button className="btn btn-ghost month-poster" type="button" disabled={posterBusy} onClick={() => void handleMonthPoster()}>
+                {posterBusy ? '正在生成…' : '生成月报长图'}
+              </button>
+              {posterMsg && <p className="helper month-poster-msg">{posterMsg}</p>}
+            </>
+          )}
+        </>
       ) : (
         <>
           <div className="stat-grid" style={{ marginBottom: 14 }}>
@@ -312,6 +353,10 @@ export function ReportScreen({ profile }: ReportScreenProps) {
                   : `本月日均 ${monthCmp.thisMonthAvg} kcal，比上月少 ${Math.abs(monthCmp.deltaPct)}%。`}
             </div>
           )}
+          <button className="btn btn-ghost month-poster" type="button" disabled={posterBusy} onClick={() => void handleMonthPoster()}>
+            {posterBusy ? '正在生成…' : '生成月报长图'}
+          </button>
+          {posterMsg && <p className="helper month-poster-msg">{posterMsg}</p>}
 
           <div className="section-title">
             每日热量

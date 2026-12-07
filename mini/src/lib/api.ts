@@ -28,7 +28,7 @@
  * owner_id 一律不传，由数据库 DEFAULT auth.uid() 填充，RLS 负责隔离（与主工程一致）。
  */
 import { cloud } from './cloud'
-import { FREE_DAILY_AI, BONUS_TTL_DAYS, SCAN_FEATURE, roundTo, computeHoneyBalance, type Entitlement, type UserPlan } from '@dbee/shared'
+import { FREE_DAILY_AI, BONUS_TTL_DAYS, SCAN_FEATURE, roundTo, computeHoneyBalance, planPersonalWrite, type Entitlement, type MealEditPatch, type PersonalFoodItem, type UserPlan } from '@dbee/shared'
 import { zh } from './errmsg'
 
 /* ── 类型（与主工程 src/types.ts 一致，这里精简内联）──────────────── */
@@ -195,6 +195,7 @@ type Row = Record<string, unknown>
 type TableName =
   | 'profiles'
   | 'meal_entries'
+  | 'meal_trash'
   | 'weight_logs'
   | 'water_logs'
   | 'exercise_logs'
@@ -294,10 +295,29 @@ export async function insertMeals(list: Omit<MealEntry, 'id'>[]): Promise<MealEn
   return rows<MealEntry>(data)
 }
 
-export async function deleteMeal(id: number): Promise<void> {
+export async function deleteMeal(id: number): Promise<'trash' | 'gone'> {
+  const rpc = await callRpc('trash_meal_entry', { p_id: id })
+  if (!rpc.error) return 'trash'
+  if (!mealRpcMissing(rpc.error.message)) throw new Error(`删除失败：${rpc.error.message ?? ''}`)
   const { data, error } = await db('meal_entries').delete().eq('id', id).select()
   if (error) throw new Error(`删除失败：${error.message ?? ''}`)
   if (rows<MealEntry>(data).length === 0) throw new Error('删除失败：该记录不属于当前账号')
+  return 'gone'
+}
+
+/** 回收站。函数还没上库时返回 null，调用方不要假装能恢复。 */
+export async function listMealTrash(): Promise<MealEntry[] | null> {
+  const rpc = await callRpc('list_meal_trash', {})
+  if (rpc.error) {
+    if (mealRpcMissing(rpc.error.message)) return null
+    throw new Error(`读取回收站失败：${rpc.error.message ?? ''}`)
+  }
+  return rows<MealEntry>(rpc.data)
+}
+
+export async function restoreMeal(id: number): Promise<void> {
+  const rpc = await callRpc('restore_meal_entry', { p_id: id })
+  if (rpc.error) throw new Error(`恢复失败：${rpc.error.message ?? ''}`)
 }
 
 /** 全字段区间查询。走 0049 list_meals_between，服务端按会员档截断窗口。 */
@@ -380,6 +400,52 @@ export async function updateMealGrams(id: number, grams: number): Promise<MealEn
   }
 
   const { data, error } = await db('meal_entries').update(patch).eq('id', id).select()
+  if (error) throw new Error(`修改失败：${error.message ?? ''}`)
+  const list = rows<MealEntry>(data)
+  if (list.length === 0) throw new Error('修改失败：该记录不属于当前账号')
+  return list[0]
+}
+
+function mealRpcMissing(message: string | undefined): boolean {
+  return /could not find the function/i.test(message || '')
+}
+
+/** 改正已保存的一餐。与主端同一白名单；函数未上库时退回直写。 */
+export async function updateMealEntry(id: number, patch: MealEditPatch): Promise<MealEntry> {
+  const rpc = await callRpc('update_meal_entry', {
+    p_id: id,
+    p_food_name: patch.food_name,
+    p_meal_type: patch.meal_type,
+    p_grams: patch.grams,
+    p_calories: patch.calories,
+    p_protein_g: patch.protein_g,
+    p_carb_g: patch.carb_g,
+    p_fat_g: patch.fat_g,
+    p_sodium_mg: patch.sodium_mg,
+    p_fiber_g: patch.fiber_g,
+    p_added_sugar_g: patch.added_sugar_g,
+  })
+  if (!rpc.error) {
+    const row = (Array.isArray(rpc.data) ? rpc.data[0] : rpc.data) as MealEntry | null
+    if (row?.food_name) return row
+  } else if (!mealRpcMissing(rpc.error.message)) {
+    throw new Error(`修改失败：${rpc.error.message ?? ''}`)
+  }
+
+  const rowPatch: Row = {
+    food_name: patch.food_name,
+    meal_type: patch.meal_type,
+    grams: patch.grams,
+    quantity_text: patch.quantity_text,
+    calories: patch.calories,
+    protein_g: patch.protein_g,
+    carb_g: patch.carb_g,
+    fat_g: patch.fat_g,
+    sodium_mg: patch.sodium_mg,
+    fiber_g: patch.fiber_g,
+    added_sugar_g: patch.added_sugar_g,
+  }
+  const { data, error } = await db('meal_entries').update(rowPatch).eq('id', id).select()
   if (error) throw new Error(`修改失败：${error.message ?? ''}`)
   const list = rows<MealEntry>(data)
   if (list.length === 0) throw new Error('修改失败：该记录不属于当前账号')
@@ -489,6 +555,22 @@ export async function saveRecipe(name: string, items: Recipe['items']): Promise<
   const created = rows<Recipe>(data)
   if (created.length === 0) throw new Error('保存食谱失败：服务器没有返回记录')
   return { ...created[0], items: normalizeRecipeItems(created[0].items) }
+}
+
+/** 把改正后的一份食物写入我的食物。同名的单食物食谱会被更新，多食物食谱不动。 */
+export async function rememberCorrectedFood(item: PersonalFoodItem): Promise<void> {
+  const recipes = await listRecipes()
+  const plan = planPersonalWrite(recipes, item)
+  if (plan.action === 'update') {
+    const { data, error } = await db('recipes')
+      .update({ name: item.food_name, items: [item] as unknown as Row, updated_at: new Date().toISOString() })
+      .eq('id', plan.id)
+      .select()
+    if (error) throw new Error(`写入我的食物失败：${error.message ?? ''}`)
+    if (rows<Recipe>(data).length === 0) throw new Error('写入我的食物失败')
+    return
+  }
+  await saveRecipe(item.food_name, [item])
 }
 
 export async function deleteRecipe(id: number): Promise<void> {
@@ -1008,10 +1090,13 @@ export async function deleteAccount(): Promise<void> {
 
 /** 清空全部记录（保留账号与身体档案）。按 id 分批删 */
 export async function clearAllRecords(): Promise<void> {
-  for (const table of ['meal_entries', 'weight_logs', 'water_logs', 'exercise_logs'] as const) {
+  for (const table of ['meal_entries', 'meal_trash', 'weight_logs', 'water_logs', 'exercise_logs'] as const) {
     for (let guard = 0; guard < 500; guard++) {
       const { data, error } = await db(table).select('id').limit(500)
-      if (error) throw new Error(`清空记录失败：${error.message ?? ''}`)
+      if (error) {
+        if (table === 'meal_trash' && /could not find|schema cache|does not exist/i.test(error.message || '')) break
+        throw new Error(`清空记录失败：${error.message ?? ''}`)
+      }
       const ids = rows<{ id: number }>(data).map((r) => r.id)
       if (ids.length === 0) break
       const { error: delErr } = await db(table).delete().in('id', ids).select()

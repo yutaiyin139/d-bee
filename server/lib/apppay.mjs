@@ -695,10 +695,25 @@ export function createAppPayHandlers(deps) {
 
       const outTradeNo = decrypted.out_trade_no
       const tradeState = decrypted.trade_state
-      const providerTxnId = decrypted.transaction_id
+      const providerTxnId = decrypted.transaction_id || decrypted.refund_id || null
       const amountCents = decrypted.amount?.total != null ? Number(decrypted.amount.total) : null
       const buyerId = decrypted.payer?.openid || ''
       const paidAtSec = decrypted.success_time ? Math.floor(new Date(decrypted.success_time).getTime() / 1000) : null
+      const eventType = String(payload?.event_type || '')
+      const refundStatus = decrypted.refund_status
+      if (eventType.startsWith('REFUND.') || refundStatus) {
+        const refunded = decrypted.amount?.refund != null ? Number(decrypted.amount.refund) : null
+        const full = refundStatus === 'SUCCESS' && amountCents != null && refunded != null && refunded >= amountCents && refunded > 0
+        if (!full) {
+          await logNotification(decrypted, 'wechat', refundStatus === 'SUCCESS' ? 'refund_partial' : (refundStatus || eventType || 'refund'), outTradeNo, providerTxnId, true, null)
+          return reply(200, { code: 'SUCCESS', message: '成功' })
+        }
+        const rev = await revoke(outTradeNo, providerTxnId, 'refund')
+        const ok = rev?.revoked === true || rev?.error === 'txn_not_found'
+        await logNotification(decrypted, 'wechat', 'refund', outTradeNo, providerTxnId, ok, ok ? null : (rev?.error || 'revoke_failed'))
+        if (!ok) return reply(500, { code: 'PROCESS_ERROR', message: 'revoke_failed' })
+        return reply(200, { code: 'SUCCESS', message: '成功' })
+      }
 
       // ③ 只处理成功单；其余留痕后回成功（避免微信无谓重试）
       if (tradeState !== 'SUCCESS') {
@@ -765,7 +780,22 @@ export function createAppPayHandlers(deps) {
         return reply('failure')
       }
 
-      // ③ 只处理交易成功；WAIT_BUYER_PAY / TRADE_CLOSED 留痕回 success（不重试）
+      const refundCents = params.refund_fee != null && params.refund_fee !== ''
+        ? Math.round(Number(params.refund_fee) * 100) : null
+      const fullRefund = tradeStatus === 'TRADE_CLOSED'
+        || (refundCents != null && amountCents != null && refundCents >= amountCents && refundCents > 0)
+      if (fullRefund) {
+        const rev = await revoke(outTradeNo, providerTxnId, 'refund')
+        const ok = rev?.revoked === true || rev?.error === 'txn_not_found'
+        await logNotification(params, 'alipay', 'refund', outTradeNo, providerTxnId, ok, ok ? null : (rev?.error || 'revoke_failed'))
+        return reply(ok ? 'success' : 'failure')
+      }
+      if ((refundCents != null && refundCents > 0) || params.gmt_refund) {
+        await logNotification(params, 'alipay', 'refund_partial', outTradeNo, providerTxnId, true, null)
+        return reply('success')
+      }
+
+      // ③ 只处理交易成功；未支付留痕回 success（不重试）
       if (tradeStatus !== 'TRADE_SUCCESS' && tradeStatus !== 'TRADE_FINISHED') {
         await logNotification(params, 'alipay', tradeStatus || 'unknown', outTradeNo, providerTxnId, true, null)
         return reply('success')

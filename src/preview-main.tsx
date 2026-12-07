@@ -23,7 +23,7 @@ if (!el) throw new Error('root element not found')
 createRoot(el).render(
   <div className="app-shell">
     <PlanProvider>
-      <Dashboard profile={DEMO_PROFILE} onOpenLegal={() => undefined} />
+      <Dashboard profile={DEMO_PROFILE} onOpenLegal={() => undefined} onOpenReport={() => undefined} />
     </PlanProvider>
   </div>,
 )

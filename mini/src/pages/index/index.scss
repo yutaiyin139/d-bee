@@ -810,6 +810,16 @@
         margin-right: 20px;
       }
 
+      .meal-same {
+        margin-right: 12px;
+        padding: 0 8px;
+        border: none;
+        background: transparent;
+        color: $ink-3;
+        font-size: 24px;
+        line-height: 56px;
+      }
+
       .meal-add {
         width: 56px;
         height: 56px;
@@ -993,6 +1003,17 @@
 }
 
 // ── 近 7 天热量迷你趋势 ──
+.week-card {
+  margin-bottom: 24px;
+
+  .week-card-line {
+    display: block;
+    font-size: 28px;
+    line-height: 1.65;
+    color: $ink;
+  }
+}
+
 .mini-trend {
   padding: 28px 32px 24px;
 
@@ -1459,4 +1480,9 @@
     font-size: 23px;
     color: $ink-3;
   }
+}
+
+.meal-edit {
+  margin-top: 12px;
+  .meal-edit-meals, .meal-edit-nums, .meal-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 }

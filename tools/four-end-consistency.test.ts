@@ -483,7 +483,7 @@ describe('护栏 7 · 合规公示可达性与版本号同源', () => {
 
   it('🔴 mini/config 解析版本号必须校验 name==="d-bee"（防误读 mini/package.json 的 0.1.0）', () => {
     const cfg = stripComments(readFileSync(join(ROOT, 'mini', 'config', 'index.ts'), 'utf8'))
-    // 根 package.json 的 name 是 'd-bee'、version 是产品版本（0.8.0，正式上线定为 1.0.0）；
+    // 根 package.json 的 name 是 'd-bee'、version 是产品版本；
     // mini/package.json 的 name 是 'd-bee-mini'、version 是 0.1.0（小程序包自身版本）。
     // 少了这道校验，候选路径一旦命中 mini 自己的包，就会向用户展示 0.1.0 —— 错版本号比不显示更糟。
     expect(
@@ -786,11 +786,12 @@ describe('护栏 8 · ICP 备案号单一真相源 + 后缀不得错配', () => 
 //    故本护栏改为**优先读 0056**：它是生产实际生效的函数版本，0045 已 applied、
 //    是不可变历史记录（改历史迁移 = 灾难）。
 // ────────────────────────────────────────────────────────────────────────────
-describe('护栏 9 · App 内真删号（0045 → 0056 覆盖）', () => {
+describe('护栏 9 · App 内真删号（0045 → 0056 → 0069 覆盖）', () => {
   const MIG_0045 = 'db/migrations/0045-account-deletion.sql'
   const MIG_0056 = 'db/migrations/0056-apple-txn-anonymize.sql'
-  // 0056 存在即为权威版本（CREATE OR REPLACE 覆盖了 0045 的函数体）
-  const MIG = existsSync(join(ROOT, MIG_0056)) ? MIG_0056 : MIG_0045
+  const MIG_0069 = 'db/migrations/0069-meal-trash.sql'
+  // 后写的 CREATE OR REPLACE 才是生产实际生效的函数。0069 在 0056 上加了 meal_trash。
+  const MIG = existsSync(join(ROOT, MIG_0069)) ? MIG_0069 : existsSync(join(ROOT, MIG_0056)) ? MIG_0056 : MIG_0045
   const sqlRaw = readFileSync(join(ROOT, MIG), 'utf8')
   // SQL 只有行注释；逐行剥掉 -- 之后的内容，避免注释里的关键词造成假绿
   // （0056 的文件头有大段中文注释含 apple_transactions / anon: 等关键词，不剥必假绿）
@@ -798,16 +799,17 @@ describe('护栏 9 · App 内真删号（0045 → 0056 覆盖）', () => {
   const apiCode = stripComments(readFileSync(join(ROOT, 'src', 'lib', 'api.ts'), 'utf8'))
   const profileCode = stripComments(readFileSync(join(ROOT, 'src', 'pages', 'ProfileScreen.tsx'), 'utf8'))
 
-  // 🔴 16 张（不含 apple_transactions —— 它改为匿名化保留，见下方专项断言）
+  // 🔴 17 张（不含 apple_transactions —— 它改为匿名化保留，见下方专项断言）
+  // 0069 新增 meal_trash：回收站里的饮食记录也是个人信息，注销必须一起删。
   const EXPECTED_TABLES = [
     'ai_quota_claims', 'ai_usage', 'badges',
     'entitlements', 'exercise_logs', 'honey_ledger', 'invite_attempts',
-    'invite_links', 'meal_entries', 'payment_orders', 'profiles',
+    'invite_links', 'meal_entries', 'meal_trash', 'payment_orders', 'profiles',
     'quota_bonus', 'quota_bonus_newbie_retire_log', 'recipes',
     'water_logs', 'weight_logs',
   ].sort()
 
-  it('🔴 v_tables 必须覆盖生产全部 16 张「删号即删」的含 owner_id 业务表', () => {
+  it('🔴 v_tables 必须覆盖生产全部 17 张「删号即删」的含 owner_id 业务表', () => {
     const arr = sqlCode.match(/v_tables\s+text\[\]\s*:=\s*ARRAY\[([\s\S]*?)\]/)?.[1] ?? ''
     const got = [...arr.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()
     expect(
@@ -854,11 +856,15 @@ describe('护栏 9 · App 内真删号（0045 → 0056 覆盖）', () => {
   })
 
   it('🔴 settle_apple_purchase 的 webhook owner 反查必须排除匿名行', () => {
+    const appleSql = readFileSync(join(ROOT, MIG_0056), 'utf8')
+      .split('\n')
+      .map((l) => l.replace(/--.*$/, ''))
+      .join('\n')
     expect(
       /SELECT\s+owner_id\s+INTO\s+v_owner\s+FROM\s+apple_transactions\s+WHERE\s+original_transaction_id\s*=\s*p_original_txn_id\s+AND\s+owner_id\s+NOT\s+LIKE\s+'anon:%'/.test(
-        sqlCode,
+        appleSql,
       ),
-      `${MIG} 的 settle_apple_purchase() webhook 分支（0037:171）缺 ` +
+      `${MIG_0056} 的 settle_apple_purchase() webhook 分支（0037:171）缺 ` +
         `AND owner_id NOT LIKE 'anon:%'：匿名化后该反查会取到 'anon:xxxx' 当作合法 ` +
         'owner，继续 INSERT 交易行并给 app_users 里已不存在的幽灵 owner 写 entitlements ' +
         '= 孤儿权益行，比修复前（owner_unresolved 只留痕）更糟',

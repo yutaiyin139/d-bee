@@ -5,32 +5,37 @@ import { MonthPicker } from '../components/MonthPicker'
 import { Ring } from '../components/Ring'
 import { SiteFooter } from '../components/SiteFooter'
 import { WeekStrip } from '../components/WeekStrip'
-import type { DocId } from '../content/legal'
+import { SITE, type DocId } from '../content/legal'
 import {
   addExercise,
   addWater,
   deleteExercise,
   deleteMeal,
+  insertMeals,
+  listMealTrash,
+  rememberCorrectedFood,
+  restoreMeal,
   getHoneyBalance,
   grantHoney,
   listExerciseByDate,
   listLoggedMeals,
   listMealsByDate,
   listWaterByDate,
+  listWeightLogsAsc,
   refundCheckinExercise,
   refundCheckinHoney,
   refundCheckinWater,
   settleInviteCheckin,
   undoLastWater,
   unlockBadge,
-  updateMealGrams,
+  updateMealEntry,
 } from '../lib/api'
 import { explainMeal, LlmFeatureError, type CoachContext } from '../lib/ai'
 import { AiConsent } from '../components/AiConsent'
 import { AiLabel } from '../components/AiLabel'
 import { grantAiConsent, hasAiConsent } from '../lib/aiConsent'
 import { STREAK_BADGES } from '../lib/badge'
-import { AI_REDEEM_DAILY_LIMIT, FREE_DAILY_AI, HEALTH_SYNC_INTERVAL_MS, HONEY_PRICE, MEAL_PAYWALL_REASON, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, proDaysLeft } from '../lib/entitlement'
+import { HEALTH_SYNC_INTERVAL_MS, HONEY_PRICE, MEAL_PAYWALL_REASON, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, freePhotoQuotaLine, proDaysLeft } from '../lib/entitlement'
 import { categoryOf } from '../lib/foods'
 import { LEVEL_LABELS, levelOfScore, nextMealAdvice, summarizeEntries } from '../lib/foodInsight'
 import type { DietFood, DietPlanRun } from '@dbee/shared'
@@ -43,11 +48,13 @@ import { EXERCISES, exerciseKcal, formatDateShort, guessMealType, shiftDate, tar
 import { createShareCanvas, drawCheckinCard, canvasToBlob } from '../lib/sharecard'
 import { shareImage } from '../lib/share'
 import { computeStreak, MILESTONES } from '../lib/streak'
-import { GRAMS_LIMIT, MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
+import { MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
+import { MealEditForm } from '../components/MealEditForm'
+import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, type MealEditDraft } from '@dbee/shared'
 import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
-import type { ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog } from '../types'
+import type { ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog, WeightLog } from '../types'
 import { TodayPlanCard } from '../components/TodayPlanCard'
 import { fetchActiveDietRun, fetchDietCatalog } from '../lib/dietPlanRemote'
 import { CoachSheet } from './CoachSheet'
@@ -59,6 +66,7 @@ interface DashboardProps {
   profile: Profile
   onOpenLegal: (id: DocId) => void
   onOpenPlan?: () => void
+  onOpenReport?: () => void
 }
 
 // 配色对应参考稿：蛋白质绿、碳水橙、脂肪黄
@@ -109,10 +117,15 @@ function healthSyncView(
   }
 }
 
-export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) {
+export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: DashboardProps) {
   const { pro, lifetime, entitlement, aiRemaining, openPaywall, grantStreakBonus } = usePlan()
   const [logDate, setLogDate] = useState(todayKey())
   const [entries, setEntries] = useState<MealEntry[]>([])
+  const [yesterdayEntries, setYesterdayEntries] = useState<MealEntry[]>([])
+  const [trashNote, setTrashNote] = useState('')
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashItems, setTrashItems] = useState<MealEntry[] | null>(null)
+  const [copyingMeal, setCopyingMeal] = useState<MealType | null>(null)
   const [water, setWater] = useState<WaterLog[]>([])
   const [exercise, setExercise] = useState<ExerciseLog[]>([])
   const [loading, setLoading] = useState(true)
@@ -137,7 +150,8 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
 
   // 原位编辑与删除确认：避免竞品「提交后不能改」「误触删除」两个差评点
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [editGrams, setEditGrams] = useState('')
+  const [editDraft, setEditDraft] = useState<MealEditDraft | null>(null)
+  const [editSource, setEditSource] = useState<MealEntry | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
 
@@ -325,6 +339,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   // 0040：这里只保存窄投影（日期 + 热量），首页用不到营养素明细。
   const [loggedDates, setLoggedDates] = useState<string[]>([])
   const [recentMeals, setRecentMeals] = useState<MealSlim[]>([])
+  const [weekWeights, setWeekWeights] = useState<WeightLog[]>([])
   const today = todayKey()
 
   const target = useMemo(() => targetFromProfile(profile), [profile])
@@ -334,18 +349,22 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     setLoading(true)
     setError('')
     try {
-      const [m, w, x, recent] = await Promise.all([
+      const [m, w, x, recent, yesterday, weights] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
         listExerciseByDate(logDate),
         // 0040：首页只需要「日期 + 热量」，改窄投影（载荷降到全字段的 ~1/10，
         // 仍是一次请求）。营养素明细只有报告页需要，仍走 listMealsBetween。
         listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
+        listMealsByDate(shiftDate(logDate, -1)),
+        listWeightLogsAsc(30).catch(() => [] as WeightLog[]),
       ])
       setEntries(m)
+      setYesterdayEntries(yesterday)
       setWater(w)
       setExercise(x)
       setRecentMeals(recent)
+      setWeekWeights(weights)
       setLoggedDates(Array.from(new Set(recent.map((r) => r.log_date))))
     } catch (e) {
       setError(errText(e, '加载失败'))
@@ -506,6 +525,16 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     })
   }, [recentMeals, today])
 
+  const weekCard = useMemo(
+    () => buildWeekCard({
+      today,
+      targetKcal: target.calories,
+      meals: recentMeals,
+      weights: weekWeights,
+    }),
+    [today, target.calories, recentMeals, weekWeights],
+  )
+
   const weekPeak = useMemo(
     () => Math.max(target.calories, ...weekBars.map((b) => b.kcal), 1),
     [target.calories, weekBars],
@@ -544,9 +573,10 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     const target = entries.find((e) => e.id === id)
     const logDate = target?.log_date
     try {
-      await deleteMeal(id)
+      const removed = await deleteMeal(id)
       // 删除的是「今天」的记录且当天已无其它饮食记录 → 收回 checkin_meal 积分
       if (logDate && logDate === today) void refundCheckinHoney(logDate)
+      if (removed === 'trash') setTrashNote(TRASH_HINT)
       // 删除后统一刷新：当日列表、运动饮水与打卡状态都依赖日期窗数据
       await load()
     } catch (e) {
@@ -557,27 +587,80 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   function startEdit(e: MealEntry) {
     if (e.id == null) return
     setEditingId(e.id)
-    setEditGrams(String(Math.round(Number(e.grams) || 0)))
+    setEditSource(e)
+    setEditDraft(mealEditDraftFrom(e))
   }
 
   async function saveEdit() {
-    if (editingId == null) return
-    const chk = checkNumber(editGrams, GRAMS_LIMIT)
-    if (!chk.ok || chk.value == null) {
-      setError(chk.error || `请输入 ${GRAMS_LIMIT.min}–${GRAMS_LIMIT.max} ${GRAMS_LIMIT.unit} 之间的份量`)
+    if (editingId == null || !editDraft || !editSource || savingEdit) return
+    const built = mealEditPatch(editDraft, editSource)
+    if (!built.ok) {
+      setError(built.error)
       return
     }
-    const g = chk.value
     setSavingEdit(true)
     setError('')
     try {
-      await updateMealGrams(editingId, g)
+      await updateMealEntry(editingId, built.patch)
+      let rememberFailed = ''
+      if (correctionShouldRemember(editSource, built.patch)) {
+        try {
+          await rememberCorrectedFood(personalItemFromMeal(built.patch))
+        } catch (rememberError) {
+          rememberFailed = errText(rememberError, '这一餐已改正。写入我的食物失败，下次搜索还会用食物库里的数字。')
+        }
+      }
       setEditingId(null)
+      setEditDraft(null)
       await load()
+      if (rememberFailed) setError(rememberFailed)
     } catch (e) {
       setError(errText(e, '修改失败'))
     } finally {
       setSavingEdit(false)
+    }
+  }
+
+  async function copyYesterday(meal: MealType) {
+    const rows = sameAsYesterdayRows(yesterdayEntries, meal, logDate)
+    if (rows.length === 0 || copyingMeal) return
+    setCopyingMeal(meal)
+    setError('')
+    try {
+      await insertMeals(rows.map((row) => manualCopyFrom(row, logDate, meal)))
+      await load()
+    } catch (e) {
+      setError(errText(e, '复记失败'))
+    } finally {
+      setCopyingMeal(null)
+    }
+  }
+
+  async function toggleTrash() {
+    if (trashOpen) {
+      setTrashOpen(false)
+      return
+    }
+    setError('')
+    try {
+      const list = await listMealTrash()
+      setTrashItems(list)
+      setTrashOpen(true)
+    } catch (e) {
+      setError(errText(e, '读取回收站失败'))
+    }
+  }
+
+  async function handleRestore(id?: number) {
+    if (!id) return
+    setError('')
+    try {
+      await restoreMeal(id)
+      const list = await listMealTrash()
+      setTrashItems(list)
+      await load()
+    } catch (e) {
+      setError(errText(e, '恢复失败'))
     }
   }
 
@@ -736,7 +819,10 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
 
       {/* 顶部：应用名 + 日期导航（点日期打开日历选任意一天） */}
       <div className="dash-head">
-        <h1>自律蜜蜂</h1>
+        <div className="dash-title">
+          <h1>自律蜜蜂</h1>
+          <div className="dash-operator">{SITE.operator}</div>
+        </div>
         <div className="date-nav">
           <button className="date-arrow" onClick={() => setLogDate((d) => shiftDate(d, -1))} aria-label="前一天">
             ‹
@@ -921,6 +1007,23 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
         <span className="as-tag">卡路里追踪</span>
         <span className="as-text">{advice.text}</span>
       </div>
+
+      {onOpenReport ? (
+        <button type="button" className="card card-tight week-card" onClick={onOpenReport}>
+          <div className="mt-head">
+            <span className="mt-title">{weekCard.title}</span>
+            <span className="mt-sub">{weekCard.link}</span>
+          </div>
+          <div className="week-card-line">{weekCard.sentence}</div>
+        </button>
+      ) : (
+        <div className="card card-tight week-card">
+          <div className="mt-head">
+            <span className="mt-title">{weekCard.title}</span>
+          </div>
+          <div className="week-card-line">{weekCard.sentence}</div>
+        </div>
+      )}
 
       {/* 卡路里追踪：近 7 天热量迷你趋势 */}
       <div className="card card-tight mini-trend">
@@ -1210,6 +1313,29 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
         {isToday ? '今日餐次' : '这一天'}
         <span className="hint">{entries.length} 条记录</span>
       </div>
+      {trashNote ? <div className="meal-empty">{trashNote}</div> : null}
+      <button type="button" className="btn-text meal-trash-link" onClick={() => void toggleTrash()}>
+        回收站
+      </button>
+      {trashOpen && trashItems === null ? (
+        <div className="meal-empty">这一版还不能恢复，删除仍是永久的。</div>
+      ) : null}
+      {trashOpen && trashItems && trashItems.length === 0 ? (
+        <div className="meal-empty">回收站是空的。删掉的记录会在这里保留 7 天。</div>
+      ) : null}
+      {trashOpen && trashItems && trashItems.length > 0 ? (
+        <div className="meal-block">
+          {trashItems.map((e) => (
+            <div className="entry" key={e.id ?? `${e.food_name}-${e.log_date}`}>
+              <div className="entry-main">
+                <div className="entry-name">{e.food_name}</div>
+                <div className="entry-meta">{e.log_date} · {MEAL_LABELS[e.meal_type] ?? e.meal_type}</div>
+              </div>
+              <button type="button" className="btn-text" onClick={() => void handleRestore(e.id)}>恢复</button>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {loading ? (
         <>
@@ -1230,6 +1356,16 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                   <span className="meal-kcal">{list.length ? `${kcal} kcal` : ''}</span>
+                  {sameAsYesterdayRows(yesterdayEntries, m, logDate).length > 0 ? (
+                    <button
+                      type="button"
+                      className="meal-same"
+                      disabled={copyingMeal === m}
+                      onClick={() => void copyYesterday(m)}
+                    >
+                      {copyingMeal === m ? '记入中' : SAME_AS_YESTERDAY}
+                    </button>
+                  ) : null}
                   <button className="meal-add" onClick={() => setSheetMeal(m)} aria-label={`添加${MEAL_LABELS[m]}`}>
                     <IconPlus />
                   </button>
@@ -1246,30 +1382,18 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
                         {e.quantity_text || ''}
                         {e.ai_note ? ` · ${e.ai_note}` : ''}
                       </div>
-                      {editingId === e.id ? (
-                        <div className="entry-edit" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={GRAMS_LIMIT.min}
-                            max={GRAMS_LIMIT.max}
-                            value={editGrams}
-                            onChange={(ev) => setEditGrams(sanitizeNumeric(ev.target.value, { int: true }))}
-                            onBlur={(ev) => setEditGrams(clampNumeric(ev.target.value, GRAMS_LIMIT))}
-                            style={{ width: 76, height: 32, borderRadius: 10, border: '1px solid var(--line-2)', background: 'var(--surface)', padding: '0 8px', outline: 'none' }}
-                            aria-label="份量克数"
-                          />
-                          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>g</span>
-                          <button className="btn-text" style={{ color: 'var(--honey-dark)' }} disabled={savingEdit} onClick={() => void saveEdit()}>
-                            {savingEdit ? '保存中…' : '保存'}
-                          </button>
-                          <button className="btn-text" style={{ color: 'var(--ink-3)' }} onClick={() => setEditingId(null)}>
-                            取消
-                          </button>
-                        </div>
+                      {editingId === e.id && editDraft && editSource ? (
+                        <MealEditForm
+                          draft={editDraft}
+                          source={editSource}
+                          saving={savingEdit}
+                          onChange={setEditDraft}
+                          onSave={() => void saveEdit()}
+                          onCancel={() => { setEditingId(null); setEditDraft(null) }}
+                        />
                       ) : (
                         <button className="btn-text" style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4, padding: 0 }} onClick={() => startEdit(e)}>
-                          编辑份量
+                          改正
                         </button>
                       )}
                     </div>
@@ -1343,7 +1467,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
       {!pro && (
         <>
           <div className="helper" style={{ textAlign: 'center', marginTop: 6 }}>
-            免费版每日 {FREE_DAILY_AI} 次拍照识别，今日还剩 {aiRemaining ?? 0} 次，可用积分再兑 {AI_REDEEM_DAILY_LIMIT} 次
+            {freePhotoQuotaLine(aiRemaining ?? 0)}
           </div>
           {/* 转化触点①：额度耗尽时埋「升级会员」入口 —— 功能被卡住的瞬间付费意愿最强，
               点开付费墙。引导开关（xpay/apppay）关闭时付费墙只展示价格与兑换码，零引导字眼，

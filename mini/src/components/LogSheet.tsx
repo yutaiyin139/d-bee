@@ -40,9 +40,11 @@ import { checkStatBadges } from '../lib/badgeCheck'
 import { GRAMS_LIMIT, KCAL_LIMIT, checkNumber } from '../lib/validate'
 import { errText } from '../lib/errmsg'
 import { FOOD_CATEGORIES, searchFoods, listFoodsByCategory, type FoodItem } from '../lib/foods'
+import { applyPersonalDefault, foodItemFromPersonal, matchPersonalText, personalFoodsFromRecipes, preferPersonalSearch } from '@dbee/shared'
 import {
   isPro, roundTo, isDuplicatePhoto, summarizePhoto, photoLadderHint,
   quotaExhaustedReason, photoInviteOrPayReason, MINI_RECORDING_CAPS, FREE_DAILY_AI, HONEY_PRICE, AI_REDEEM_DAILY_LIMIT,
+  MANUAL_LOG_FREE_HINT,
   type PhotoSummary,
 } from '@dbee/shared'
 import './LogSheet.scss'
@@ -294,7 +296,9 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
   const [freeF, setFreeF] = useState('')
   const [recentFoods, setRecentFoods] = useState<RecentFood[]>([])
   const [recipes, setRecipes] = useState<{ name: string; items: RecipeItem[] }[]>([])
-  const [recipesLoaded, setRecipesLoaded] = useState(false)
+  const recipesRef = useRef<{ name: string; items: RecipeItem[] }[]>([])
+  const recipesReadyRef = useRef(false)
+  const recipesLoadRef = useRef<Promise<{ name: string; items: RecipeItem[] }[]> | null>(null)
   const [recipeName, setRecipeName] = useState('')
   const [recipeInputOpen, setRecipeInputOpen] = useState(false)
   const [savingRecipe, setSavingRecipe] = useState(false)
@@ -326,11 +330,32 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
         .then((list) => setRecentFoods(aggregateRecent(list)))
         .catch(() => { /* 拉取失败不阻塞 */ })
     }
-    if (mode === 'manual' && !recipesLoaded) {
-      setRecipesLoaded(true)
-      void listRecipes().then(setRecipes).catch(() => { /* 同上 */ })
-    }
   }, [mode])
+
+  useEffect(() => {
+    recipesRef.current = recipes
+  }, [recipes])
+
+  function ensureRecipes() {
+    if (recipesReadyRef.current) return Promise.resolve(recipesRef.current)
+    if (!recipesLoadRef.current) {
+      recipesLoadRef.current = listRecipes()
+        .then((list) => {
+          recipesRef.current = list
+          setRecipes(list)
+          return list
+        })
+        .catch(() => recipesRef.current)
+        .finally(() => {
+          recipesReadyRef.current = true
+        })
+    }
+    return recipesLoadRef.current
+  }
+
+  useEffect(() => {
+    void ensureRecipes()
+  }, [])
 
   async function refreshStats() {
     try {
@@ -431,8 +456,11 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
         return
       }
       lastPhotoSummaryRef.current = summary
+      const personal = personalFoodsFromRecipes(await ensureRecipes())
+      const personalized = detected.map((d) => applyPersonalDefault(d, personal).item)
+      const saving = personalized.map((d) => toDraft(d, 'photo'))
       void getTodayPhotoCount().then(setTodayPhotoCount).catch(() => {})
-      void autoSaveRecognized(drafts)
+      void autoSaveRecognized(saving)
 
       // 转化钩子：每周最多 1 次 + 可永久关闭（主端 handleFile:585-592 同源）
       void (async () => {
@@ -461,9 +489,17 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
     if (!t) { setError('请先描述这一餐吃了什么'); return }
     setBusy(true); setError('')
     try {
+      const personal = personalFoodsFromRecipes(await ensureRecipes())
+      const remembered = matchPersonalText(t, personal)
+      if (remembered) {
+        setItems((prev) => [...prev, fromRecipeItem(remembered)])
+        setTextDesc('')
+        return
+      }
       const detected = await parseFoodFromText(t)
       if (!detected.length) { setError('没能识别出食物，请换一种描述'); return }
-      setItems((prev) => [...prev, ...detected.map((d) => toDraft(d, 'text'))])
+      const personalized = detected.map((d) => applyPersonalDefault(d, personal).item)
+      setItems((prev) => [...prev, ...personalized.map((d) => toDraft(d, 'text'))])
       setTextDesc('')
     } catch (e) {
       setError(errText(e, '识别失败，请重试'))
@@ -626,7 +662,9 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
       }))
       setError(`已存为食谱「${name}」`)
       setRecipeName(''); setRecipeInputOpen(false)
-      setRecipesLoaded(false)
+      recipesReadyRef.current = false
+      recipesLoadRef.current = null
+      void ensureRecipes()
       void checkStatBadges()
     } catch (e) { setError(e instanceof Error ? e.message : '保存食谱失败，请重试') }
     finally { setSavingRecipe(false) }
@@ -638,9 +676,10 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
   }, { kcal: 0, p: 0, c: 0, f: 0 }), [items])
 
   const foodList = useMemo(() => {
-    const k = keyword.trim()
-    return (k ? searchFoods(k, 40) : listFoodsByCategory(category, 40))
-  }, [keyword, category])
+    const base = keyword.trim() ? searchFoods(keyword.trim(), 40) : listFoodsByCategory(category, 40)
+    const personal = personalFoodsFromRecipes(recipes).map(foodItemFromPersonal) as FoodItem[]
+    return preferPersonalSearch(keyword, personal, base, 40)
+  }, [keyword, category, recipes])
 
   return (
     <View className='ls-mask' onClick={handleClose}>
@@ -731,8 +770,26 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
                   <View className='ls-recent-list'>
                     {recentFoods.slice(0, 8).map((r) => (
                       <Button key={r.name} size='mini' className='ls-recent-item'
-                        onClick={() => setItems((prev) => [...prev,
-                          fromFree(r.name, r.kcal, r.grams, r.protein_g, r.carb_g, r.fat_g)])}>
+                        onClick={() => {
+                          void (async () => {
+                            const remembered = applyPersonalDefault(
+                              {
+                                food_name: r.name,
+                                grams: r.grams,
+                                calories: r.kcal,
+                                protein_g: r.protein_g,
+                                carb_g: r.carb_g,
+                                fat_g: r.fat_g,
+                                quantity_text: `${r.grams} 克`,
+                              },
+                              personalFoodsFromRecipes(await ensureRecipes()),
+                            )
+                            const next = remembered.applied
+                              ? fromRecipeItem(remembered.item)
+                              : fromFree(r.name, r.kcal, r.grams, r.protein_g, r.carb_g, r.fat_g)
+                            setItems((prev) => [...prev, next])
+                          })()
+                        }}>
                         {r.name}
                       </Button>
                     ))}
@@ -775,7 +832,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
                   onInput={(e) => setFreeF(e.detail.value)} />
               </View>
               <Button className='ls-btn ghost' onClick={addFreeform}>加入待记录</Button>
-              <Text className='ls-helper'>手动录入永久免费，不消耗识别次数。</Text>
+              <Text className='ls-helper'>{MANUAL_LOG_FREE_HINT}</Text>
             </View>
           )}
 

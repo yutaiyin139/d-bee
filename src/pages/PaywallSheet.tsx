@@ -3,7 +3,7 @@ import { IconCrown, IconGift } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import type { DocId } from '../content/legal'
 import { FREE_ITEMS, PRO_ITEMS } from '../content/membership'
-import { PRODUCTS, priceTag, proNoticeText, type ProductId } from '../lib/entitlement'
+import { PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, proNoticeText, type ProductId } from '../lib/entitlement'
 import { REDEEM_CODE_RULE } from '../lib/validate'
 import { usePlan } from '../state/plan'
 import { errText } from '../lib/errmsg'
@@ -15,6 +15,7 @@ import { isIOS, isWeb, isAndroid } from '../lib/platform'
 import { ALIPAY_SALE_ENABLED, APPPAY_SALE_ENABLED, MINI_APP_NAME } from '../lib/miniOrderGuide'
 import { publicConfig } from '../cloudConfig'
 import { MiniOrderGuide } from '../components/MiniOrderGuide'
+import { TransparencyNotes } from '../components/TransparencyNotes'
 
 /**
  * Web → 微信小程序下单（ICP 经营许可证绕行口径，2026-11-07；2026-11-08 收敛到真源模块）。
@@ -349,6 +350,8 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
           </div>
         ))}
       </div>
+
+      <TransparencyNotes title={TRUST_NOTES_TITLE} notes={TRUST_NOTES} />
 
       {/* 「管理订阅」入口（iOS 3.1.2 硬要求）。
           🔴 刻意放在 {!lifetime && ...} 购买区之外 = iOS 端**无论是否会员都渲染**：

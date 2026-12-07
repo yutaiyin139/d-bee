@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Sheet } from '../components/Sheet'
 import { SiteFooter } from '../components/SiteFooter'
 import { LineChart } from '../components/Charts'
-import type { DocId } from '../content/legal'
+import { SITE, type DocId } from '../content/legal'
 import { IconCrown, IconDownload, IconRun, IconTrash } from '../components/Icons'
 import {
   buildMealsCsv,
@@ -13,7 +13,7 @@ import {
   saveProfile,
   saveWeight,
 } from '../lib/api'
-import { CAPABILITY_NOTES, DATA_RIGHTS_NOTES, FULL_RECORDING_CAPS, memberSubText, quotaNotes } from '../lib/entitlement'
+import { CAPABILITY_NOTES, DATA_RIGHTS_NOTES, FEEDBACK_SLA, FULL_RECORDING_CAPS, memberSubText, quotaNotes } from '../lib/entitlement'
 import { TransparencyNotes } from '../components/TransparencyNotes'
 import {
   ACTIVITY_LABELS,
@@ -147,6 +147,7 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
 
   // 数据与隐私
   const [exporting, setExporting] = useState(false)
+  const [feedbackText, setFeedbackText] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [dataMsg, setDataMsg] = useState('')
@@ -838,6 +839,31 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
           </div>
         </>
       )}
+
+      <div className="section-title">意见反馈</div>
+      <div className="card" style={{ padding: 14 }}>
+        <textarea
+          value={feedbackText}
+          maxLength={500}
+          placeholder="记录、会员或使用上哪里不顺手"
+          onChange={(ev) => setFeedbackText(ev.target.value)}
+          style={{ width: '100%', minHeight: 72, borderRadius: 12, border: '1px solid var(--line-2)', padding: 8, background: 'var(--surface)' }}
+        />
+        <div className="helper" style={{ marginTop: 8 }}>{FEEDBACK_SLA}</div>
+        <button
+          type="button"
+          className="btn"
+          style={{ marginTop: 10 }}
+          disabled={!feedbackText.trim()}
+          onClick={() => {
+            const subject = encodeURIComponent('自律蜜蜂反馈')
+            const body = encodeURIComponent(feedbackText.trim())
+            window.location.href = `mailto:${SITE.contactEmail}?subject=${subject}&body=${body}`
+          }}
+        >
+          发给 {SITE.contactEmail}
+        </button>
+      </div>
 
       <div className="section-title">数据与隐私</div>
       <div className="card">

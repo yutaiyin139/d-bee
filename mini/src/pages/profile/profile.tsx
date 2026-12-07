@@ -12,7 +12,7 @@
  *    残缺副本：缺 lifetime/pro 两个分支、免费档把剩余次数硬编码成 3）。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { View, Text, Button, Input, Switch } from '@tarojs/components'
+import { View, Text, Button, Input, Switch, Textarea } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { IconCrown, IconDownload, IconTrash } from '../../components/Icons'
 import { AppTabBar } from '../../components/AppTabBar'
@@ -79,7 +79,9 @@ import {
   memberSubText,
   DEFAULT_STEP_GOAL,
   quotaNotes,
+  FEEDBACK_SLA,
 } from '@dbee/shared'
+import { SITE } from '../../content/legal'
 import { TransparencyNotes } from '../../components/TransparencyNotes'
 import { LegalLinks } from '../../components/LegalLinks'
 import { PhoneBindCard } from '../../components/PhoneBind'
@@ -171,6 +173,7 @@ export default function ProfilePage() {
 
   // 数据与隐私
   const [exporting, setExporting] = useState(false)
+  const [feedbackText, setFeedbackText] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [dataMsg, setDataMsg] = useState('')
@@ -842,6 +845,27 @@ export default function ProfilePage() {
             <Text className='hint'>{NOTIFY_UNAVAILABLE_NOTE}</Text>
           </View>
         ) : null}
+      </View>
+
+      <View className='section-title'><Text>意见反馈</Text></View>
+      <View className='card'>
+        <Textarea
+          value={feedbackText}
+          maxlength={500}
+          placeholder='记录、会员或使用上哪里不顺手'
+          onInput={(ev) => setFeedbackText(ev.detail.value)}
+        />
+        <Text className='helper'>{FEEDBACK_SLA}</Text>
+        <Button
+          className='btn'
+          disabled={!feedbackText.trim()}
+          onClick={() => {
+            const text = `自律蜜蜂反馈\n${feedbackText.trim()}\n请发送到 ${SITE.contactEmail}`
+            void Taro.setClipboardData({ data: text })
+          }}
+        >
+          复制内容，发到 {SITE.contactEmail}
+        </Button>
       </View>
 
       {/* 数据与隐私 */}

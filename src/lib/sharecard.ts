@@ -5,8 +5,9 @@
  * 不依赖任何需要网络加载的 webfont（只用系统字体栈）。
  *
  * 卡片内容全部走固定模板（非用户输入正文），无 UGC 合规风险。
- * 尺寸统一 720×960（3:4，适配朋友圈/微信卡片）。
+ * 打卡、徽章、邀请卡为 720×960。月报长图同宽，高度随本月天数增加。
  */
+import type { MonthPoster } from '@dbee/shared'
 
 export interface CheckinCardData {
   /** 连续打卡天数 */
@@ -344,4 +345,64 @@ export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 /** 便捷：创建离屏 canvas */
 export function createShareCanvas(): HTMLCanvasElement {
   return document.createElement('canvas')
+}
+
+const MONTH_CELL_W = 84
+const MONTH_CELL_H = 58
+const MONTH_GAP = 8
+
+/** 本月饮食长图。只画已经算好的事实，不打分。 */
+export function drawMonthPoster(canvas: HTMLCanvasElement, poster: MonthPoster): void {
+  const rows = Math.max(1, Math.ceil((poster.leadBlanks + poster.days.length) / 7))
+  const height = 168 + poster.lines.length * 40 + 30 + rows * (MONTH_CELL_H + MONTH_GAP) + 72
+  canvas.width = W
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('无法创建画布')
+
+  ctx.fillStyle = '#FFF9F0'
+  ctx.fillRect(0, 0, W, height)
+  drawBrand(ctx, poster.title)
+
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  let y = 168
+  ctx.fillStyle = INK
+  ctx.font = font(24)
+  for (const line of poster.lines) {
+    ctx.fillText(line, 48, y)
+    y += 40
+  }
+  y += 16
+  ctx.fillStyle = INK_3
+  ctx.font = font(16)
+  const labels = ['一', '二', '三', '四', '五', '六', '日']
+  const originX = 40
+  labels.forEach((label, index) => {
+    ctx.fillText(label, originX + index * (MONTH_CELL_W + MONTH_GAP) + 30, y)
+  })
+  y += 14
+  poster.days.forEach((day, index) => {
+    const slot = poster.leadBlanks + index
+    const col = slot % 7
+    const row = Math.floor(slot / 7)
+    const x = originX + col * (MONTH_CELL_W + MONTH_GAP)
+    const top = y + row * (MONTH_CELL_H + MONTH_GAP)
+    ctx.fillStyle = day.logged ? SOFT : '#F4F1EA'
+    roundRect(ctx, x, top, MONTH_CELL_W, MONTH_CELL_H, 12)
+    ctx.fill()
+    ctx.fillStyle = INK
+    ctx.font = font(16, 600)
+    ctx.fillText(String(Number(day.date.slice(8))), x + 10, top + 22)
+    if (day.logged) {
+      ctx.fillStyle = INK_2
+      ctx.font = font(14)
+      ctx.fillText(String(day.kcal), x + 10, top + 44)
+    }
+  })
+
+  ctx.fillStyle = INK_3
+  ctx.font = font(18)
+  ctx.textAlign = 'left'
+  ctx.fillText('自律蜜蜂 · 只记录，不打分', 48, height - 36)
 }

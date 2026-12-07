@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
-import { useDidShow } from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { BarChart, LineChart, RatioBar, C_HONEY, C_BLUE, C_GREEN } from '../../components/Charts'
 import { IconLock, IconWeight } from '../../components/Icons'
 import { generateReportInsight, LlmFeatureError } from '../../lib/ai'
@@ -20,7 +20,7 @@ import {
   dayTone, type DayTone, type Forecast, type MonthCompare, type ReportData,
 } from '../../lib/report'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../../lib/validate'
-import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON } from '@dbee/shared'
+import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, buildMonthPoster } from '@dbee/shared'
 import { openPaywall } from '../../lib/upsell'
 import { AppTabBar } from '../../components/AppTabBar'
 import './report.scss'
@@ -66,6 +66,7 @@ export default function ReportPage() {
 
   const [weightDraft, setWeightDraft] = useState('')
   const [savingWeight, setSavingWeight] = useState(false)
+  const [posterMsg, setPosterMsg] = useState('')
 
   const [calCursor, setCalCursor] = useState(() => {
     const n = new Date()
@@ -125,6 +126,21 @@ export default function ReportPage() {
 
   const tone = weightTrendTone(report.weightChange, profile?.goal ?? 'keep')
   const todayWeight = weights.find((w) => w.log_date === today)?.weight_kg
+
+  async function handleMonthCopy() {
+    const poster = buildMonthPoster({
+      today,
+      targetKcal: report.targetKcal,
+      meals: loggedMeals,
+      weights,
+    })
+    try {
+      await Taro.setClipboardData({ data: [poster.title, ...poster.lines].join('\n') })
+      setPosterMsg('已复制月报，可粘贴到聊天。')
+    } catch {
+      setPosterMsg('复制失败，请稍后重试。')
+    }
+  }
 
   const bars = useMemo(
     () =>
@@ -253,12 +269,20 @@ export default function ReportPage() {
           <View className='skeleton' style={{ height: 120 }} />
         </>
       ) : report.loggedDays === 0 ? (
-        <View className='card'>
-          <View className='empty-state'>
-            <Text>这段时间还没有记录。</Text>
-            <Text>去「今日」记上几餐，报告就有内容了。</Text>
+        <>
+          <View className='card'>
+            <View className='empty-state'>
+              <Text>这段时间还没有记录。</Text>
+              <Text>去「今日」记上几餐，报告就有内容了。</Text>
+            </View>
           </View>
-        </View>
+          {!error && (
+            <>
+              <Button className='btn btn-ghost month-poster' onClick={() => void handleMonthCopy()}>复制月报</Button>
+              {posterMsg ? <Text className='month-poster-msg'>{posterMsg}</Text> : null}
+            </>
+          )}
+        </>
       ) : (
         <>
           {/* 统计卡 */}
@@ -331,6 +355,8 @@ export default function ReportPage() {
               </Text>
             </View>
           ) : null}
+          <Button className='btn btn-ghost month-poster' onClick={() => void handleMonthCopy()}>复制月报</Button>
+          {posterMsg ? <Text className='month-poster-msg'>{posterMsg}</Text> : null}
 
           {/* 每日热量 */}
           <View className='section-title'>

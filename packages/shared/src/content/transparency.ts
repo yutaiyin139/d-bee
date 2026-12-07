@@ -81,6 +81,26 @@ export function quotaNotes(caps: RecordingCaps): readonly TransparencyNote[] {
   ]
 }
 
+/** 定价页与付费墙共用。只写代码里已经成立的事，不写「订阅随时可退」。 */
+export const TRUST_NOTES_TITLE = '这些承诺怎么兑现'
+
+export const TRUST_NOTES: readonly TransparencyNote[] = [
+  { label: '广告', text: '没有开屏广告，也不接入广告 SDK。' },
+  { label: '推送', text: '不发送营销推送。打卡和饮水提醒默认关闭，只有你打开才会提醒。' },
+  { label: '价格', text: '不做首月优惠价。同一档位对所有用户价格一致。' },
+  { label: '到期', text: '会员到期后回到免费版，基础记录仍然可用。' },
+  {
+    label: '退款',
+    text: '购买后 7 天内可全额退回原支付方式；之后按未使用时长折算，不退积分、代金券和蜜糖。苹果支付按 App Store 规则申请。',
+  },
+]
+
+export const MANUAL_LOG_FREE_HINT = '手动录入永久免费，不消耗识别次数。'
+
+export function freePhotoQuotaLine(remaining: number): string {
+  return `免费版每日 ${FREE_DAILY_AI} 次拍照识别，今日还剩 ${remaining} 次，可用积分再兑 ${AI_REDEEM_DAILY_LIMIT} 次`
+}
+
 /** P1.4 · 已经实现、但此前只写在代码注释里的能力。 */
 export const CAPABILITY_NOTES: readonly TransparencyNote[] = [
   {
@@ -130,3 +150,5 @@ export const DATA_RIGHTS_NOTES: readonly TransparencyNote[] = [
     text: '微信支付和支付宝购买，在「我的」页申请退款。购买后 7 天内全额退回原支付方式；之后按未使用时长折算，不退积分、代金券和蜜糖。苹果支付请到 App Store 的购买记录里申请。蜜糖兑换可在同一处撤销并退回蜜糖。',
   },
 ]
+
+export const FEEDBACK_SLA = '我们在 2 个工作日内回复。退款请在会员页按规则申请，这里不改会员时长。'

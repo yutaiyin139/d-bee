@@ -674,6 +674,62 @@ section('C · POST /wechat-app/notify · 解密失败 / 金额不足 / 非成功
     assert('USERPAYING → 200 留痕但零 settle', r.status === 200 && mockPool.settles.length === 0)
     assert('非成功状态留痕 event = USERPAYING', mockPool.notifications.some((n) => n.event === 'USERPAYING'))
   }
+  // 全额退款通知要收回权益；部分退款只留痕，避免一笔部分退款清掉整个会员
+  mockPool.notifications.length = 0
+  mockPool.seedOrder('PO_REFUND_FULL', OWNER, 'dbee_pro_monthly', 'pending', 'wechat')
+  {
+    const paid = encryptWechatNotifyResource(APIV3_KEY, {
+      out_trade_no: 'PO_REFUND_FULL', transaction_id: 'TX_REFUND_FULL', trade_state: 'SUCCESS', amount: { total: 1800 },
+    }, { nonce: 'abcdefghijkl', associatedData: 'transaction' })
+    const payload = JSON.stringify({ id: 'EVR1', event_type: 'TRANSACTION.SUCCESS', resource: paid })
+    const ts = '1762700100', nonce = 'notifynonce010'
+    const signature = rsaSign(WX_PLATFORM.privateKey, `${ts}\n${nonce}\n${payload}\n`)
+    await postRaw(WX_NOTIFY, payload, {
+      'content-type': 'application/json',
+      'wechatpay-timestamp': ts, 'wechatpay-nonce': nonce, 'wechatpay-signature': signature,
+    })
+    const refunded = encryptWechatNotifyResource(APIV3_KEY, {
+      out_trade_no: 'PO_REFUND_FULL', transaction_id: 'TX_REFUND_FULL', refund_status: 'SUCCESS',
+      amount: { total: 1800, refund: 1800 },
+    }, { nonce: 'abcdefghijkl', associatedData: 'refund' })
+    const body = JSON.stringify({ id: 'EVR2', event_type: 'REFUND.SUCCESS', resource: refunded })
+    const ts2 = '1762700101', nonce2 = 'notifynonce011'
+    const sig2 = rsaSign(WX_PLATFORM.privateKey, `${ts2}\n${nonce2}\n${body}\n`)
+    const r = await postRaw(WX_NOTIFY, body, {
+      'content-type': 'application/json',
+      'wechatpay-timestamp': ts2, 'wechatpay-nonce': nonce2, 'wechatpay-signature': sig2,
+    })
+    assert('全额退款通知 → 200', r.status === 200, `实际 ${r.status}`)
+    assert('全额退款后订单变为 refunded', mockPool.orders.get('PO_REFUND_FULL').status === 'refunded')
+    assert('全额退款留痕 event = refund', mockPool.notifications.some((n) => n.event === 'refund'))
+  }
+  mockPool.seedOrder('PO_REFUND_PART', OWNER, 'dbee_pro_yearly', 'pending', 'wechat')
+  {
+    const paid = encryptWechatNotifyResource(APIV3_KEY, {
+      out_trade_no: 'PO_REFUND_PART', transaction_id: 'TX_REFUND_PART', trade_state: 'SUCCESS', amount: { total: 12800 },
+    }, { nonce: 'abcdefghijkl', associatedData: 'transaction' })
+    const payload = JSON.stringify({ id: 'EVR3', event_type: 'TRANSACTION.SUCCESS', resource: paid })
+    const ts = '1762700102', nonce = 'notifynonce012'
+    const signature = rsaSign(WX_PLATFORM.privateKey, `${ts}\n${nonce}\n${payload}\n`)
+    await postRaw(WX_NOTIFY, payload, {
+      'content-type': 'application/json',
+      'wechatpay-timestamp': ts, 'wechatpay-nonce': nonce, 'wechatpay-signature': signature,
+    })
+    const before = mockPool.orders.get('PO_REFUND_PART').status
+    const refunded = encryptWechatNotifyResource(APIV3_KEY, {
+      out_trade_no: 'PO_REFUND_PART', transaction_id: 'TX_REFUND_PART', refund_status: 'SUCCESS',
+      amount: { total: 12800, refund: 1800 },
+    }, { nonce: 'abcdefghijkl', associatedData: 'refund' })
+    const body = JSON.stringify({ id: 'EVR4', event_type: 'REFUND.SUCCESS', resource: refunded })
+    const ts2 = '1762700103', nonce2 = 'notifynonce013'
+    const sig2 = rsaSign(WX_PLATFORM.privateKey, `${ts2}\n${nonce2}\n${body}\n`)
+    const r = await postRaw(WX_NOTIFY, body, {
+      'content-type': 'application/json',
+      'wechatpay-timestamp': ts2, 'wechatpay-nonce': nonce2, 'wechatpay-signature': sig2,
+    })
+    assert('部分退款通知 → 200 且不整笔收回', r.status === 200 && mockPool.orders.get('PO_REFUND_PART').status === before)
+    assert('部分退款留痕 event = refund_partial', mockPool.notifications.some((n) => n.event === 'refund_partial'))
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -761,6 +817,24 @@ section('D · POST /alipay/notify · 拒绝路径（验签 / app_id / 金额 / �
     const r = await postRaw(ALI_NOTIFY, new URLSearchParams({ ...params, sign, sign_type: 'RSA2' }).toString())
     assert('WAIT_BUYER_PAY → success 留痕、零 settle', (await r.text()) === 'success' && mockPool.settles.length === 0)
     assert('留痕 event = WAIT_BUYER_PAY', mockPool.notifications.some((n) => n.event === 'WAIT_BUYER_PAY'))
+  }
+  mockPool.notifications.length = 0
+  mockPool.seedOrder('PO_ALI_CLOSED', OWNER, 'dbee_pro_monthly', 'pending', 'alipay')
+  {
+    const paid = {
+      app_id: ALI_APPID, out_trade_no: 'PO_ALI_CLOSED', trade_no: 'ALI_CLOSED_TXN',
+      trade_status: 'TRADE_SUCCESS', total_amount: '18.00',
+    }
+    const paidSign = rsaSign(ALI_PLATFORM.privateKey, alipaySignContent(paid))
+    await postRaw(ALI_NOTIFY, new URLSearchParams({ ...paid, sign: paidSign, sign_type: 'RSA2' }).toString())
+    const closed = {
+      app_id: ALI_APPID, out_trade_no: 'PO_ALI_CLOSED', trade_no: 'ALI_CLOSED_TXN',
+      trade_status: 'TRADE_CLOSED', total_amount: '18.00', refund_fee: '18.00',
+    }
+    const sign = rsaSign(ALI_PLATFORM.privateKey, alipaySignContent(closed))
+    const r = await postRaw(ALI_NOTIFY, new URLSearchParams({ ...closed, sign, sign_type: 'RSA2' }).toString())
+    assert('TRADE_CLOSED 全额退款 → success', (await r.text()) === 'success')
+    assert('TRADE_CLOSED 后订单变为 refunded', mockPool.orders.get('PO_ALI_CLOSED').status === 'refunded')
   }
 }
 

@@ -33,6 +33,9 @@ import {
   quotaNotes,
   CAPABILITY_NOTES,
   DATA_RIGHTS_NOTES,
+  TRUST_NOTES,
+  MANUAL_LOG_FREE_HINT,
+  freePhotoQuotaLine,
 } from '../src/lib/entitlement'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -276,5 +279,47 @@ describe('护栏 25-WX5 · 微信运动单独告知 + 撤销即删', () => {
 
   it('WX-5 未刷新 LEGAL_UPDATED（仍刻意不动本值，避免老用户重弹同意窗）', () => {
     expect(legal()).toContain('刻意不动本值')
+  })
+})
+
+describe('护栏 25-P0 · 定价页承诺与额度句共用同一份', () => {
+  const surfaces = [
+    'src/pages/PricingSheet.tsx',
+    'src/pages/PaywallSheet.tsx',
+    'mini/src/pages/paywall/paywall.tsx',
+  ]
+
+  it('三处定价入口都渲染 TRUST_NOTES', () => {
+    expect(surfaces.every((f) => stripComments(read(f)).includes('notes={TRUST_NOTES}'))).toBe(true)
+  })
+
+  it('承诺里不写「订阅随时可退」', () => {
+    expect(TRUST_NOTES.some((n) => n.text.includes('随时可退'))).toBe(false)
+  })
+
+  it('退款句保留 7 天全额与苹果渠道', () => {
+    expect(TRUST_NOTES.map((n) => n.text).join('\n')).toContain('7 天内可全额退回原支付方式')
+  })
+
+  it('两端手动录入提示都引用 MANUAL_LOG_FREE_HINT', () => {
+    const main = stripComments(read('src/pages/LogSheet.tsx'))
+    const mini = stripComments(read('mini/src/components/LogSheet.tsx'))
+    expect(main.includes('MANUAL_LOG_FREE_HINT') && mini.includes('MANUAL_LOG_FREE_HINT')).toBe(true)
+  })
+
+  it('首页额度句插值共享常量', () => {
+    expect(freePhotoQuotaLine(1)).toBe(
+      `免费版每日 ${FREE_DAILY_AI} 次拍照识别，今日还剩 1 次，可用积分再兑 ${AI_REDEEM_DAILY_LIMIT} 次`,
+    )
+  })
+
+  it('主端首页与小程序首页都调用 freePhotoQuotaLine', () => {
+    const main = stripComments(read('src/pages/Dashboard.tsx'))
+    const mini = stripComments(read('mini/src/pages/index/index.tsx'))
+    expect(main.includes('freePhotoQuotaLine(') && mini.includes('freePhotoQuotaLine(')).toBe(true)
+  })
+
+  it('手动录入提示不含写死次数', () => {
+    expect(MANUAL_LOG_FREE_HINT.includes('3')).toBe(false)
   })
 })

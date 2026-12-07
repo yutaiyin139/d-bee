@@ -3,7 +3,7 @@
  * 把区间内的饮食记录压成一份可直接展示、也可喂给模型的统计结果。
  * 所有计算都在前端完成，模型只负责解读。
  */
-import { balancePercents } from '@dbee/shared'
+import { balancePercents, dayOverCalorieTarget, dayWithinCalorieTarget, monthCompare, weightChangeInRange } from '@dbee/shared'
 import type { MealEntry, Profile, WeightLog } from './api'
 import { round, shiftDate, todayKey, targetFromProfile } from './nutrition'
 
@@ -128,10 +128,8 @@ export function computeReport(
     rawFat * 9,
   ])
 
-  const onTargetDays = logged.filter(
-    (d) => d.kcal >= target.calories * 0.9 && d.kcal <= target.calories * 1.1,
-  ).length
-  const overDays = logged.filter((d) => d.kcal > target.calories * 1.1).length
+  const onTargetDays = logged.filter((d) => dayWithinCalorieTarget(d.kcal, target.calories)).length
+  const overDays = logged.filter((d) => dayOverCalorieTarget(d.kcal, target.calories)).length
 
   const topFoods = Array.from(foodCount.entries())
     .map(([name, v]) => ({ name, count: v.count, kcal: Math.round(v.kcal / Math.max(v.count, 1)) }))
@@ -144,10 +142,11 @@ export function computeReport(
     .filter((w) => Number.isFinite(w.weight))
     .sort((a, b) => a.date.localeCompare(b.date))
 
-  const weightChange =
-    weightSeries.length >= 2
-      ? round(weightSeries[weightSeries.length - 1].weight - weightSeries[0].weight, 1)
-      : null
+  const weightChange = weightChangeInRange(
+    weightSeries.map((row) => ({ log_date: row.date, weight_kg: row.weight })),
+    start,
+    end,
+  )
 
   return {
     days,
@@ -248,34 +247,7 @@ export interface MonthCompare {
 }
 
 export function monthCompareFromMeals(meals: MealEntry[], today: string): MonthCompare {
-  const [y, m] = today.split('-').map(Number)
-  const monthKey = (date: string) => date.slice(0, 7)
-  const thisKey = `${y}-${String(m).padStart(2, '0')}`
-  const prev = new Date(y, m - 2, 1)
-  const lastKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
-
-  const sum = new Map<string, { kcal: number; days: Set<string> }>()
-  for (const key of [thisKey, lastKey]) sum.set(key, { kcal: 0, days: new Set() })
-  for (const meal of meals) {
-    const bucket = sum.get(monthKey(meal.log_date))
-    if (!bucket) continue
-    bucket.kcal += Number(meal.calories) || 0
-    bucket.days.add(meal.log_date)
-  }
-
-  const avg = (key: string) => {
-    const b = sum.get(key)!
-    return b.days.size > 0 ? round(b.kcal / b.days.size) : null
-  }
-
-  const thisMonthAvg = avg(thisKey)
-  const lastMonthAvg = avg(lastKey)
-  const deltaPct =
-    thisMonthAvg != null && lastMonthAvg != null && lastMonthAvg > 0
-      ? Math.round(((thisMonthAvg - lastMonthAvg) / lastMonthAvg) * 100)
-      : null
-
-  return { thisMonthAvg, lastMonthAvg, deltaPct }
+  return monthCompare(meals, today)
 }
 
 /* ── 日历热力 ── */

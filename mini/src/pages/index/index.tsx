@@ -11,12 +11,15 @@ import { Ring } from '../../components/Ring'
 import { WeekStrip } from '../../components/WeekStrip'
 import { MonthPicker } from '../../components/MonthPicker'
 import {
-  listMealsByDate, listLoggedMeals, listWaterByDate, listExerciseByDate,
-  addWater, addExercise, deleteExercise, deleteMeal, updateMealGrams, undoLastWater,
+  listMealsByDate, listLoggedMeals, listWaterByDate, listExerciseByDate, listWeightLogsAsc,
+  addWater, addExercise, deleteExercise, deleteMeal, insertMeals, listMealTrash, restoreMeal,
+  rememberCorrectedFood, updateMealEntry, undoLastWater,
   getProfile, grantHoney, refundCheckinHoney, refundCheckinWater, refundCheckinExercise,
+  type WeightLog,
   settleInviteCheckin, unlockBadge, grantPhotoBonus, getMyInviteCode,
   getEntitlement,
   getHoneyBalance,
+  getPhotoQuota,
   type MealEntry, type MealSlim, type WaterLog, type ExerciseLog, type Profile,
 } from '../../lib/api'
 import { LogSheet } from '../../components/LogSheet'
@@ -47,12 +50,13 @@ import {
   consumePendingInvite, getPendingInvite, readInviteFromEnterOptions,
   readInviteFromParams, setPendingInvite,
 } from '../../lib/inviteLink'
-import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, proDaysLeft, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
+import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, freePhotoQuotaLine, proDaysLeft, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
 import { explainMeal, LlmFeatureError } from '../../lib/ai'
 import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
-import { GRAMS_LIMIT, checkNumber, sanitizeNumeric, clampNumeric } from '../../lib/validate'
+import { MealEditForm } from '../../components/MealEditForm'
+import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, type MealEditDraft } from '@dbee/shared'
 import './index.scss'
 
 const MEAL_LABELS = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' } as const
@@ -75,9 +79,15 @@ export default function Index() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [logDate, setLogDate] = useState(todayKey())
   const [entries, setEntries] = useState<MealEntry[]>([])
+  const [yesterdayEntries, setYesterdayEntries] = useState<MealEntry[]>([])
+  const [trashNote, setTrashNote] = useState('')
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashItems, setTrashItems] = useState<MealEntry[] | null>(null)
+  const [copyingMeal, setCopyingMeal] = useState<MealType | null>(null)
   const [water, setWater] = useState<WaterLog[]>([])
   const [exercise, setExercise] = useState<ExerciseLog[]>([])
   const [recentMeals, setRecentMeals] = useState<MealSlim[]>([])
+  const [weekWeights, setWeekWeights] = useState<WeightLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [mealNote, setMealNote] = useState('')
@@ -88,14 +98,16 @@ export default function Index() {
   const [inviteCode, setInviteCode] = useState('')
   const [homeEntitlement, setHomeEntitlement] = useState<Entitlement | null>(null)
   const [honeyBalance, setHoneyBalance] = useState<number | null>(null)
+  const [photoLeft, setPhotoLeft] = useState<number | null>(null)
   const [honeyPromptSeen, setHoneyPromptSeen] = useState(
     () => Taro.getStorageSync('dbee.honey100.seen') === '1',
   )
 
   // 原位编辑与删除确认
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [editGrams, setEditGrams] = useState('')
-  // 对齐主端 Dashboard 的 savingEdit：防止连点触发多次 updateMealGrams
+  const [editDraft, setEditDraft] = useState<MealEditDraft | null>(null)
+  const [editSource, setEditSource] = useState<MealEntry | null>(null)
+  // 对齐主端 Dashboard 的 savingEdit：防止连点触发多次保存
   const [savingEdit, setSavingEdit] = useState(false)
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
 
@@ -305,19 +317,23 @@ export default function Index() {
     setLoading(true)
     setError('')
     try {
-      const [m, w, x, recent, p, catalog, active] = await Promise.all([
+      const [m, w, x, recent, yesterday, weights, p, catalog, active] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
         listExerciseByDate(logDate),
         listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
+        listMealsByDate(shiftDate(logDate, -1)),
+        listWeightLogsAsc(30).catch(() => [] as WeightLog[]),
         getProfile(),
         fetchDietCatalog().catch(() => null),
         fetchActiveDietRun().catch(() => null),
       ])
       setEntries(m)
+      setYesterdayEntries(yesterday)
       setWater(w)
       setExercise(x)
       setRecentMeals(recent)
+      setWeekWeights(weights)
       setDietFoods(catalog?.foods ?? [])
       setDietRun(active)
       if (p) setProfile(p)
@@ -400,15 +416,24 @@ export default function Index() {
 
   // 积分跨过 100 分提示一次；会员到期当天在首页写出月卡和年卡。
   useEffect(() => {
-    if (!loggedIn) return
+    if (!loggedIn) {
+      setPhotoLeft(null)
+      return
+    }
     let cancelled = false
     void (async () => {
-      const [ent, bal] = await Promise.all([
+      const [ent, bal, quota] = await Promise.all([
         getEntitlement().catch(() => null),
         getHoneyBalance().catch(() => null),
+        getPhotoQuota().catch(() => null),
       ])
       if (cancelled) return
       setHomeEntitlement(ent)
+      setPhotoLeft(
+        ent && isPro(ent) ? null
+          : quota && quota.degraded !== true ? Math.max(0, quota.totalRemaining)
+            : null,
+      )
       const balance = bal ? bal.balance : null
       setHoneyBalance(balance)
       if (balance != null && balance < HONEY_PRICE.pro1Day) {
@@ -519,6 +544,16 @@ export default function Index() {
     })
   }, [recentMeals, today])
 
+  const weekCard = useMemo(
+    () => buildWeekCard({
+      today,
+      targetKcal: target.calories,
+      meals: recentMeals,
+      weights: weekWeights,
+    }),
+    [today, target.calories, recentMeals, weekWeights],
+  )
+
   const weekPeak = useMemo(() => Math.max(target.calories, ...weekBars.map((b) => b.kcal), 1), [target.calories, weekBars])
 
   const checkupLevel = dayInsight.avgScore === null ? null : levelOfScore(dayInsight.avgScore)
@@ -551,8 +586,9 @@ export default function Index() {
     // 而非页面当前选中日期（补记历史日期时两者不同，用后者会误收/漏收积分）。
     const recordDate = entries.find((e) => e.id === id)?.log_date
     try {
-      await deleteMeal(id)
+      const removed = await deleteMeal(id)
       if (recordDate && recordDate === today) void refundCheckinHoney(recordDate)
+      if (removed === 'trash') setTrashNote(TRASH_HINT)
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : '删除失败')
@@ -562,32 +598,82 @@ export default function Index() {
   function startEdit(e: MealEntry) {
     if (e.id == null) return
     setEditingId(e.id)
-    setEditGrams(String(Math.round(Number(e.grams) || 0)))
+    setEditSource(e)
+    setEditDraft(mealEditDraftFrom(e))
   }
 
   async function saveEdit() {
-    if (editingId == null || savingEdit) return
-    // 对齐主端 Dashboard:406-413：走 GRAMS_LIMIT（1–2000 整数，产品拍板），不在调用点硬编码
-    const checked = checkNumber(editGrams, GRAMS_LIMIT)
-    if (!checked.ok || checked.value == null) {
-      setError(checked.error)
-      Taro.showToast({ title: checked.error, icon: 'none' })
+    if (editingId == null || !editDraft || !editSource || savingEdit) return
+    const built = mealEditPatch(editDraft, editSource)
+    if (!built.ok) {
+      setError(built.error)
+      Taro.showToast({ title: built.error, icon: 'none' })
       return
     }
     setSavingEdit(true)
     setError('')
     try {
-      await updateMealGrams(editingId, checked.value)
+      await updateMealEntry(editingId, built.patch)
+      let rememberFailed = ''
+      if (correctionShouldRemember(editSource, built.patch)) {
+        try {
+          await rememberCorrectedFood(personalItemFromMeal(built.patch))
+        } catch (rememberError) {
+          rememberFailed = rememberError instanceof Error ? rememberError.message : '这一餐已改正。写入我的食物失败，下次搜索还会用食物库里的数字。'
+        }
+      }
       setEditingId(null)
+      setEditDraft(null)
       await load()
+      if (rememberFailed) setError(rememberFailed)
     } catch (e) {
       const msg = e instanceof Error ? e.message : '修改失败'
       setError(msg)
-      // 🔴 页面级错误条在顶部（热量卡之前），用户编辑记录时已滚到「今日餐次」区，
-      //    根本看不到，表现为「点保存没反应、也不退出编辑态」。这里就近再提示一次。
       Taro.showToast({ title: msg, icon: 'none', duration: 2500 })
     } finally {
       setSavingEdit(false)
+    }
+  }
+
+  async function copyYesterday(meal: MealType) {
+    const rows = sameAsYesterdayRows(yesterdayEntries, meal, logDate)
+    if (rows.length === 0 || copyingMeal) return
+    setCopyingMeal(meal)
+    setError('')
+    try {
+      await insertMeals(rows.map((row) => manualCopyFrom(row, logDate, meal)))
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '复记失败')
+    } finally {
+      setCopyingMeal(null)
+    }
+  }
+
+  async function toggleTrash() {
+    if (trashOpen) {
+      setTrashOpen(false)
+      return
+    }
+    setError('')
+    try {
+      const list = await listMealTrash()
+      setTrashItems(list)
+      setTrashOpen(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '读取回收站失败')
+    }
+  }
+
+  async function handleRestore(id?: number) {
+    if (!id) return
+    setError('')
+    try {
+      await restoreMeal(id)
+      setTrashItems(await listMealTrash())
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '恢复失败')
     }
   }
 
@@ -848,6 +934,14 @@ export default function Index() {
         <Text className='as-text'>{advice.text}</Text>
       </View>
 
+      <View className='card card-tight week-card' onClick={() => void Taro.reLaunch({ url: '/pages/report/report' })}>
+        <View className='mt-head'>
+          <Text className='mt-title'>{weekCard.title}</Text>
+          <Text className='mt-sub'>{weekCard.link}</Text>
+        </View>
+        <Text className='week-card-line'>{weekCard.sentence}</Text>
+      </View>
+
       {/* 近 7 天热量迷你趋势 */}
       <View className='card card-tight mini-trend'>
         <View className='mt-head'>
@@ -988,6 +1082,23 @@ export default function Index() {
         <Text>{isToday ? '今日餐次' : '这一天'}</Text>
         <Text className='hint'>{entries.length} 条记录</Text>
       </View>
+      {trashNote ? <Text className='meal-empty'>{trashNote}</Text> : null}
+      <Button className='btn-text meal-trash-link' onClick={() => void toggleTrash()}>回收站</Button>
+      {trashOpen && trashItems === null ? <Text className='meal-empty'>这一版还不能恢复，删除仍是永久的。</Text> : null}
+      {trashOpen && trashItems && trashItems.length === 0 ? <Text className='meal-empty'>回收站是空的。删掉的记录会在这里保留 7 天。</Text> : null}
+      {trashOpen && trashItems && trashItems.length > 0 ? (
+        <View className='meal-block'>
+          {trashItems.map((e) => (
+            <View className='entry' key={e.id ?? `${e.food_name}-${e.log_date}`}>
+              <View className='entry-main'>
+                <Text className='entry-name'>{e.food_name}</Text>
+                <Text className='entry-meta'>{e.log_date} · {MEAL_LABELS[e.meal_type] ?? e.meal_type}</Text>
+              </View>
+              <Button className='btn-text' onClick={() => void handleRestore(e.id)}>恢复</Button>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {loading ? (
         <View className='skeleton' />
@@ -1004,6 +1115,11 @@ export default function Index() {
                 </View>
                 <View className='meal-right'>
                   <Text className='meal-kcal'>{list.length ? `${kcal} kcal` : ''}</Text>
+                  {sameAsYesterdayRows(yesterdayEntries, m, logDate).length > 0 ? (
+                    <Button className='meal-same' disabled={copyingMeal === m} onClick={() => void copyYesterday(m)}>
+                      {copyingMeal === m ? '记入中' : SAME_AS_YESTERDAY}
+                    </Button>
+                  ) : null}
                   <Button className='meal-add' onClick={() => openLogSheet(m)}>+</Button>
                 </View>
               </View>
@@ -1015,23 +1131,17 @@ export default function Index() {
                     <View className='entry-main'>
                       <Text className='entry-name'>{e.food_name}</Text>
                       <Text className='entry-meta'>{e.quantity_text || ''}{e.ai_note ? ` · ${e.ai_note}` : ''}</Text>
-                      {editingId === e.id ? (
-                        <View className='entry-edit'>
-                          {/* 严格对标主端 Dashboard:997-1014：输入即过滤非数字、失焦夹到 1–2000 */}
-                          <Input
-                            type='number'
-                            value={editGrams}
-                            onInput={(ev) => setEditGrams(sanitizeNumeric(ev.detail.value, { int: true }))}
-                            onBlur={() => setEditGrams(clampNumeric(editGrams, GRAMS_LIMIT))}
-                          />
-                          <Text>g</Text>
-                          <Button className='btn-text' disabled={savingEdit} onClick={() => void saveEdit()}>
-                            {savingEdit ? '保存中…' : '保存'}
-                          </Button>
-                          <Button className='btn-text' onClick={() => setEditingId(null)}>取消</Button>
-                        </View>
+                      {editingId === e.id && editDraft && editSource ? (
+                        <MealEditForm
+                          draft={editDraft}
+                          source={editSource}
+                          saving={savingEdit}
+                          onChange={setEditDraft}
+                          onSave={() => void saveEdit()}
+                          onCancel={() => { setEditingId(null); setEditDraft(null) }}
+                        />
                       ) : (
-                        <Button className='btn-text edit-link' onClick={() => startEdit(e)}>编辑份量</Button>
+                        <Button className='btn-text edit-link' onClick={() => startEdit(e)}>改正</Button>
                       )}
                     </View>
                     <Text className='entry-kcal'>{Math.round(Number(e.calories))}</Text>
@@ -1072,6 +1182,10 @@ export default function Index() {
 
       {/* 问问小蜜（AI 教练入口，对齐主工程 Dashboard coach-entry） */}
       <Button className='coach-entry' onClick={goCoach}>饮食上有拿不准的？问问小蜜 →</Button>
+
+      {!isPro(homeEntitlement) && photoLeft != null && (
+        <Text className='helper'>{freePhotoQuotaLine(photoLeft)}</Text>
+      )}
 
       {!isPro(homeEntitlement) && honeyBalance != null && honeyBalance >= HONEY_PRICE.pro1Day && !honeyPromptSeen && (
         <View

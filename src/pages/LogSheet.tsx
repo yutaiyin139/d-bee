@@ -16,7 +16,8 @@ import {
 } from '../lib/foods'
 import { analyzeProfile, LEVEL_LABELS, levelOfScore, summarizeEntries } from '../lib/foodInsight'
 import { fmtNum, roundTo } from '../lib/numfmt'
-import { quotaExhaustedReason, photoInviteOrPayReason, AI_REDEEM_DAILY_LIMIT } from '../lib/entitlement'
+import { applyPersonalDefault, foodItemFromPersonal, matchPersonalText, personalFoodsFromRecipes, preferPersonalSearch } from '@dbee/shared'
+import { quotaExhaustedReason, photoInviteOrPayReason, AI_REDEEM_DAILY_LIMIT, MANUAL_LOG_FREE_HINT } from '../lib/entitlement'
 import { HONEY_PRICE } from '../lib/invite'
 import {
   photoLadderHint,
@@ -424,7 +425,9 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
 
   // 我的食谱：进入「食物库」页时拉一次，展示自定义食谱模板
   const [recipes, setRecipes] = useState<Recipe[]>([])
-  const [recipesLoaded, setRecipesLoaded] = useState(false)
+  const recipesRef = useRef<Recipe[]>([])
+  const recipesReadyRef = useRef(false)
+  const recipesLoadRef = useRef<Promise<Recipe[]> | null>(null)
   const [saveRecipeOpen, setSaveRecipeOpen] = useState(false)
   const [recipeName, setRecipeName] = useState('')
   const [savingRecipe, setSavingRecipe] = useState(false)
@@ -478,23 +481,29 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
   }, [mode, recentLoaded])
 
   useEffect(() => {
-    if (mode !== 'manual' || recipesLoaded) return
-    let alive = true
-    void (async () => {
-      try {
-        const list = await listRecipes()
-        if (!alive) return
-        setRecipes(list)
-      } catch {
-        // 拉不到食谱不阻塞，静默降级
-      } finally {
-        if (alive) setRecipesLoaded(true)
-      }
-    })()
-    return () => {
-      alive = false
+    recipesRef.current = recipes
+  }, [recipes])
+
+  function ensureRecipes(): Promise<Recipe[]> {
+    if (recipesReadyRef.current) return Promise.resolve(recipesRef.current)
+    if (!recipesLoadRef.current) {
+      recipesLoadRef.current = listRecipes()
+        .then((list) => {
+          recipesRef.current = list
+          setRecipes(list)
+          return list
+        })
+        .catch(() => recipesRef.current)
+        .finally(() => {
+          recipesReadyRef.current = true
+        })
     }
-  }, [mode, recipesLoaded])
+    return recipesLoadRef.current
+  }
+
+  useEffect(() => {
+    void ensureRecipes()
+  }, [])
 
   const totals = useMemo(
     () =>
@@ -513,9 +522,10 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
   )
 
   const manualList = useMemo(() => {
-    if (keyword.trim()) return searchFoods(keyword, 60)
-    return listFoods(category, sort, 60)
-  }, [keyword, category, sort])
+    const base = keyword.trim() ? searchFoods(keyword, 60) : listFoods(category, sort, 60)
+    const personal = personalFoodsFromRecipes(recipes).map(foodItemFromPersonal) as FoodItem[]
+    return preferPersonalSearch(keyword, personal, base, 60)
+  }, [keyword, category, sort, recipes])
 
   /**
    * 「AI 拍照识别」专用闸门：占用的是「识别」额度，不是「拍照」额度。
@@ -619,9 +629,12 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
       }
 
       lastPhotoSummaryRef.current = summary
+      const personal = personalFoodsFromRecipes(await ensureRecipes())
+      const personalized = res.map((d) => applyPersonalDefault(d, personal).item)
+      const saving = personalized.map((d) => toDraft(d, 'photo'))
       // 识别成功 → 自动保存到当前餐次（若该餐次已有记录则弹覆盖确认），解决「保存按钮靠下漏点」问题
       void getTodayPhotoCount().then((n) => setTodayPhotoCount(n))
-      void autoSaveRecognized(drafts)
+      void autoSaveRecognized(saving)
 
       // 转化钩子：免费用户本次拍照后用尽额度 → 轻提示升级（克制：每周 1 次 + 可永久关闭）
       void (async () => {
@@ -664,8 +677,16 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
     setBusy(true)
     try {
       // 文字描述解析不计入拍照额度（只有 AI 拍照识别才消耗次数）
+      const personal = personalFoodsFromRecipes(await ensureRecipes())
+      const remembered = matchPersonalText(text.trim(), personal)
+      if (remembered) {
+        setItems((prev) => [...prev, fromRecipeItem(remembered)])
+        setText('')
+        return
+      }
       const res = await parseFoodFromText(text.trim())
-      setItems((prev) => [...prev, ...res.map((d) => toDraft(d, 'text'))])
+      const personalized = res.map((d) => applyPersonalDefault(d, personal).item)
+      setItems((prev) => [...prev, ...personalized.map((d) => toDraft(d, 'text'))])
       setText('')
     } catch (e) {
       setError(errText(e, '解析失败，请重试'))
@@ -944,7 +965,11 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
         }
       })
       const saved = await saveRecipe(name, recipeItems)
-      setRecipes((prev) => [saved, ...prev])
+      setRecipes((prev) => {
+        const next = [saved, ...prev]
+        recipesRef.current = next
+        return next
+      })
       setRecipeName('')
       setSaveRecipeOpen(false)
     } catch (e) {
@@ -959,7 +984,11 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
     setError('')
     try {
       await deleteRecipe(id)
-      setRecipes((prev) => prev.filter((r) => r.id !== id))
+      setRecipes((prev) => {
+        const next = prev.filter((r) => r.id !== id)
+        recipesRef.current = next
+        return next
+      })
     } catch (e) {
       setError(errText(e, '删除食谱失败'))
     }
@@ -1234,6 +1263,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
 
           {mode === 'manual' && (
             <>
+              <div className="helper" style={{ marginBottom: 10 }}>{MANUAL_LOG_FREE_HINT}</div>
               {recentFoods.length > 0 && !keyword.trim() && (
                 <div style={{ marginBottom: 14 }}>
                   <div className="section-title" style={{ marginBottom: 8 }}>
@@ -1246,6 +1276,23 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
                         key={r.name}
                         className="chip recent-chip"
                         onClick={() => {
+                          void (async () => {
+                          const remembered = applyPersonalDefault(
+                            {
+                              food_name: r.name,
+                              grams: r.grams,
+                              calories: 0,
+                              protein_g: 0,
+                              carb_g: 0,
+                              fat_g: 0,
+                              quantity_text: `${r.grams} 克`,
+                            },
+                            personalFoodsFromRecipes(await ensureRecipes()),
+                          )
+                          if (remembered.applied) {
+                            setItems((prev) => [...prev, fromRecipeItem(remembered.item)])
+                            return
+                          }
                           const f = lookupFood(r.name)
                           setItems((prev) => [
                             ...prev,
@@ -1263,6 +1310,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
                               r.grams,
                             ),
                           ])
+                          })()
                         }}
                       >
                         {r.name}

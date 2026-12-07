@@ -237,6 +237,17 @@
   line-height: 1.5;
 }
 
+.month-poster {
+  margin-bottom: 16px;
+}
+
+.month-poster-msg {
+  display: block;
+  margin: -8px 0 28px;
+  font-size: 24px;
+  color: $ink-3;
+}
+
 // ── 图表空态 ──
 .chart-empty {
   padding: 40px 0;

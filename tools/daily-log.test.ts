@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import {
+  correctionShouldRemember,
+  foodItemFromPersonal,
+  manualCopyFrom,
+  matchPersonalText,
+  personalFoodsFromRecipes,
+  personalItemFromMeal,
+  planPersonalWrite,
+  preferPersonalSearch,
+  previousDate,
+  sameAsYesterdayRows,
+} from '../packages/shared/src/dailyLog'
+
+describe('和昨天一样', () => {
+  const rows = [
+    { log_date: '2026-12-06', meal_type: 'breakfast', food_name: '米饭', calories: 200, grams: 150 },
+    { log_date: '2026-12-06', meal_type: 'breakfast', food_name: '鸡蛋', calories: 70, grams: 50 },
+    { log_date: '2026-12-05', meal_type: 'breakfast', food_name: '粥', calories: 100, grams: 200 },
+    { log_date: '2026-12-06', meal_type: 'lunch', food_name: '面条', calories: 300, grams: 250 },
+  ]
+
+  it('只取被查看日期的前一天、同一餐次', () => {
+    expect(previousDate('2026-12-07')).toBe('2026-12-06')
+    const hit = sameAsYesterdayRows(rows, 'breakfast', '2026-12-07')
+    expect(hit.map((row) => row.food_name)).toEqual(['米饭', '鸡蛋'])
+    expect(sameAsYesterdayRows(rows, 'dinner', '2026-12-07')).toEqual([])
+  })
+
+  it('复记是手动记录，不带照片', () => {
+    const copy = manualCopyFrom(rows[0], '2026-12-07', 'breakfast')
+    expect(copy.source).toBe('manual')
+    expect(copy.image_url).toBeNull()
+    expect(copy.ai_note).toBeNull()
+    expect(copy.log_date).toBe('2026-12-07')
+    expect(JSON.stringify(copy)).not.toMatch(/fingerprint|phash/)
+  })
+})
+
+describe('改正写入我的食物', () => {
+  const before = { food_name: '米饭', calories: 116 }
+
+  it('只改克数不写入', () => {
+    expect(correctionShouldRemember(before, { food_name: '米饭', calories: 116 })).toBe(false)
+  })
+
+  it('改了名称或热量才写入，而且不带照片', () => {
+    expect(correctionShouldRemember(before, { food_name: '杂粮饭', calories: 116 })).toBe(true)
+    expect(correctionShouldRemember(before, { food_name: '米饭', calories: 80 })).toBe(true)
+    const item = personalItemFromMeal({
+      food_name: '杂粮饭',
+      grams: 200,
+      calories: 180,
+      protein_g: 4,
+      carb_g: 40,
+      fat_g: 1,
+    })
+    expect(item.food_name).toBe('杂粮饭')
+    expect(JSON.stringify(item)).not.toMatch(/image|fingerprint|phash/)
+  })
+
+  it('同名以最近一次改正为准，多食物食谱保留', () => {
+    const recipes = [
+      { id: 1, name: '早餐', items: [{ food_name: '米饭', quantity_text: '100 克', grams: 100, calories: 116, protein_g: 2, carb_g: 25, fat_g: 0 }, { food_name: '鸡蛋', quantity_text: '1 个', grams: 50, calories: 70, protein_g: 6, carb_g: 1, fat_g: 5 }] },
+      { id: 2, name: '米饭', updated_at: '2026-12-01', items: [{ food_name: '米饭', quantity_text: '100 克', grams: 100, calories: 116, protein_g: 2, carb_g: 25, fat_g: 0 }] },
+    ]
+    const item = personalItemFromMeal({ food_name: '米饭', grams: 200, calories: 180, protein_g: 4, carb_g: 40, fat_g: 1 })
+    expect(planPersonalWrite(recipes, item)).toEqual({ action: 'update', id: 2 })
+    expect(planPersonalWrite([], item)).toEqual({ action: 'insert' })
+    const olderFirst = [
+      { id: 3, name: '米饭', updated_at: '2026-12-01', items: [{ food_name: '米饭', quantity_text: '100 克', grams: 100, calories: 116, protein_g: 2, carb_g: 25, fat_g: 0 }] },
+      { id: 4, name: '米饭', updated_at: '2026-12-06', items: [{ food_name: '米饭', quantity_text: '200 克', grams: 200, calories: 180, protein_g: 4, carb_g: 40, fat_g: 1 }] },
+    ]
+    expect(personalFoodsFromRecipes(olderFirst)[0].calories).toBe(180)
+    expect(planPersonalWrite(olderFirst, item)).toEqual({ action: 'update', id: 4 })
+  })
+
+  it('搜索同一档时我的食物排在食物库前面；整句同名不再估算', () => {
+    const personal = [foodItemFromPersonal(personalItemFromMeal({ food_name: '米饭', grams: 200, calories: 180, protein_g: 4, carb_g: 40, fat_g: 1 }))]
+    const catalog = [
+      { name: '米饭', category: '主食', kcal: 116, protein: 2.6, carb: 25, fat: 0.3, portionG: 100, portionLabel: '100 克' },
+      { name: '炒饭', category: '主食', kcal: 180, protein: 4, carb: 30, fat: 5, portionG: 200, portionLabel: '一盘' },
+    ]
+    const ranked = preferPersonalSearch('米饭', personal, catalog, 10)
+    expect(ranked[0].category).toBe('我的食物')
+    expect(ranked[0].kcal).toBe(90)
+    const remembered = personalItemFromMeal({ food_name: '米饭', grams: 200, calories: 180, protein_g: 4, carb_g: 40, fat_g: 1 })
+    expect(matchPersonalText('米饭', [remembered])?.calories).toBe(180)
+    expect(matchPersonalText('一碗米饭和鸡蛋', [remembered])).toBeNull()
+  })
+})
+
+describe('回收站迁移', () => {
+  const sql = readFileSync('db/migrations/0069-meal-trash.sql', 'utf8')
+  const mainApi = readFileSync('src/lib/api.ts', 'utf8')
+  const miniApi = readFileSync('mini/src/lib/api.ts', 'utf8')
+
+  it('软删移出当天记录，7 天后清理，注销带上回收站，不建图片指纹', () => {
+    expect(sql).toMatch(/DELETE FROM public\.meal_entries WHERE id = p_id AND owner_id = v_uid/)
+    expect(sql).toMatch(/interval '7 days'/)
+    expect(sql).toMatch(/auth\.uid\(\)/)
+    expect(sql).toMatch(/'meal_trash'/)
+    expect(sql).not.toMatch(/export_user_bundle/)
+    expect(sql).not.toMatch(/fingerprint|phash|image_hash/)
+    expect(mainApi).toMatch(/'meal_trash'/)
+    expect(miniApi).toMatch(/'meal_trash'/)
+  })
+})

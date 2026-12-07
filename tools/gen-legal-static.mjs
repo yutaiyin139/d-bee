@@ -21,8 +21,8 @@
  * 运行：
  *   node tools/gen-legal-static.mjs            # 默认输出 dist/legal
  *   node tools/gen-legal-static.mjs <outDir>   # 指定输出目录
- *   已串入 `npm run build`（web 生产构建）；原生包构建（build:native*）**不**串入 ——
- *   原生端法律文档由 React 在 App 内渲染（PrivacyGate / LegalPage），不需要静态页。
+ *   已串入 `npm run build` 与 `build:native*`。壳内保留 `dist/legal/`，
+ *   应用内仍由 LegalPage 渲染同一份正文。
  *
  * ⚠️ mode 固定 'production'：与 `vite build` 一致，才能读到 `.env.production` 与
  *    构建期传入的 `VITE_ICP_BEIAN` / `VITE_SITE_OPERATOR` 等变量。用 dev mode 会漏读，

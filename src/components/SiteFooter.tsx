@@ -77,6 +77,9 @@ export function SiteFooter({ onOpen }: { onOpen: (id: DocId) => void }) {
         </a>
       </div>
 
+      <div className="site-footer-meta site-footer-operator">
+        <span>{SITE.operator}</span>
+      </div>
       <div className="site-footer-meta">
         <span>
           {SITE.nameEn}（{SITE.name}）{SITE.version}
