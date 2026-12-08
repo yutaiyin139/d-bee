@@ -559,8 +559,8 @@ export default function Index() {
   const checkupLevel = dayInsight.avgScore === null ? null : levelOfScore(dayInsight.avgScore)
   const checkupTone = checkupLevel === 'great' || checkupLevel === 'good' ? 'is-good' : checkupLevel === 'ok' ? 'is-ok' : 'is-warn'
 
-  // 饮食体检折叠状态（对齐主工程：默认展开，可折叠详情区）
-  const [checkupCollapsed, setCheckupCollapsed] = useState(false)
+  // 饮食体检折叠状态（对齐主工程：登录后默认收起，可展开详情区）
+  const [checkupCollapsed, setCheckupCollapsed] = useState(true)
 
   // 给你的建议（来自引导时 AI 生成的 plan_summary）
   const planAdvice = useMemo(() => {

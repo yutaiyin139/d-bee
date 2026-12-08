@@ -248,8 +248,8 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
   // 数据源是否为 Health Connect（Android 统一层）：denied 的权限入口措辞与 iOS 不同
   const isHealthConnectVendor = healthVendor.vendor === 'health_connect'
 
-  // 饮食体检伸缩：默认展开，点击右上角折叠/展开详情区；折叠偏好记忆到本地，下次打开保持
-  const [checkupCollapsed, setCheckupCollapsed] = useState(false)
+  // 饮食体检伸缩：登录后默认收起，点击右上角展开详情；偏好记在本地，下次打开保持
+  const [checkupCollapsed, setCheckupCollapsed] = useState(true)
 
   // 健康连接：挂载时读云端连接状态；已连接则自动同步步数/活动能量。
   // ① visibilitychange：从系统健康设置页切回 App 时立即回检并刷新
@@ -321,6 +321,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
       const c = await kvGet('ui.checkup.collapsed', null)
       if (!alive) return
       if (c === '1') setCheckupCollapsed(true)
+      else if (c === '0') setCheckupCollapsed(false)
     })()
     return () => {
       alive = false
