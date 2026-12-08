@@ -225,8 +225,9 @@ describe('护栏 19-B · 生产水位与支付 env 登记（补 §1.4 零断言�
 })
 
 describe('护栏 19-C · 收银台门控 ↔ 法务口径 ↔ 实装登记 三者一致（(A) 已实装）', () => {
-  it('Android 支付按钮受构建期开关 APPPAY_SALE_ENABLED 门控（不再是硬编码常量）', () => {
-    expect(/const local = APPPAY_SALE_ENABLED && isAndroid\(\)/.test(code(PAYWALL))).toBe(true)
+  it('Android 微信支付按钮受 APPPAY_SALE_ENABLED 门控，支付宝另走 ALIPAY_SALE_ENABLED', () => {
+    expect(/wechat: APPPAY_SALE_ENABLED && isWechatPayAvailable\(\)/.test(code(PAYWALL))).toBe(true)
+    expect(/alipay: ALIPAY_SALE_ENABLED && isAlipayAvailable\(\)/.test(code(PAYWALL))).toBe(true)
   })
 
   it('APPPAY_SALE_ENABLED 从唯一真源 lib/miniOrderGuide 导入（付费墙不自定义开关）', () => {
@@ -237,9 +238,9 @@ describe('护栏 19-C · 收银台门控 ↔ 法务口径 ↔ 实装登记 三�
     expect(/THIRD_PARTY_CHECKOUT_ENABLED/.test(code(PAYWALL))).toBe(false)
   })
 
-  it('legal §六 Android 条按 APPPAY_SALE_ENABLED 分支（开启态披露应用内购买，关闭态声明不提供）', () => {
+  it('legal §六 Android 条按微信、支付宝两个开关分支（都关时声明不提供应用内购买）', () => {
     const src = code(MAIN_LEGAL)
-    expect(/\.\.\.\(APPPAY_SALE_ENABLED\s*\?/.test(src)).toBe(true)
+    expect(/APPPAY_SALE_ENABLED \|\| ALIPAY_SALE_ENABLED/.test(src)).toBe(true)
   })
 
   it('legal 两分支措辞互斥：开启态写「一次性购买」，关闭态写「当前版本不提供应用内购买」', () => {

@@ -3,7 +3,6 @@ import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import {
   REFUND_APPLE_BODY,
-  REFUND_APPLE_BUTTON,
   REFUND_BUTTON,
   REFUND_DONE,
   REFUND_HONEY_BUTTON,
@@ -14,13 +13,14 @@ import {
 } from '@dbee/shared'
 import { fetchRefundPreview, submitRefund, type RefundPreview } from '../lib/refund'
 import { GatewayError } from '../lib/gateway'
+import './RefundRequest.scss'
 
-/** 小程序「我的」页的退款入口，文案与主端同一套。 */
+/** 「我的 → 账号管理」里的退款行。默认收起，点开才看到规则和申请动作。 */
 export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
   const [view, setView] = useState<RefundPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
-  const [appleOpen, setAppleOpen] = useState(false)
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -30,7 +30,8 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
     return () => { cancelled = true }
   }, [])
 
-  if (!view || (!view.refundable && view.channel !== 'apple')) return null
+  const visible = !!view && (view.refundable || view.channel === 'apple' || !!note)
+  if (!visible || !view) return null
 
   async function apply() {
     if (!view?.refundable || busy) return
@@ -56,19 +57,25 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
   }
 
   return (
-    <View className='card' style={{ marginBottom: 28 }}>
-      {view.refundable ? (
-        <Button className='btn btn-ghost' disabled={busy} onClick={() => void apply()}>
-          {busy ? REFUND_WORKING : view.channel === 'honey' ? REFUND_HONEY_BUTTON : REFUND_BUTTON}
-        </Button>
-      ) : (
-        <Button className='btn btn-ghost' onClick={() => setAppleOpen((v) => !v)}>
-          {REFUND_APPLE_BUTTON}
-        </Button>
-      )}
-      {view.refundable ? <Text className='mp-muted'>{REFUND_RULE_SUMMARY}</Text> : null}
-      {appleOpen ? <Text className='mp-muted'>{view.message || REFUND_APPLE_BODY}</Text> : null}
-      {note ? <Text className='mp-muted'>{note}</Text> : null}
+    <View className='refund-entry'>
+      <View className='refund-row' onClick={() => setOpen((v) => !v)}>
+        <Text className='refund-label'>退款</Text>
+        <Text className='refund-arrow'>{open ? '▾' : '›'}</Text>
+      </View>
+      {open ? (
+        <View className='refund-panel'>
+          {view.refundable ? <Text className='refund-rule'>{REFUND_RULE_SUMMARY}</Text> : null}
+          {!view.refundable && view.channel === 'apple' ? (
+            <Text className='refund-rule'>{view.message || REFUND_APPLE_BODY}</Text>
+          ) : null}
+          {view.refundable ? (
+            <Button className='refund-action' disabled={busy} onClick={() => void apply()}>
+              {busy ? REFUND_WORKING : view.channel === 'honey' ? REFUND_HONEY_BUTTON : REFUND_BUTTON}
+            </Button>
+          ) : null}
+          {note ? <Text className='refund-note'>{note}</Text> : null}
+        </View>
+      ) : null}
     </View>
   )
 }

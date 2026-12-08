@@ -213,8 +213,8 @@ describe('护栏 20-B · D_BEE_APPPAY_ENABLED 一个变量同决定 Android 按�
     expect(/const guideApp = canGuideToAppSale\(\)/.test(GUIDE.code) && /\{guideApp &&/.test(GUIDE.code)).toBe(true)
   })
 
-  it('Android 付费墙的渠道门用的是同一个 APPPAY_SALE_ENABLED（不是另起一个常量）', () => {
-    expect(/const local = APPPAY_SALE_ENABLED && isAndroid\(\)/.test(PAYWALL.code)).toBe(true)
+  it('微信支付按钮仍由 APPPAY_SALE_ENABLED 门控，不把支付宝一起打开', () => {
+    expect(/wechat: APPPAY_SALE_ENABLED && isWechatPayAvailable\(\)/.test(PAYWALL.code)).toBe(true)
     expect(/data\?\.wechat === true/.test(PAYWALL.code)).toBe(true)
   })
 
@@ -236,7 +236,7 @@ describe('护栏 20-B · D_BEE_APPPAY_ENABLED 一个变量同决定 Android 按�
 // ---------------------------------------------------------------------------
 describe('护栏 20-C · Web 端永不出现支付按钮（仅 Android）', () => {
   it('渠道门含 isAndroid() 判定（Web 即便带 VITE_WECHAT_APPID 也进不来）', () => {
-    expect(/APPPAY_SALE_ENABLED && isAndroid\(\)/.test(PAYWALL.code)).toBe(true)
+    expect(/const local = isAndroid\(\)/.test(PAYWALL.code)).toBe(true)
   })
 
   it('开关关或非 Android 时渠道显式置 false（不是留 undefined 靠默认）', () => {

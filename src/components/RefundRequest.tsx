@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
   REFUND_APPLE_BODY,
-  REFUND_APPLE_BUTTON,
   REFUND_BUTTON,
   REFUND_DONE,
   REFUND_HONEY_BUTTON,
@@ -13,14 +12,14 @@ import {
 import { fetchRefundPreview, submitRefund, type RefundPreview } from '../lib/payment/refundClient'
 
 /**
- * 会员页的退款入口。有微信支付或支付宝订单时可以自己申请；
- * 苹果订单只展示去 App Store 申请的步骤。
+ * 「我的 → 账号管理」里的退款行。默认只显示一行灰色「退款」，
+ * 点开后才看到规则和申请动作。苹果订单只说明去 App Store 申请。
  */
 export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
   const [view, setView] = useState<RefundPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
-  const [appleOpen, setAppleOpen] = useState(false)
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -31,7 +30,8 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
     return () => { cancelled = true }
   }, [])
 
-  if (!view || (!view.refundable && view.channel !== 'apple')) return null
+  const visible = !!view && (view.refundable || view.channel === 'apple' || !!note)
+  if (!visible || !view) return null
 
   async function apply() {
     if (!view?.refundable || busy) return
@@ -55,23 +55,44 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
   }
 
   return (
-    <div className="card" style={{ marginBottom: 14 }}>
-      {view.refundable ? (
-        <button type="button" className="btn btn-ghost" style={{ width: '100%' }} disabled={busy} onClick={() => void apply()}>
-          {busy ? REFUND_WORKING : view.channel === 'honey' ? REFUND_HONEY_BUTTON : REFUND_BUTTON}
-        </button>
-      ) : (
-        <button type="button" className="btn btn-ghost" style={{ width: '100%' }} onClick={() => setAppleOpen((v) => !v)}>
-          {REFUND_APPLE_BUTTON}
-        </button>
+    <>
+      <div
+        className="list-line"
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        style={{ borderBottom: 'none' }}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setOpen((v) => !v)
+          }
+        }}
+      >
+        <span style={{ color: 'var(--ink-3)' }}>退款</span>
+        <span className="arrow">{open ? '▾' : '›'}</span>
+      </div>
+      {open && (
+        <div style={{ paddingBottom: 4 }}>
+          {view.refundable && <div className="helper">{REFUND_RULE_SUMMARY}</div>}
+          {!view.refundable && view.channel === 'apple' && (
+            <div className="helper">{view.message || REFUND_APPLE_BODY}</div>
+          )}
+          {view.refundable && (
+            <button
+              type="button"
+              className="btn-text"
+              style={{ color: 'var(--ink-2)', marginTop: 8 }}
+              disabled={busy}
+              onClick={() => void apply()}
+            >
+              {busy ? REFUND_WORKING : view.channel === 'honey' ? REFUND_HONEY_BUTTON : REFUND_BUTTON}
+            </button>
+          )}
+          {note && <div className="notice info" style={{ marginTop: 8, marginBottom: 0 }}>{note}</div>}
+        </div>
       )}
-      {view.refundable && (
-        <div className="helper" style={{ marginTop: 8 }}>{REFUND_RULE_SUMMARY}</div>
-      )}
-      {appleOpen && (
-        <div className="helper" style={{ marginTop: 8 }}>{view.message || REFUND_APPLE_BODY}</div>
-      )}
-      {note && <div className="notice info" style={{ marginTop: 8, marginBottom: 0 }}>{note}</div>}
-    </div>
+    </>
   )
 }

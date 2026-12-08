@@ -590,8 +590,6 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
         )}
       </div>
 
-      <RefundRequest onRefunded={() => { void refresh() }} />
-
       {/* 收敛 1：账户区只承担邀请动作，积分余额与明细归宫格「蜜糖积分」 */}
       <div className="card" style={{ marginBottom: 14, cursor: 'pointer' }} onClick={() => setInviteOpen(true)} onKeyDown={onActivateKey(() => setInviteOpen(true))} role="button" tabIndex={0}>
         <div className="list-line">
@@ -977,6 +975,7 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
             ⚠️ 将永久删除你的账号及全部数据（含饮食、体重、饮水、运动记录，身体档案、徽章、蜂蜜与会员权益），并退出登录。此操作不可恢复。
           </div>
         )}
+        <RefundRequest onRefunded={() => { void refresh() }} />
       </div>
 
       {/* P1.6：数据权与退款「可找到」。只指路，不替代法务条款；不改 LEGAL_UPDATED。 */}

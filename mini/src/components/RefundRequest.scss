@@ -1,0 +1,46 @@
+.refund-entry {
+  padding-top: 8px;
+}
+
+.refund-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 0 8px;
+}
+
+.refund-label,
+.refund-arrow {
+  font-size: 28px;
+  color: #757067;
+}
+
+.refund-panel {
+  padding-bottom: 8px;
+}
+
+.refund-rule,
+.refund-note {
+  display: block;
+  font-size: 24px;
+  line-height: 1.6;
+  color: #757067;
+}
+
+.refund-action {
+  margin: 12px 0 0;
+  padding: 0;
+  width: auto;
+  min-height: 0;
+  line-height: 1.4;
+  font-size: 26px;
+  font-weight: 400;
+  text-align: left;
+  color: #6b655c;
+  background: transparent;
+  border: none;
+
+  &::after {
+    border: none;
+  }
+}

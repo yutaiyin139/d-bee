@@ -45,21 +45,15 @@ import { TransparencyNotes } from '../components/TransparencyNotes'
  */
 
 /**
- * 🔴 第三方收银台（Android APP 支付）门控 = `APPPAY_SALE_ENABLED`（构建期常量，
- *   来源 `D_BEE_APPPAY_ENABLED`，与 Web「去 App 购买」引导**同源同值**）。
+ * 🔴 Android 两个收银台分开开门，不能互相带开。
  *
- * 为什么必须同源：Web 引导用户去 App 买 ↔ Android 付费墙是否渲染支付按钮，
- * 若各用一个开关，运维极可能只开一端 —— 「Web 说去 App 买，App 里却没有支付按钮」
- * 或反之，都属《广告法》第 4 条引人误解宣传。同一条 vite define 杜绝该分叉。
+ *   · 微信支付 = `APPPAY_SALE_ENABLED`（`D_BEE_APPPAY_ENABLED`）。
+ *     这个值同时决定 Web 是否写「去 App 内购买」。微信还在等软著，保持关闭。
+ *   · 支付宝 = `ALIPAY_SALE_ENABLED`（`D_BEE_ALIPAY_ENABLED`）。
+ *     服务端渠道已配齐时可以单独打开，不把微信支付按钮一起放出来。
  *
- * 为什么必须有这道门：`isWechatPayAvailable()` 只探测「AppID + 原生插件是否齐备」，
- * Android 包里 `.env` 有 `VITE_WECHAT_APPID`、插件也在白名单 → 探测可能为 true，
- * 就会渲染「微信支付」按钮；但平台侧（商户号 / 证书 / env / 0047 / 网关部署）未就绪时
- * 点下去必然报错，同时法务公示「尚未开放」→ 页面可点、协议说没开放，属审核驳回项。
- *
- * 🔴 默认 false（未设 `D_BEE_APPPAY_ENABLED=true`）：Android 零支付按钮、Web 零 App
- *   引导。开启前置五步见 `docs/Web引导闭环与Android收款实装-2026-11-09.md` §五。
- *   护栏 19-C / 20 钉死「门控值 ↔ 法务口径 ↔ 实装登记」三者一致。
+ * 每一边还要同时满足：仅 Android、本机插件在、服务端 `channels` 说该渠道已配齐。
+ * 服务端没配齐的渠道不画按钮，避免点下去必然失败。
  */
 
 // 🔴 FREE_ITEMS / PRO_ITEMS 已抽到 `content/membership.ts`（2026-11-08）：
@@ -115,10 +109,12 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
   useEffect(() => {
     if (!paywall.open || isIOS()) return
     let cancelled = false
-    // 四道门都过才渲染支付按钮：构建期开关、仅 Android、本机插件、服务端该渠道已配齐。
-    // 服务端没配齐的渠道不画按钮，避免点下去必然失败。
-    const local = APPPAY_SALE_ENABLED && isAndroid()
-      ? { wechat: isWechatPayAvailable(), alipay: ALIPAY_SALE_ENABLED && isAlipayAvailable() }
+    // 微信、支付宝各过各的构建期开关。再要求仅 Android、本机插件、服务端该渠道已配齐。
+    const local = isAndroid()
+      ? {
+          wechat: APPPAY_SALE_ENABLED && isWechatPayAvailable(),
+          alipay: ALIPAY_SALE_ENABLED && isAlipayAvailable(),
+        }
       : { wechat: false, alipay: false }
     if (!local.wechat && !local.alipay) {
       setPayChannels(local)

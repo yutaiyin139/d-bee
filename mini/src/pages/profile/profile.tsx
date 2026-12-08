@@ -643,8 +643,6 @@ export default function ProfilePage() {
         )}
       </View>
 
-      <RefundRequest onRefunded={() => { void loadEntitlement() }} />
-
       <PhoneBindCard />
 
       {/* 收敛 1：账户区只承担邀请动作，积分余额与明细归宫格「蜜糖积分」 */}
@@ -957,6 +955,7 @@ export default function ProfilePage() {
         {confirmDeleteAcct ? (
           <View className='helper danger'><Text>⚠️ 将永久删除你的账号及全部记录、身体档案与权益，并退出登录，操作不可恢复。</Text></View>
         ) : null}
+        <RefundRequest onRefunded={() => { void loadEntitlement() }} />
       </View>
 
       {/* P1.6 数据权与退款 / P1.4 已有能力 / P1.5 次数规则：与主端共用 @dbee/shared 文案真源。
