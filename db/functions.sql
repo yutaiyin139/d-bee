@@ -62,8 +62,8 @@ BEGIN
   SELECT COUNT(*) FILTER (WHERE source = 'photo'), COUNT(*) FILTER (WHERE source = 'barcode')
   INTO v_photo, v_barcode FROM meal_entries WHERE owner_id = v_uid;
   SELECT COUNT(*) INTO v_recipe FROM recipes WHERE owner_id = v_uid;
-  SELECT COALESCE(current_weight_kg, 60) * 35 INTO v_water_target FROM profiles WHERE owner_id = v_uid;
-  v_water_target := COALESCE(v_water_target, 2100);
+  SELECT public.water_target_ml(current_weight_kg) INTO v_water_target FROM profiles WHERE owner_id = v_uid;
+  v_water_target := COALESCE(v_water_target, public.water_target_ml(NULL));
   SELECT COUNT(*) INTO v_water FROM (
     SELECT log_date FROM water_logs WHERE owner_id = v_uid GROUP BY log_date HAVING SUM(amount_ml) >= v_water_target
   ) t;
@@ -311,6 +311,17 @@ AS $function$
    WHERE owner_id = auth.uid() AND usage_date = (now() AT TIME ZONE 'Asia/Shanghai')::date AND released_at IS NULL
 $function$;
 
+CREATE OR REPLACE FUNCTION public.water_target_ml(p_weight numeric)
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  SELECT CASE
+    WHEN p_weight IS NULL OR p_weight <= 0 THEN 1800
+    ELSE GREATEST(1500, LEAST(3500, (round((p_weight * 32) / 50.0))::integer * 50))
+  END
+$function$;
+
 CREATE OR REPLACE FUNCTION public.grant_honey(p_reason text, p_ref_id text, p_amount integer, p_ttl_days integer DEFAULT 365)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -357,9 +368,9 @@ BEGIN
     ELSIF p_reason = 'checkin_water' THEN
       SELECT COALESCE(SUM(amount_ml), 0) INTO v_total
         FROM water_logs WHERE owner_id = v_uid AND log_date = v_ref_date;
-      SELECT COALESCE(current_weight_kg, 60) * 35 INTO v_target
+      SELECT public.water_target_ml(current_weight_kg) INTO v_target
         FROM profiles WHERE owner_id = v_uid;
-      v_target := COALESCE(v_target, 2100);
+      v_target := COALESCE(v_target, public.water_target_ml(NULL));
       IF v_total < v_target THEN RETURN false; END IF;
     ELSE  -- checkin_exercise
       PERFORM 1 FROM exercise_logs WHERE owner_id = v_uid AND log_date = v_ref_date LIMIT 1;
@@ -631,8 +642,8 @@ DECLARE v_uid text := auth.uid(); v_total integer; v_target numeric; v_granted i
 BEGIN
   IF v_uid IS NULL OR p_log_date IS NULL THEN RETURN false; END IF;
   SELECT COALESCE(SUM(amount_ml), 0) INTO v_total FROM water_logs WHERE owner_id = v_uid AND log_date = p_log_date;
-  SELECT COALESCE(current_weight_kg, 60) * 35 INTO v_target FROM profiles WHERE owner_id = v_uid;
-  v_target := COALESCE(v_target, 2100);
+  SELECT public.water_target_ml(current_weight_kg) INTO v_target FROM profiles WHERE owner_id = v_uid;
+  v_target := COALESCE(v_target, public.water_target_ml(NULL));
   IF v_total >= v_target THEN RETURN false; END IF;
   SELECT COALESCE(SUM(amount), 0) INTO v_granted FROM honey_ledger WHERE owner_id = v_uid AND reason = 'checkin_water' AND ref_id = p_log_date;
   IF v_granted <= 0 THEN RETURN false; END IF;

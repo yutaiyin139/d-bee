@@ -56,7 +56,10 @@ export function guessMealType(d: Date = new Date()): 'breakfast' | 'lunch' | 'di
   return 'snack'
 }
 
-/** 每日饮水目标：约 32ml/kg，收敛 1500–3500ml 取 50 整数倍 */
+/**
+ * 每日饮水目标：约 32ml/kg，收敛 1500–3500ml 取 50 整数倍。
+ * 无体重或体重无效时按 1800。与主端 nutrition.ts、库函数 water_target_ml 同一公式。
+ */
 export function waterTargetMl(weightKg: number | null | undefined): number {
   if (!weightKg || weightKg <= 0) return 1800
   return Math.max(1500, Math.min(3500, Math.round((weightKg * 32) / 50) * 50))

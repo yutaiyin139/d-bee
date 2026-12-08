@@ -156,7 +156,10 @@ export function round(n: number, digits = 0) {
 
 /* ── 饮水 ── */
 
-/** 每日饮水目标：约 32ml/kg，收敛到 1500–3500ml 并取 50 的整数倍 */
+/**
+ * 每日饮水目标：约 32ml/kg，收敛到 1500–3500ml 并取 50 的整数倍。
+ * 无体重或体重无效时按 1800。发饮水积分的库函数 water_target_ml 必须用同一公式。
+ */
 export function waterTargetMl(weightKg: number | null | undefined): number {
   if (!weightKg || weightKg <= 0) return 1800
   return Math.max(1500, Math.min(3500, Math.round((weightKg * 32) / 50) * 50))
