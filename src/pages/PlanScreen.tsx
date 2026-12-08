@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
-  buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
+  CUSTOM_DIET_COVER, buildCustomDietPlan, cloneDietPlan, customDietFoodIds, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
@@ -37,6 +37,15 @@ export function PlanScreen({ profile }: { profile: Profile }) {
   const [run, setRun] = useState<DietPlanRun | null>(null)
   const [followsRun, setFollowsRun] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const urls = [CUSTOM_DIET_COVER, ...customDietFoodIds().map((id) => `/food-covers/thumbs/${id}.jpg`)]
+    for (const url of urls) {
+      const img = new Image()
+      img.decoding = 'async'
+      img.src = url
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -203,7 +212,8 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     const running = followsRun && run != null
     return (
       <div className="page plan-detail-page">
-        <div className="plan-detail-cover" style={draft.image ? { backgroundImage: `url("${draft.image}")` } : undefined}>
+        <div className="plan-detail-cover">
+          {draft.image ? <img className="plan-detail-photo" src={draft.image} alt="" width={960} height={540} decoding="async" fetchPriority="high" /> : null}
           <button type="button" className="plan-back" onClick={() => { setMessage(''); setView('gallery') }} aria-label="返回计划">‹</button>
           <div className="plan-detail-tags">
             <span>{draft.cat}</span>
@@ -343,7 +353,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
 function FoodThumb({ food, round = false }: { food: DietFood; round?: boolean }) {
   const [failed, setFailed] = useState(false)
   if (failed || !DIET_FOOD_PHOTOS.has(food.id)) return <span className={`food-thumb ${round ? 'is-round' : ''}`}>{food.name.slice(0, 1)}</span>
-  return <img className={`food-thumb ${round ? 'is-round' : ''}`} src={`/food-covers/thumbs/${food.id}.jpg`} alt="" width={36} height={36} decoding="async" onError={() => setFailed(true)} />
+  return <img className={`food-thumb ${round ? 'is-round' : ''}`} src={`/food-covers/thumbs/${food.id}.jpg`} alt="" width={36} height={36} loading="eager" decoding="async" onError={() => setFailed(true)} />
 }
 
 const WHEEL_ROW = 44

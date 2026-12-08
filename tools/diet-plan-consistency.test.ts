@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, dietDayTotals, dietEditorStops,
+  DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, customDietFoodIds, dietDayTotals, dietEditorStops,
   dietEditorToServeQty, dietEditorUnits, dietFoodById, dietFoodPortion, dietFoods, dietLine, dietPlanById,
   dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanTemplates, dietServeMeasure,
   dietServeQtyToShown,
@@ -144,6 +144,13 @@ describe('饮食计划目录', () => {
   it('没有预算时不生成参考食谱', () => {
     expect(buildCustomDietPlan({ days: 7, goalLabel: '减脂', dailyBudget: null })).toBeNull()
     expect(buildCustomDietPlan({ days: 7, goalLabel: '减脂', dailyBudget: 0 })).toBeNull()
+  })
+
+  it('参考食谱的封面和三日食材可以提前取出', () => {
+    const ids = customDietFoodIds()
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids.every((id) => dietFoodById(id))).toBe(true)
+    expect(buildCustomDietPlan({ days: 7, goalLabel: '减脂', dailyBudget: 1500 })?.image).toBe('/plan-covers/custom.jpg')
   })
 
   it('参考食谱按三日轮换排满，食材都能在食物库里对上', () => {

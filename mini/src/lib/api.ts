@@ -333,7 +333,7 @@ export async function listMealsBetween(startDate: string, endDate: string): Prom
  * 此前用 listMealsBetween 拉 185 天 × 全字段（25 列），小程序端流量与
  * setData 序列化成本都被无关字段放大。这里只投影 log_date + calories 两列
  * （PostgREST 列裁剪），载荷降到 ~1/10，且仍是一次请求（不增加往返）。
- * 纯客户端改动，不依赖 0040 迁移。报告页需要营养素明细，仍走 listMealsBetween。
+ * 纯客户端改动，不依赖 0040 迁移。报告页营养素走 listReportMeals，只取计算用到的列。
  */
 export async function listLoggedMeals(startDate: string, endDate: string): Promise<MealSlim[]> {
   const { data, error } = await db('meal_entries')
@@ -343,6 +343,26 @@ export async function listLoggedMeals(startDate: string, endDate: string): Promi
     .order('log_date', { ascending: true })
   if (error) throw new Error(`读取记录失败：${error.message ?? ''}`)
   return rows<MealSlim>(data)
+}
+
+export interface ReportMealRow {
+  log_date: string
+  meal_type: string
+  food_name: string
+  calories: number
+  protein_g: number | null
+  carb_g: number | null
+  fat_g: number | null
+}
+
+export async function listReportMeals(startDate: string, endDate: string): Promise<ReportMealRow[]> {
+  const { data, error } = await db('meal_entries')
+    .select('log_date,meal_type,food_name,calories,protein_g,carb_g,fat_g')
+    .gte('log_date', startDate)
+    .lte('log_date', endDate)
+    .order('log_date', { ascending: true })
+  if (error) throw new Error(`读取记录失败：${error.message ?? ''}`)
+  return rows<ReportMealRow>(data)
 }
 
 /** 返回 days 天前的 YYYY-MM-DD（本地时区） */
@@ -516,6 +536,16 @@ export async function listWeightLogs(limit = 90): Promise<WeightLog[]> {
 export async function listWeightLogsAsc(limit = 365): Promise<WeightLog[]> {
   const list = await listWeightLogs(limit)
   return list.slice().reverse()
+}
+
+export async function listWeightLogsBetween(startDate: string, endDate: string): Promise<WeightLog[]> {
+  const { data, error } = await db('weight_logs')
+    .select('log_date,weight_kg')
+    .gte('log_date', startDate)
+    .lte('log_date', endDate)
+    .order('log_date', { ascending: true })
+  if (error) throw new Error(`读取体重记录失败：${error.message ?? ''}`)
+  return rows<WeightLog>(data)
 }
 
 export async function saveWeight(logDate: string, weightKg: number, note?: string): Promise<void> {

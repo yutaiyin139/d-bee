@@ -80,6 +80,8 @@ export const DIET_MEAL_SLOTS: { id: DietMealSlot; name: string; time: string }[]
 
 export const DIET_PLAN_FROM_NOTE = '来自饮食计划'
 
+export const CUSTOM_DIET_COVER = '/plan-covers/custom.jpg'
+
 const CUSTOM_CYCLE: DietDay[] = [
   { breakfast: [{ food: 'soy-milk', qty: 1, unit: '杯' }, { food: 'oatmeal', qty: 1, unit: '碗' }, { food: 'egg', qty: 1, unit: '个' }], lunch: [{ food: 'rice', qty: 1, unit: '碗' }, { food: 'chicken', qty: 1, unit: '克' }, { food: 'broccoli', qty: 1, unit: '克' }], dinner: [{ food: 'tofu', qty: 1, unit: '克' }, { food: 'mushroom', qty: 1, unit: '克' }, { food: 'sweet-potato', qty: 1, unit: '克' }] },
   { breakfast: [{ food: 'milk', qty: 1, unit: '杯' }, { food: 'egg', qty: 1, unit: '个' }, { food: 'banana', qty: 1, unit: '根' }], lunch: [{ food: 'quinoa', qty: 1, unit: '克' }, { food: 'shrimp', qty: 1, unit: '克' }, { food: 'pepper', qty: 1, unit: '个' }], dinner: [{ food: 'corn', qty: 1, unit: '根' }, { food: 'salmon', qty: 1, unit: '克' }, { food: 'cucumber', qty: 1, unit: '根' }] },
@@ -323,6 +325,17 @@ export function dietPlanRemoveFood(plan: DietPlan, dayIndex: number, slot: DietM
   return next
 }
 
+/** 参考食谱三日轮换里会出现的食材，供打开详情前提前取出小图。 */
+export function customDietFoodIds(): string[] {
+  const ids = new Set<string>()
+  for (const day of CUSTOM_CYCLE) {
+    for (const slot of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
+      for (const item of day[slot] ?? []) ids.add(item.food)
+    }
+  }
+  return [...ids]
+}
+
 export function buildCustomDietPlan(input: { days: number; goalLabel: string; dailyBudget: number | null }): DietPlan | null {
   if (input.dailyBudget == null || !Number.isFinite(input.dailyBudget) || input.dailyBudget <= 0) return null
   const days = Math.min(90, Math.max(7, Math.round(input.days)))
@@ -337,7 +350,7 @@ export function buildCustomDietPlan(input: { days: number; goalLabel: string; da
     tag: '参考 · 自定义',
     cat: '专属',
     evidence: '食材是参考食谱里的三日轮换，不是按体重重新配出来的一餐。每日预算取档案中的热量目标，不按天数推算公斤数。吃的时候以食材合计和当日预算对照。',
-    image: '/plan-covers/custom.jpg',
+    image: CUSTOM_DIET_COVER,
     marks: [],
     meals: Array.from({ length: days }, (_, index) => JSON.parse(JSON.stringify(CUSTOM_CYCLE[index % CUSTOM_CYCLE.length])) as DietDay),
   }

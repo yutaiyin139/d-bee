@@ -394,7 +394,7 @@ function FoodThumb({ food, round = false }: { food: DietFood; round?: boolean })
   if (failed || !DIET_FOOD_PHOTOS.has(food.id)) {
     return <View className={round ? 'food-thumb is-round' : 'food-thumb'}><Text>{food.name.slice(0, 1)}</Text></View>
   }
-  return <Image className={round ? 'food-thumb is-round' : 'food-thumb'} src={dietFoodPhotoUrl(food.id)} mode='aspectFill' onError={() => setFailed(true)} />
+  return <Image className={round ? 'food-thumb is-round' : 'food-thumb'} src={dietFoodPhotoUrl(food.id)} mode='aspectFill' lazyLoad={false} onError={() => setFailed(true)} />
 }
 
 function SnapWheel({ name, items, index, onIndex }: { name: string; items: string[]; index: number; onIndex: (index: number) => void }) {

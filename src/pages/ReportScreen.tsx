@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarHeatmap } from '../components/Calendar'
 import { BarChart, LineChart, RatioBar } from '../components/Charts'
 import { IconLock, IconPlus, IconWeight } from '../components/Icons'
 import { AiLabel } from '../components/AiLabel'
 import { generateReportInsight, LlmFeatureError } from '../lib/ai'
-import { listLoggedMeals, listMealsBetween, listWeightLogsAsc, saveWeight } from '../lib/api'
+import { listLoggedMeals, listReportMeals, listWeightLogsBetween, saveWeight, type ReportMealRow } from '../lib/api'
 import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, INSIGHT_PAYWALL_REASON } from '../lib/entitlement'
 import { shiftDate, todayKey } from '../lib/nutrition'
 import {
@@ -19,7 +19,7 @@ import {
 } from '../lib/report'
 import { usePlan } from '../state/plan'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../lib/validate'
-import type { MealEntry, MealSlim, Profile, WeightLog } from '../types'
+import type { MealSlim, Profile, WeightLog } from '../types'
 import { errText } from '../lib/errmsg'
 import { buildMonthPoster } from '@dbee/shared'
 import { canvasToBlob, createShareCanvas, drawMonthPoster } from '../lib/sharecard'
@@ -35,6 +35,23 @@ const RANGES = [
 ]
 
 const STREAK_WINDOW_DAYS = 185
+
+interface ReportCache {
+  today: string
+  meals: ReportMealRow[]
+  mealSpan: number
+  weights: WeightLog[]
+  logged: MealSlim[] | null
+}
+
+let reportCache: ReportCache | null = null
+
+function mergeWeights(current: WeightLog[], extra: WeightLog[]): WeightLog[] {
+  const map = new Map<string, WeightLog>()
+  for (const row of current) map.set(row.log_date, row)
+  for (const row of extra) map.set(row.log_date, row)
+  return [...map.values()].sort((a, b) => a.log_date.localeCompare(b.log_date))
+}
 
 /** 把 YYYY-MM-DD 压成 M/D，图表轴上够用 */
 function shortDate(key: string) {
@@ -93,11 +110,16 @@ function ForecastCard({ forecast, targetWeight }: { forecast: Forecast; targetWe
 export function ReportScreen({ profile }: ReportScreenProps) {
   const { pro, openPaywall } = usePlan()
   const [days, setDays] = useState(7)
-  const [recentMeals, setRecentMeals] = useState<MealEntry[]>([])
+  const [recentMeals, setRecentMeals] = useState<ReportMealRow[]>([])
   const [loggedMeals, setLoggedMeals] = useState<MealSlim[]>([])
   const [weights, setWeights] = useState<WeightLog[]>([])
+  const [loadedSpan, setLoadedSpan] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [rangeLoading, setRangeLoading] = useState(false)
+  const [calendarReady, setCalendarReady] = useState(false)
   const [error, setError] = useState('')
+  const loadSeq = useRef(0)
+  const extrasRef = useRef<Promise<MealSlim[]> | null>(null)
 
   const [insight, setInsight] = useState<{ summary: string; points: string[] } | null>(null)
   const [insightBusy, setInsightBusy] = useState(false)
@@ -110,28 +132,91 @@ export function ReportScreen({ profile }: ReportScreenProps) {
 
   const today = todayKey()
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const [m, slim, w] = await Promise.all([
-        listMealsBetween(shiftDate(today, -(PRO_REPORT_DAYS - 1)), today),
-        listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
-        listWeightLogsAsc(365),
-      ])
-      setRecentMeals(m)
-      setLoggedMeals(slim)
-      setWeights(w)
-    } catch (e) {
-      setError(errText(e, '加载报告失败'))
-    } finally {
-      setLoading(false)
+  function remember(next: Partial<ReportCache> & { today: string }) {
+    reportCache = {
+      today: next.today,
+      meals: next.meals ?? reportCache?.meals ?? [],
+      mealSpan: next.mealSpan ?? reportCache?.mealSpan ?? 0,
+      weights: next.weights ?? reportCache?.weights ?? [],
+      logged: next.logged !== undefined ? next.logged : reportCache?.today === next.today ? reportCache.logged : null,
     }
-  }, [today])
+  }
+
+  async function loadSpan(span: number) {
+    const seq = ++loadSeq.current
+    const start = shiftDate(today, -(span - 1))
+    const [meals, nextWeights] = await Promise.all([
+      listReportMeals(start, today),
+      listWeightLogsBetween(start, today),
+    ])
+    if (seq !== loadSeq.current) return
+    setRecentMeals(meals)
+    setWeights((current) => mergeWeights(current, nextWeights))
+    setLoadedSpan(span)
+    remember({ today, meals, mealSpan: span, weights: mergeWeights(reportCache?.today === today ? reportCache.weights : [], nextWeights) })
+  }
+
+  function ensureExtras(): Promise<MealSlim[]> {
+    if (reportCache?.today === today && reportCache.logged) {
+      setLoggedMeals(reportCache.logged)
+      setCalendarReady(true)
+    }
+    if (!extrasRef.current) {
+      const weightStart = shiftDate(today, -(PRO_REPORT_DAYS - 1))
+      extrasRef.current = Promise.all([
+        listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
+        listWeightLogsBetween(weightStart, today),
+      ]).then(([logged, extraWeights]) => {
+        setLoggedMeals(logged)
+        setWeights((current) => {
+          const merged = mergeWeights(current, extraWeights)
+          if (reportCache?.today === today) reportCache.weights = merged
+          return merged
+        })
+        if (reportCache?.today === today) reportCache.logged = logged
+        else remember({ today, logged })
+        setCalendarReady(true)
+        return logged
+      }).catch((e) => {
+        extrasRef.current = null
+        setCalendarReady(true)
+        throw e
+      })
+    }
+    return extrasRef.current
+  }
 
   useEffect(() => {
-    void load()
-  }, [load])
+    let alive = true
+    extrasRef.current = null
+    const cached = reportCache?.today === today ? reportCache : null
+    if (cached) {
+      setRecentMeals(cached.meals)
+      setWeights(cached.weights)
+      setLoadedSpan(cached.mealSpan)
+      setLoggedMeals(cached.logged ?? [])
+      setCalendarReady(cached.logged != null)
+      setLoading(false)
+    } else {
+      setLoading(true)
+      setCalendarReady(false)
+    }
+    setError('')
+    const span = cached?.mealSpan && cached.mealSpan >= FREE_REPORT_DAYS ? cached.mealSpan : FREE_REPORT_DAYS
+    void loadSpan(span)
+      .catch((e) => {
+        if (alive && !cached) setError(errText(e, '加载报告失败'))
+      })
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    void ensureExtras().catch(() => {
+      // 日历和月对比失败时，近 7 天的数字仍然留下
+    })
+    return () => {
+      alive = false
+    }
+  }, [today])
 
   // 切换区间后旧的解读不再对应新数据，直接清掉避免误导
   useEffect(() => {
@@ -145,9 +230,9 @@ export function ReportScreen({ profile }: ReportScreenProps) {
   )
 
   // 日历与月对比用同一份近窗数据
-  const kcalMap = useMemo(() => kcalByDate(loggedMeals as unknown as MealEntry[]), [loggedMeals])
+  const kcalMap = useMemo(() => kcalByDate(loggedMeals), [loggedMeals])
   const monthCmp: MonthCompare = useMemo(
-    () => monthCompareFromMeals(loggedMeals as unknown as MealEntry[], today),
+    () => monthCompareFromMeals(loggedMeals, today),
     [loggedMeals, today],
   )
 
@@ -155,11 +240,12 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     setPosterBusy(true)
     setPosterMsg('')
     try {
+      const logged = await ensureExtras()
       const poster = buildMonthPoster({
         today,
         targetKcal: report.targetKcal,
-        meals: loggedMeals,
-        weights,
+        meals: logged,
+        weights: reportCache?.today === today ? reportCache.weights : weights,
       })
       const canvas = createShareCanvas()
       drawMonthPoster(canvas, poster)
@@ -207,7 +293,16 @@ export function ReportScreen({ profile }: ReportScreenProps) {
       openPaywall(`免费版可以看近 ${FREE_REPORT_DAYS} 天的报告，30 天趋势与导出是 Pro 功能。`)
       return
     }
-    setDays(next)
+    if (next === days || rangeLoading) return
+    if (next <= loadedSpan) {
+      setDays(next)
+      return
+    }
+    setRangeLoading(true)
+    void loadSpan(next)
+      .then(() => setDays(next))
+      .catch((e) => setError(errText(e, '加载报告失败')))
+      .finally(() => setRangeLoading(false))
   }
 
   async function handleSaveWeight() {
@@ -222,7 +317,14 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     try {
       await saveWeight(today, v)
       setWeightDraft('')
-      await load()
+      setWeights((current) => {
+        const merged = mergeWeights(
+          current.filter((row) => row.log_date !== today),
+          [{ log_date: today, weight_kg: v }],
+        )
+        if (reportCache?.today === today) reportCache.weights = merged
+        return merged
+      })
     } catch (e) {
       setError(errText(e, '保存体重失败'))
     } finally {
@@ -278,8 +380,8 @@ export function ReportScreen({ profile }: ReportScreenProps) {
 
       <div className="segment">
         {RANGES.map((r) => (
-          <button key={r.days} className={days === r.days ? 'active' : ''} onClick={() => pickRange(r.days)}>
-            {r.label}
+          <button key={r.days} className={days === r.days ? 'active' : ''} onClick={() => pickRange(r.days)} disabled={rangeLoading && r.days !== days}>
+            {rangeLoading && r.days !== days ? '打开中…' : r.label}
             {!pro && r.days > FREE_REPORT_DAYS && <IconLock color="currentColor" size={11} />}
           </button>
         ))}
@@ -340,7 +442,11 @@ export function ReportScreen({ profile }: ReportScreenProps) {
             <span className="hint">按当日摄入相对预算着色</span>
           </div>
           <div className="card">
-            <CalendarHeatmap kcalMap={kcalMap} targetKcal={report.targetKcal} />
+            {calendarReady ? (
+              <CalendarHeatmap kcalMap={kcalMap} targetKcal={report.targetKcal} />
+            ) : (
+              <div className="skeleton" style={{ height: 180 }} />
+            )}
           </div>
 
           {/* 本月 vs 上月 */}

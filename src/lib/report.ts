@@ -1,5 +1,5 @@
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
-import type { MealEntry, MealType, Profile, WeightLog } from '../types'
+import type { MealType, Profile, WeightLog } from '../types'
 import { round, shiftDate, targetFromProfile, todayKey } from './nutrition'
 import { dayOverCalorieTarget, dayWithinCalorieTarget, monthCompare, weightChangeInRange } from '@dbee/shared'
 import { balancePercents } from './numfmt'
@@ -55,7 +55,15 @@ export function rangeDays(days: number): string[] {
 }
 
 export function computeReport(
-  meals: MealEntry[],
+  meals: {
+    log_date: string
+    calories: number
+    protein_g?: number | null
+    carb_g?: number | null
+    fat_g?: number | null
+    meal_type?: string
+    food_name?: string | null
+  }[],
   weights: WeightLog[],
   profile: Profile | null,
   days: number,
@@ -83,7 +91,8 @@ export function computeReport(
     d.fat += Number(m.fat_g) || 0
     d.count += 1
 
-    const key = m.meal_type in mealKcal ? (m.meal_type as MealType) : 'snack'
+    const mealType = m.meal_type ?? 'snack'
+    const key: MealType = mealType in mealKcal ? (mealType as MealType) : 'snack'
     mealKcal[key] += kcal
 
     // 只统计具体食物，跳过明显的合并项
@@ -261,7 +270,7 @@ export interface MonthCompare {
 }
 
 /** 本自然月与上个自然月的日均摄入对比。口径在 @dbee/shared。 */
-export function monthCompareFromMeals(meals: MealEntry[], today: string): MonthCompare {
+export function monthCompareFromMeals(meals: { log_date: string; calories: number }[], today: string): MonthCompare {
   return monthCompare(meals, today)
 }
 
@@ -278,7 +287,7 @@ export function dayTone(kcal: number, logged: boolean, target: number): DayTone 
 }
 
 /** 汇总区间内每天的总摄入（供日历使用） */
-export function kcalByDate(meals: MealEntry[]): Map<string, number> {
+export function kcalByDate(meals: { log_date: string; calories: number }[]): Map<string, number> {
   const map = new Map<string, number>()
   for (const m of meals) {
     map.set(m.log_date, (map.get(m.log_date) ?? 0) + (Number(m.calories) || 0))

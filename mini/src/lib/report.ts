@@ -51,7 +51,15 @@ export function rangeDays(days: number): string[] {
 }
 
 export function computeReport(
-  meals: MealEntry[],
+  meals: {
+    log_date: string
+    calories: number
+    protein_g?: number | null
+    carb_g?: number | null
+    fat_g?: number | null
+    meal_type?: string
+    food_name?: string | null
+  }[],
   weights: WeightLog[],
   profile: Profile | null,
   days: number,
@@ -79,7 +87,8 @@ export function computeReport(
     d.fat += Number(m.fat_g) || 0
     d.count += 1
 
-    const key = m.meal_type in mealKcal ? m.meal_type : 'snack'
+    const mealType = m.meal_type ?? 'snack'
+    const key = mealType in mealKcal ? mealType : 'snack'
     mealKcal[key] += kcal
 
     const name = (m.food_name || '').trim()

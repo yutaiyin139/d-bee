@@ -132,7 +132,7 @@ export async function listMealsBetween(startDate: string, endDate: string): Prom
  *
  * 这里只投影 log_date + calories 两列（PostgREST 列裁剪），载荷降到原来的 ~1/10，
  * 且**仍然只有一次请求**（不额外增加往返）。
- * 报告页需要营养素明细，仍走 listMealsBetween，不受影响。
+ * 报告页的营养素走 listReportMeals，只取计算用到的列，不拉照片和备注。
  */
 export async function listLoggedMeals(startDate: string, endDate: string): Promise<MealSlim[]> {
   const { data, error } = await db('meal_entries')
@@ -142,6 +142,27 @@ export async function listLoggedMeals(startDate: string, endDate: string): Promi
     .order('log_date', { ascending: true })
   if (error) throw new Error(zh(error.message, '读取记录失败'))
   return rows<MealSlim>(data)
+}
+
+/** 报告页用的窄列。热量、三大营养素、餐次和菜名足够画近 7 天和近 30 天。 */
+export interface ReportMealRow {
+  log_date: string
+  meal_type: string
+  food_name: string
+  calories: number
+  protein_g: number | null
+  carb_g: number | null
+  fat_g: number | null
+}
+
+export async function listReportMeals(startDate: string, endDate: string): Promise<ReportMealRow[]> {
+  const { data, error } = await db('meal_entries')
+    .select('log_date,meal_type,food_name,calories,protein_g,carb_g,fat_g')
+    .gte('log_date', startDate)
+    .lte('log_date', endDate)
+    .order('log_date', { ascending: true })
+  if (error) throw new Error(zh(error.message, '读取记录失败'))
+  return rows<ReportMealRow>(data)
 }
 
 /** 最近 N 天的记录，按时间倒序，用于「最近吃过」快捷复记 */
@@ -300,6 +321,17 @@ export async function listWeightLogs(limit = 90): Promise<WeightLog[]> {
 export async function listWeightLogsAsc(limit = 365): Promise<WeightLog[]> {
   const list = await listWeightLogs(limit)
   return list.slice().reverse()
+}
+
+/** 报告曲线只取窗口内的日期和公斤数，不拉全年、也不拉备注。 */
+export async function listWeightLogsBetween(startDate: string, endDate: string): Promise<WeightLog[]> {
+  const { data, error } = await db('weight_logs')
+    .select('log_date,weight_kg')
+    .gte('log_date', startDate)
+    .lte('log_date', endDate)
+    .order('log_date', { ascending: true })
+  if (error) throw new Error(zh(error.message, '读取体重记录失败'))
+  return rows<WeightLog>(data)
 }
 
 export async function saveWeight(logDate: string, weightKg: number, note?: string): Promise<void> {

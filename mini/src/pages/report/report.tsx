@@ -13,7 +13,7 @@ import { BarChart, LineChart, RatioBar, C_HONEY, C_BLUE, C_GREEN } from '../../c
 import { IconLock, IconWeight } from '../../components/Icons'
 import { generateReportInsight, LlmFeatureError } from '../../lib/ai'
 import { AiLabel } from '../../components/AiLabel'
-import { getProfile, listLoggedMeals, listMealsBetween, listWeightLogsAsc, saveWeight, getEntitlement, type MealEntry, type MealSlim, type Profile, type WeightLog } from '../../lib/api'
+import { getProfile, listLoggedMeals, listReportMeals, listWeightLogsBetween, saveWeight, getEntitlement, type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog } from '../../lib/api'
 import { shiftDate, todayKey, monthGrid } from '../../lib/nutrition'
 import {
   computeReport, forecastGoal, kcalByDate, monthCompareFromMeals, weightTrendTone,
@@ -54,10 +54,12 @@ function fmtForecastDate(key: string) {
 export default function ReportPage() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [days, setDays] = useState(7)
-  const [recentMeals, setRecentMeals] = useState<MealEntry[]>([])
+  const [recentMeals, setRecentMeals] = useState<ReportMealRow[]>([])
   const [loggedMeals, setLoggedMeals] = useState<MealSlim[]>([])
   const [weights, setWeights] = useState<WeightLog[]>([])
+  const [loadedSpan, setLoadedSpan] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [rangeLoading, setRangeLoading] = useState(false)
   const [error, setError] = useState('')
 
   const [insight, setInsight] = useState<{ summary: string; points: string[] } | null>(null)
@@ -83,26 +85,33 @@ export default function ReportPage() {
   useEffect(() => { void refreshEnt() }, [refreshEnt])
   useDidShow(() => { void refreshEnt() })
 
+  const loadSpan = useCallback(async (span: number) => {
+    const start = shiftDate(today, -(span - 1))
+    const [meals, nextWeights, profileRow] = await Promise.all([
+      listReportMeals(start, today),
+      listWeightLogsBetween(start, today),
+      getProfile(),
+    ])
+    setRecentMeals(meals)
+    setWeights(nextWeights)
+    setLoadedSpan(span)
+    if (profileRow) setProfile(profileRow)
+  }, [today])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [m, slim, w, p] = await Promise.all([
-        listMealsBetween(shiftDate(today, -(PRO_REPORT_DAYS - 1)), today),
-        listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
-        listWeightLogsAsc(365),
-        getProfile(),
-      ])
-      setRecentMeals(m)
-      setLoggedMeals(slim)
-      setWeights(w)
-      if (p) setProfile(p)
+      await loadSpan(FREE_REPORT_DAYS)
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载报告失败')
     } finally {
       setLoading(false)
     }
-  }, [today])
+    void listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today)
+      .then(setLoggedMeals)
+      .catch(() => { /* 日历失败时，近 7 天的数字仍然留下 */ })
+  }, [loadSpan, today])
 
   useEffect(() => {
     void load()
@@ -171,7 +180,16 @@ export default function ReportPage() {
       void openPaywall(`免费版可以看近 ${FREE_REPORT_DAYS} 天的报告，${PRO_REPORT_DAYS} 天趋势是 Pro 功能。`)
       return
     }
-    setDays(next)
+    if (next === days || rangeLoading) return
+    if (next <= loadedSpan) {
+      setDays(next)
+      return
+    }
+    setRangeLoading(true)
+    void loadSpan(next)
+      .then(() => setDays(next))
+      .catch((e) => setError(e instanceof Error ? e.message : '加载报告失败'))
+      .finally(() => setRangeLoading(false))
   }
 
   async function handleSaveWeight() {
@@ -186,7 +204,10 @@ export default function ReportPage() {
     try {
       await saveWeight(today, v)
       setWeightDraft('')
-      await load()
+      setWeights((current) => {
+        const rest = current.filter((row) => row.log_date !== today)
+        return [...rest, { log_date: today, weight_kg: v }].sort((a, b) => a.log_date.localeCompare(b.log_date))
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : '保存体重失败')
     } finally {
@@ -254,7 +275,7 @@ export default function ReportPage() {
             className={`seg-btn ${days === r.days ? 'active' : ''}`}
             onClick={() => pickRange(r.days)}
           >
-            {r.label}
+            {rangeLoading && r.days !== days ? '打开中…' : r.label}
             {/* 对齐主端 ReportScreen.tsx:244：Pro / 终身已解锁，不得再显示锁 */}
             {!pro && r.days > FREE_REPORT_DAYS ? <IconLock color='#a39c90' size={11} /> : null}
           </Button>
