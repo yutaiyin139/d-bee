@@ -1,4 +1,5 @@
 import {
+  dietPlanDayIndex,
   type DietDay, type DietFood, type DietPlan, type DietPlanRun,
 } from '@dbee/shared'
 import { cloud } from '../cloud'
@@ -88,7 +89,12 @@ export async function fetchDietCatalog(): Promise<DietCatalog> {
 export async function fetchActiveDietRun(): Promise<DietPlanRun | null> {
   const res = await from('diet_plan_runs').select('started_on,snapshot,status').eq('status', 'active').maybeSingle()
   if (res.error) fail(res.error, '读取正在执行的计划失败')
-  return asRun(res.data as Record<string, unknown> | null)
+  const run = asRun(res.data as Record<string, unknown> | null)
+  if (!run) return null
+  const placed = dietPlanDayIndex(run.startedOn, todayKey(), run.plan.days)
+  if (placed?.state !== 'after') return run
+  try { await endDietRun() } catch { /* 下次打开再结束 */ }
+  return null
 }
 
 export async function startDietRun(plan: DietPlan): Promise<DietPlanRun> {

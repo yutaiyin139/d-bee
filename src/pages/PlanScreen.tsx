@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   CUSTOM_DIET_COVER, buildCustomDietPlan, cloneDietPlan, customDietFoodIds, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
+  dietPlanCalorieGapNote, dietPlanDayIndex,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
@@ -9,7 +10,7 @@ import {
 } from '@dbee/shared'
 import { DIET_FOOD_PHOTOS } from '../lib/dietPhotoMatch'
 import { endDietRun, fetchActiveDietRun, fetchDietCatalog, saveDietRunSnapshot, startDietRun } from '../lib/dietPlanRemote'
-import { GOAL_LABELS } from '../lib/nutrition'
+import { GOAL_LABELS, todayKey } from '../lib/nutrition'
 import type { Profile } from '../types'
 
 type View = 'gallery' | 'detail' | 'search'
@@ -79,7 +80,8 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     const cover = source.image || templates?.find((item) => item.id === source.id)?.image || ''
     setDraft(cloneDietPlan(cover === source.image ? source : { ...source, image: cover }))
     setFollowsRun(active)
-    setDayIndex(0)
+    const placed = active && run ? dietPlanDayIndex(run.startedOn, todayKey(), source.days) : null
+    setDayIndex(placed?.state === 'active' ? placed.index : 0)
     setMessage('')
     setView('detail')
   }
@@ -209,6 +211,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     const totals = day ? dietDayTotals(day, foods) : { kcal: 0, protein: 0, carbs: 0, fat: 0 }
     const split = day ? dietMacroSplit(day, foods) : { kcal: 0, proteinPct: 0, carbPct: 0, fatPct: 0 }
     const foodDaily = dietPlanFoodDaily(draft, foods)
+    const calorieGap = dietPlanCalorieGapNote(draft.daily, foodDaily)
     const running = followsRun && run != null
     return (
       <div className="page plan-detail-page">
@@ -230,9 +233,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
         <div className="card plan-evidence">
           <strong>食谱依据</strong>
           <p>{draft.evidence}</p>
-          {draft.daily !== foodDaily && (
-            <p>模板标注每日 {draft.daily} 千卡，食材逐项相加的日均是 {foodDaily} 千卡。页面以食材合计为准。</p>
-          )}
+          {calorieGap && <p>{calorieGap}</p>}
         </div>
         <div className="plan-days" role="tablist">
           {draft.meals.map((_, index) => {
@@ -318,9 +319,9 @@ export function PlanScreen({ profile }: { profile: Profile }) {
         </button>
       )}
       <div className="card plan-custom">
-        <span className="plan-kicker">用你的热量预算</span>
+        <span className="plan-kicker">按你的热量预算</span>
         <h2>生成参考食谱</h2>
-        <p>周期只决定排几天。食材是固定的三天轮换，预算用档案里的 {profile.daily_calorie_target ?? '—'} 千卡，不另估体重。</p>
+        <p>食材按三天轮换，每一天的份量调到档案里的 {profile.daily_calorie_target ?? '—'} 千卡附近。周期只决定执行几天，到期后自动结束。</p>
         <div className="plan-duration">
           <span>计划周期</span>
           <button type="button" aria-label="减少周期" onClick={() => setCustomDays((n) => Math.max(7, n - 1))}>−</button>

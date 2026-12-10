@@ -56,6 +56,8 @@ export interface DietLine {
   protein: number
   carbs: number
   fat: number
+  /** 参考份量能折成克时给出。碗、个、杯没有克数，记入后改正不能按 1 克放大热量。 */
+  grams: number | null
 }
 
 export interface DietDayTotals {
@@ -215,6 +217,14 @@ export function dietFoodPortion(food: DietFood, qty: number): string {
   return `${formatMeasure(serve.amount * qty)} ${serve.unit}`
 }
 
+/** 这一份能折成克才返回克数。碗、个、杯、根没有可靠克数，返回 null。 */
+export function dietFoodGrams(food: DietFood, qty: number): number | null {
+  const serve = dietServeMeasure(food.serve)
+  if (!serve.unit.includes('克') || !(qty > 0)) return null
+  const grams = Math.round(serve.amount * qty)
+  return grams > 0 ? grams : null
+}
+
 export function dietLine(item: DietFoodUse, foods?: readonly DietFood[]): DietLine | null {
   const food = foods ? foods.find((row) => row.id === item.food) : dietFoodById(item.food)
   if (!food || !Number.isFinite(item.qty) || item.qty <= 0) return null
@@ -225,6 +235,7 @@ export function dietLine(item: DietFoodUse, foods?: readonly DietFood[]): DietLi
     protein: food.protein * item.qty,
     carbs: food.carbs * item.qty,
     fat: food.fat * item.qty,
+    grams: dietFoodGrams(food, item.qty),
   }
 }
 
@@ -336,23 +347,83 @@ export function customDietFoodIds(): string[] {
   return [...ids]
 }
 
+function cloneDietDay(day: DietDay): DietDay {
+  return {
+    breakfast: day.breakfast.map((item) => ({ ...item })),
+    lunch: day.lunch.map((item) => ({ ...item })),
+    dinner: day.dinner.map((item) => ({ ...item })),
+    snack: day.snack?.map((item) => ({ ...item })),
+  }
+}
+
+function eachDietUse(day: DietDay, visit: (item: DietFoodUse) => void) {
+  for (const slot of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
+    for (const item of day[slot] ?? []) visit(item)
+  }
+}
+
+/**
+ * 食材种类不动，只把份量调到贴近这一天的热量预算。
+ * 先按整天比例缩放，再把差额补到热量最高的一项上，避免四舍五入后偏离预算。
+ */
+export function scaleDietDayToBudget(day: DietDay, budget: number): DietDay {
+  const next = cloneDietDay(day)
+  const raw = dietDayTotals(next).kcal
+  if (!(raw > 0) || !(budget > 0)) return next
+  const factor = budget / raw
+  eachDietUse(next, (item) => {
+    item.qty = Math.max(0.05, Math.round(item.qty * factor * 100) / 100)
+  })
+  for (let pass = 0; pass < 4; pass += 1) {
+    const gap = budget - dietDayTotals(next).kcal
+    if (Math.abs(gap) <= 2) break
+    let best: DietFoodUse | null = null
+    let bestKcal = -1
+    for (const slot of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
+      for (const item of next[slot] ?? []) {
+        const line = dietLine(item)
+        if (line && line.kcal > bestKcal) {
+          best = item
+          bestKcal = line.kcal
+        }
+      }
+    }
+    if (!best) break
+    const food = dietFoodById(best.food)
+    if (!food || !(food.kcal > 0)) break
+    best.qty = Math.max(0.05, Math.round((best.qty + gap / food.kcal) * 100) / 100)
+  }
+  return next
+}
+
+/** 目标和食材日均差得开时才提示。差在 30 千卡以内视为已经贴住预算。 */
+export function dietPlanCalorieGapNote(statedDaily: number, foodDaily: number): string | null {
+  if (!Number.isFinite(statedDaily) || !Number.isFinite(foodDaily)) return null
+  if (Math.abs(statedDaily - foodDaily) <= 30) return null
+  return `目标每日 ${statedDaily} 千卡，食材逐项相加的日均是 ${foodDaily} 千卡。记入时按食材合计。`
+}
+
 export function buildCustomDietPlan(input: { days: number; goalLabel: string; dailyBudget: number | null }): DietPlan | null {
   if (input.dailyBudget == null || !Number.isFinite(input.dailyBudget) || input.dailyBudget <= 0) return null
   const days = Math.min(90, Math.max(7, Math.round(input.days)))
+  const budget = Math.round(input.dailyBudget)
   const label = input.goalLabel.trim() || '当前目标'
   return {
     id: 'custom',
     title: `${label} · ${days}天参考食谱`,
-    desc: '三天食材轮换，来自参考食谱。热量按食材库逐项相加；每日预算用你档案里的热量目标。',
+    desc: '三天食材轮换。每一天的份量按你的热量预算调整，记入后写入当天饮食。',
     days,
-    daily: Math.round(input.dailyBudget),
+    daily: budget,
     expected: '',
     tag: '参考 · 自定义',
     cat: '专属',
-    evidence: '食材是参考食谱里的三日轮换，不是按体重重新配出来的一餐。每日预算取档案中的热量目标，不按天数推算公斤数。吃的时候以食材合计和当日预算对照。',
+    evidence: '食材种类是固定的三日轮换，份量按档案里的每日热量预算放大或缩小，使食材合计贴近预算。不按天数推算公斤数。计划天数走完后自动结束，已经记入的饮食保留。',
     image: CUSTOM_DIET_COVER,
     marks: [],
-    meals: Array.from({ length: days }, (_, index) => JSON.parse(JSON.stringify(CUSTOM_CYCLE[index % CUSTOM_CYCLE.length])) as DietDay),
+    meals: Array.from({ length: days }, (_, index) => scaleDietDayToBudget(
+      JSON.parse(JSON.stringify(CUSTOM_CYCLE[index % CUSTOM_CYCLE.length])) as DietDay,
+      budget,
+    )),
   }
 }
 

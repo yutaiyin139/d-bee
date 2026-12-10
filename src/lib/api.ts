@@ -233,9 +233,9 @@ export async function updateMealGrams(id: number, grams: number): Promise<MealEn
   if (!existing) throw new Error('该记录不存在或不属于当前账号')
 
   const g = Math.max(1, Math.round(grams))
-  // 以「每克营养值」为基准等比缩放，避免直接改 calories 造成与宏量不一致
-  const baseGrams = Number(existing.grams) || 1
-  const scale = g / baseGrams
+  // 原来有克数才按比例改热量。没有克数时只补上克数，热量保持记入时的值。
+  const baseGrams = Number(existing.grams)
+  const scale = baseGrams > 0 ? g / baseGrams : 1
 
   const patch: Row = {
     grams: g,

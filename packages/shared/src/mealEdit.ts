@@ -62,9 +62,15 @@ function scaleOpt(value: number | null | undefined, scale: number, decimals: num
   return roundTo(Number(value) * scale, decimals)
 }
 
+/** 原来没有克数时不缩放。记入食谱时碗、个、杯没有克，不能把热量当成「每 1 克」。 */
+function gramScale(sourceGrams: number | null | undefined, grams: number): number {
+  const base = Number(sourceGrams)
+  if (!(base > 0) || !(grams > 0)) return 1
+  return grams / base
+}
+
 function scaled(source: MealEditSource, grams: number) {
-  const base = Number(source.grams) > 0 ? Number(source.grams) : 1
-  const scale = grams / base
+  const scale = gramScale(source.grams, grams)
   return {
     calories: roundTo((Number(source.calories) || 0) * scale, 0),
     protein_g: roundTo((Number(source.protein_g) || 0) * scale, 2),
@@ -131,8 +137,8 @@ export function mealEditPatch(draft: MealEditDraft, source: MealEditSource): { o
   const fat = readNumber(draft.fat, '脂肪', 0, MEAL_MACRO_MAX, 2)
   if (!fat.ok) return fat
 
-  const microBase = Number(source.grams) > 0 ? Number(source.grams) : 1
   const micro = scaled(source, grams.value)
+  const microScale = gramScale(source.grams, grams.value)
   const useScaled = !draft.nutritionTouched
   return {
     ok: true,
@@ -145,9 +151,9 @@ export function mealEditPatch(draft: MealEditDraft, source: MealEditSource): { o
       protein_g: useScaled ? micro.protein_g : protein.value,
       carb_g: useScaled ? micro.carb_g : carb.value,
       fat_g: useScaled ? micro.fat_g : fat.value,
-      sodium_mg: source.sodium_mg == null ? null : roundTo(Number(source.sodium_mg) * (grams.value / microBase), 0),
-      fiber_g: source.fiber_g == null ? null : roundTo(Number(source.fiber_g) * (grams.value / microBase), 2),
-      added_sugar_g: source.added_sugar_g == null ? null : roundTo(Number(source.added_sugar_g) * (grams.value / microBase), 2),
+      sodium_mg: source.sodium_mg == null ? null : roundTo(Number(source.sodium_mg) * microScale, 0),
+      fiber_g: source.fiber_g == null ? null : roundTo(Number(source.fiber_g) * microScale, 2),
+      added_sugar_g: source.added_sugar_g == null ? null : roundTo(Number(source.added_sugar_g) * microScale, 2),
     },
   }
 }

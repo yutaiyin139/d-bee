@@ -6,6 +6,7 @@ import {
   type DietFood, type DietMealSlot, type DietPlanRun,
 } from '@dbee/shared'
 import { insertMeals, type MealEntry } from '../lib/api'
+import './TodayPlanCard.scss'
 
 interface TodayPlanCardProps {
   run: DietPlanRun
@@ -18,14 +19,22 @@ interface TodayPlanCardProps {
 export function TodayPlanCard({ run, foods, logDate, entries, onLogged }: TodayPlanCardProps) {
   const [busy, setBusy] = useState<DietMealSlot | null>(null)
   const [error, setError] = useState('')
+  const [collapsed, setCollapsed] = useState(true)
   const placed = dietPlanDayIndex(run.startedOn, logDate, run.plan.days)
   if (!placed || placed.state === 'before') return null
+  if (placed.state === 'after') {
+    return (
+      <View className='card'>
+        <Text className='plan-kicker'>超出计划天数</Text>
+        <Text className='plan-food-name'>{run.plan.title}</Text>
+        <Text className='hint'>这一天已经超出计划天数，不会从食谱记入。到期当天之后，打开首页会自动结束这份计划，已经记入的饮食还在。</Text>
+      </View>
+    )
+  }
   const day = run.plan.meals[placed.index]
   if (!day) return null
   const totals = dietDayTotals(day, foods)
-  const note = placed.state === 'after'
-    ? '这一天已经超出计划天数，下面是最后一天的食谱'
-    : `第 ${placed.index + 1} / ${run.plan.days} 天`
+  const note = `第 ${placed.index + 1} / ${run.plan.days} 天`
 
   async function logSlot(slot: DietMealSlot) {
     const items = dietSlotItems(day, slot).map((item) => dietLine(item, foods)).filter((line) => line != null)
@@ -38,7 +47,7 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged }: TodayP
         meal_type: slot,
         food_name: line.name,
         quantity_text: line.amount,
-        grams: null,
+        grams: line.grams,
         calories: line.kcal,
         protein_g: Math.round(line.protein * 10) / 10,
         carb_g: Math.round(line.carbs * 10) / 10,
@@ -56,14 +65,18 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged }: TodayP
 
   return (
     <View className='card'>
-      <View className='plan-macro-head'>
+      <View className='plan-today-head'>
         <View>
           <Text className='plan-kicker'>正在执行</Text>
           <Text className='plan-food-name'>{run.plan.title}</Text>
           <Text className='hint'>{note} · 食材合计 {totals.kcal} 千卡</Text>
         </View>
-        <Text className='plan-kicker' onClick={() => void Taro.reLaunch({ url: '/pages/plan/plan' })}>查看计划</Text>
+        <View className='checkup-toggle' onClick={() => setCollapsed((v) => !v)}>
+          <Text className={`toggle-chevron ${collapsed ? 'is-folded' : ''}`}>▾</Text>
+          <Text className='toggle-label'>{collapsed ? '展开' : '收起'}</Text>
+        </View>
       </View>
+      <View className={`checkup-detail ${collapsed ? 'is-folded' : ''}`}>
       {DIET_MEAL_SLOTS.map((slot) => {
         const lines = dietSlotItems(day, slot.id).map((item) => dietLine(item, foods)).filter((line) => line != null)
         if (lines.length === 0) return null
@@ -83,7 +96,9 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged }: TodayP
         )
       })}
       <Text className='hint'>记入后才算今天吃过。食材热量来自计划食物库，不会改你的每日预算。</Text>
+      <Text className='plan-kicker' onClick={() => void Taro.reLaunch({ url: '/pages/plan/plan' })}>查看计划</Text>
       {error ? <Text className='hint'>{error}</Text> : null}
+      </View>
     </View>
   )
 }

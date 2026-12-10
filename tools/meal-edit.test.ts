@@ -32,6 +32,14 @@ describe('改正一餐', () => {
     expect(built.ok && 'owner_id' in built.patch).toBe(false)
   })
 
+  it('原来没有克数时填写克数不放大热量', () => {
+    const logged = { ...rice, grams: null, calories: 165, protein_g: 31, carb_g: 0, fat_g: 3.6 }
+    const draft = mealEditChangeGrams(mealEditDraftFrom(logged), '100', logged)
+    const built = mealEditPatch(draft, logged)
+    expect(built.ok && built.patch.calories).toBe(165)
+    expect(built.ok && built.patch.grams).toBe(100)
+  })
+
   it('空名称不能保存', () => {
     const draft = { ...mealEditDraftFrom(rice), foodName: '   ' }
     const built = mealEditPatch(draft, rice)

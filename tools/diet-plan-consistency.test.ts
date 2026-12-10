@@ -139,6 +139,7 @@ describe('饮食计划目录', () => {
     expect(plan?.expected).toBe('')
     expect(plan?.days).toBe(8)
     expect(dietLine(plan!.meals[0].breakfast[0])?.name).toBe('豆浆')
+    expect(Math.abs(dietDayTotals(plan!.meals[0]).kcal - 1600)).toBeLessThanOrEqual(15)
   })
 
   it('没有预算时不生成参考食谱', () => {
@@ -159,10 +160,14 @@ describe('饮食计划目录', () => {
     expect(plan?.expected).toBe('')
     expect(plan?.meals.length).toBe(7)
     expect(plan?.meals[3].breakfast.map((item) => item.food)).toEqual(plan?.meals[0].breakfast.map((item) => item.food))
+    expect(plan?.meals[3].breakfast.map((item) => item.qty)).toEqual(plan?.meals[0].breakfast.map((item) => item.qty))
     expect(plan?.meals[4].lunch.map((item) => item.food)).toEqual(plan?.meals[1].lunch.map((item) => item.food))
     const ids = plan!.meals.flatMap((day) => ['breakfast', 'lunch', 'dinner'].flatMap((slot) => (day[slot as 'breakfast'] ?? []).map((item) => item.food)))
     expect(ids.every((id) => dietFoodById(id))).toBe(true)
-    expect(dietLine(plan!.meals[0].lunch[1])?.amount).toBe('100 克')
+    expect(plan!.meals.every((day) => Math.abs(dietDayTotals(day).kcal - 1800) <= 15)).toBe(true)
+    const chicken = dietLine(plan!.meals[0].lunch[1])
+    expect(chicken?.name).toBe('鸡胸肉')
+    expect(chicken?.grams).toBeGreaterThan(0)
     const long = buildCustomDietPlan({ days: 200, goalLabel: '保持', dailyBudget: 2000 })
     expect(long?.days).toBe(90)
   })

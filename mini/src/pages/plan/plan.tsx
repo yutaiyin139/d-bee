@@ -4,6 +4,7 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import {
   DIET_FOOD_PHOTOS, DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
+  dietPlanCalorieGapNote, dietPlanDayIndex,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
@@ -12,7 +13,7 @@ import {
 import { getProfile, type Profile } from '../../lib/api'
 import { dietAssetUrl, dietFoodPhotoUrl } from '../../lib/dietAsset'
 import { endDietRun, fetchActiveDietRun, fetchDietCatalog, saveDietRunSnapshot, startDietRun } from '../../lib/dietPlanRemote'
-import { GOAL_LABELS } from '../../lib/nutrition'
+import { GOAL_LABELS, todayKey } from '../../lib/nutrition'
 import { AppTabBar } from '../../components/AppTabBar'
 import './plan.scss'
 
@@ -133,7 +134,8 @@ export default function PlanPage() {
     const cover = source.image || templates?.find((item) => item.id === source.id)?.image || ''
     setDraft(cloneDietPlan(cover === source.image ? source : { ...source, image: cover }))
     setFollowsRun(active)
-    setDayIndex(0)
+    const placed = active && run ? dietPlanDayIndex(run.startedOn, todayKey(), source.days) : null
+    setDayIndex(placed?.state === 'active' ? placed.index : 0)
     setMessage('')
     setView('detail')
   }
@@ -252,6 +254,7 @@ export default function PlanPage() {
     const totals = day ? dietDayTotals(day, foods) : { kcal: 0, protein: 0, carbs: 0, fat: 0 }
     const split = day ? dietMacroSplit(day, foods) : { kcal: 0, proteinPct: 0, carbPct: 0, fatPct: 0 }
     const foodDaily = dietPlanFoodDaily(draft, foods)
+    const calorieGap = dietPlanCalorieGapNote(draft.daily, foodDaily)
     const running = followsRun && run != null
     const cover = draft.image ? dietAssetUrl(draft.image) : ''
     return (
@@ -273,7 +276,7 @@ export default function PlanPage() {
         <View className='card plan-evidence'>
           <Text className='plan-food-name'>食谱依据</Text>
           <Text className='hint'>{draft.evidence}</Text>
-          {draft.daily !== foodDaily ? <Text className='hint'>模板标注每日 {draft.daily} 千卡，食材逐项相加的日均是 {foodDaily} 千卡。页面以食材合计为准。</Text> : null}
+          {calorieGap ? <Text className='hint'>{calorieGap}</Text> : null}
         </View>
         <ScrollView scrollX className='plan-days'>
           {draft.meals.map((_, index) => {
@@ -357,9 +360,9 @@ export default function PlanPage() {
         </View>
       ) : null}
       <View className='card plan-custom'>
-        <Text className='plan-kicker'>用你的热量预算</Text>
+        <Text className='plan-kicker'>按你的热量预算</Text>
         <Text className='plan-title'>生成参考食谱</Text>
-        <Text className='hint'>周期只决定排几天。食材是固定的三天轮换，预算用档案里的 {profile?.daily_calorie_target ?? '—'} 千卡，不另估体重。</Text>
+        <Text className='hint'>食材按三天轮换，每一天的份量调到档案里的 {profile?.daily_calorie_target ?? '—'} 千卡附近。周期只决定执行几天，到期后自动结束。</Text>
         <View className='plan-duration'>
           <Text>计划周期</Text>
           <View onClick={() => setCustomDays((n) => Math.max(7, n - 1))}>−</View>

@@ -1,0 +1,72 @@
+.plan-today-head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding-right: 140px;
+}
+
+.plan-kicker {
+  display: block;
+  color: #b9740d;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.plan-food-name {
+  display: block;
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.hint {
+  display: block;
+  color: #757067;
+  font-size: 24px;
+  line-height: 1.5;
+}
+
+.checkup-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: 1px solid #e4d8c4;
+  border-radius: 99px;
+  background: #fff;
+  color: #6b655c;
+  font-size: 24px;
+}
+
+.toggle-chevron {
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 0.25s ease;
+
+  &.is-folded {
+    transform: rotate(-90deg);
+  }
+}
+
+.toggle-label {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.checkup-detail {
+  overflow: hidden;
+  opacity: 1;
+
+  &.is-folded {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+.plan-slot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #efe6d6;
+}
