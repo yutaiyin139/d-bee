@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietSlotItems,
+  DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietPlanProfileBudgetNote, dietSlotItems,
   type DietFood, type DietMealSlot, type DietPlanRun,
 } from '@dbee/shared'
 import { insertMeals } from '../lib/api'
@@ -13,9 +13,10 @@ interface TodayPlanCardProps {
   entries: MealEntry[]
   onLogged: () => void
   onOpenPlan: () => void
+  budgetKcal?: number | null
 }
 
-export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPlan }: TodayPlanCardProps) {
+export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPlan, budgetKcal }: TodayPlanCardProps) {
   const [busy, setBusy] = useState<DietMealSlot | null>(null)
   const [error, setError] = useState('')
   const [collapsed, setCollapsed] = useState(true)
@@ -34,6 +35,7 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPl
   if (!day) return null
   const totals = dietDayTotals(day, foods)
   const note = `第 ${placed.index + 1} / ${run.plan.days} 天`
+  const budgetNote = dietPlanProfileBudgetNote(run.plan.daily, budgetKcal)
 
   async function logSlot(slot: DietMealSlot) {
     const items = dietSlotItems(day, slot).map((item) => dietLine(item, foods)).filter((line) => line != null)
@@ -69,6 +71,8 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPl
           <div className="plan-kicker">正在执行</div>
           <strong>{run.plan.title}</strong>
           <div className="hint">{note} · 食材合计 {totals.kcal} 千卡</div>
+          {budgetNote && <div className="hint">{budgetNote}</div>}
+          {budgetNote && run.plan.id === 'custom' && <div className="hint">打开计划后可以按新预算重排，已经记入的饮食不变。</div>}
         </div>
         <button
           type="button"

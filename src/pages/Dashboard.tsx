@@ -41,7 +41,7 @@ import { LEVEL_LABELS, levelOfScore, nextMealAdvice, summarizeEntries } from '..
 import type { DietFood, DietPlanRun } from '@dbee/shared'
 import { ACTIVITY_EATBACK_RATIO, connectHealth, DEFAULT_STEP_GOAL, estimateActivityKcal, getHealthVendor, healthConnectInstallOffered, healthStatusHint, isHealthConnectable, isHealthConnectAvailable, isHealthConnected, isUsableHealthStatus, openHealthConnect, probeHealthConnectAvailability, syncFromHealth, type HealthSyncData } from '../lib/health'
 import { isAndroid } from '../lib/platform'
-import { CHECKIN_EXERCISE, CHECKIN_MEAL, CHECKIN_WATER, dailyCheckinHoney, streakMilestoneHoney } from '../lib/invite'
+import { CHECKIN_EXERCISE, CHECKIN_MEAL, CHECKIN_WATER, dailyCheckinHoney } from '../lib/invite'
 import { errText } from '../lib/errmsg'
 import { kvGet, kvSet } from '../lib/kv'
 import { EXERCISES, exerciseKcal, formatDateShort, guessMealType, shiftDate, targetFromProfile, todayKey, waterTargetMl } from '../lib/nutrition'
@@ -50,7 +50,7 @@ import { shareImage } from '../lib/share'
 import { computeStreak, MILESTONES } from '../lib/streak'
 import { MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
 import { MealEditForm } from '../components/MealEditForm'
-import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, type MealEditDraft } from '@dbee/shared'
+import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, type MealEditDraft } from '@dbee/shared'
 import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
@@ -443,14 +443,15 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
     if (d.exercise > 0) void grantHoney('checkin_exercise', date, CHECKIN_EXERCISE)
   }, [isToday, loading, entries.length, waterMl, waterTarget, exercise.length, today])
 
-  // 连续打卡里程碑 → 发积分 + 点亮徽章。grant_key 用「里程碑达成日期」防重复。
+  // 当前连续段里每一档都发一次。键是「档位 + 该档那天」，补记跳档时把漏掉的档补上。
   useEffect(() => {
     if (!streak.activeToday) return
-    const honey = streakMilestoneHoney(streak.current)
-    if (honey > 0) void grantHoney('streak_milestone', `${streak.current}d-${today}`, honey)
+    for (const due of streakHoneyDue(loggedDates, today)) {
+      void grantHoney('streak_milestone', due.refId, due.amount)
+    }
     const badgeKey = STREAK_BADGES[streak.current]
     if (badgeKey) void unlockBadge(badgeKey)
-  }, [streak.current, streak.activeToday, today])
+  }, [streak.current, streak.activeToday, today, loggedDates])
 
   // 受邀人 7 日打卡达标 → 结算双向奖励（新人 +200+7天Pro，邀请人 +250）。
   // 幂等：settle_invite_checkin 内部用 reason+ref_id UNIQUE 防重复，达标不足时静默返回 false。
@@ -1307,6 +1308,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
           entries={entries}
           onLogged={() => void load()}
           onOpenPlan={onOpenPlan}
+          budgetKcal={profile.daily_calorie_target}
         />
       )}
 

@@ -182,38 +182,55 @@ DECLARE
   v_date date := p_usage_date;
   v_bonus_id bigint;
   v_base_used integer;
+  v_bonus_left integer;
   v_token text;
   v_inserted boolean;
   v_count integer;
 BEGIN
   IF auth.uid() IS NULL OR auth.uid() = '' THEN RETURN QUERY SELECT false, 0, 0, NULL::text; RETURN; END IF;
   IF v_date IS NULL THEN v_date := v_today; ELSIF v_date > v_today + 1 OR v_date < v_today - 1 THEN v_date := v_today; END IF;
-  SELECT id INTO v_bonus_id FROM quota_bonus WHERE owner_id = auth.uid() AND amount > consumed AND expires_at > now() ORDER BY expires_at ASC LIMIT 1 FOR UPDATE;
+  PERFORM pg_advisory_xact_lock(hashtextextended('dbee:photo_quota:' || auth.uid(), 0));
+  -- 0071: 先扣当天免费次数。免费次数当天结束就作废，赠送次数 7 天后才作废。
+  SELECT COALESCE(SUM(count), 0) INTO v_base_used
+    FROM ai_usage WHERE owner_id = auth.uid() AND usage_date = v_date AND feature = 'scan';
+  IF v_base_used < p_base_limit THEN
+    INSERT INTO ai_usage (owner_id, usage_date, feature, count) VALUES (auth.uid(), v_date, 'scan', 1)
+    ON CONFLICT (owner_id, usage_date, feature) DO NOTHING RETURNING true INTO v_inserted;
+    IF v_inserted THEN
+      v_count := 1;
+    ELSE
+      UPDATE ai_usage SET count = ai_usage.count + 1
+       WHERE ai_usage.owner_id = auth.uid() AND ai_usage.usage_date = v_date AND ai_usage.feature = 'scan'
+         AND ai_usage.count + 1 <= p_base_limit
+      RETURNING ai_usage.count INTO v_count;
+    END IF;
+    IF v_count IS NOT NULL THEN
+      v_token := md5(random()::text || clock_timestamp()::text || auth.uid());
+      INSERT INTO ai_quota_claims (owner_id, token, feature, usage_date, bonus_id, amount)
+      VALUES (auth.uid(), v_token, 'scan', v_date, NULL, 1);
+      SELECT COALESCE(SUM(amount - consumed), 0) INTO v_bonus_left
+        FROM quota_bonus WHERE owner_id = auth.uid() AND amount > consumed AND expires_at > now();
+      RETURN QUERY SELECT true, v_count, GREATEST(p_base_limit - v_count, 0) + GREATEST(v_bonus_left, 0), v_token;
+      RETURN;
+    END IF;
+  END IF;
+  -- 0071: 免费用完再扣最早到期的赠送次数。
+  SELECT id INTO v_bonus_id FROM quota_bonus
+   WHERE owner_id = auth.uid() AND amount > consumed AND expires_at > now()
+   ORDER BY expires_at ASC, id ASC LIMIT 1 FOR UPDATE;
   IF v_bonus_id IS NOT NULL THEN
     UPDATE quota_bonus SET consumed = consumed + 1 WHERE id = v_bonus_id;
     v_token := md5(random()::text || clock_timestamp()::text || auth.uid());
-    INSERT INTO ai_quota_claims (owner_id, token, feature, usage_date, bonus_id, amount) VALUES (auth.uid(), v_token, 'scan', v_date, v_bonus_id, 1);
+    INSERT INTO ai_quota_claims (owner_id, token, feature, usage_date, bonus_id, amount)
+    VALUES (auth.uid(), v_token, 'scan', v_date, v_bonus_id, 1);
     SELECT COALESCE(SUM(count), 0) INTO v_base_used FROM ai_usage WHERE owner_id = auth.uid() AND usage_date = v_date AND feature = 'scan';
-    RETURN QUERY SELECT true, v_base_used, GREATEST(p_base_limit - v_base_used, 0), v_token; RETURN;
+    SELECT COALESCE(SUM(amount - consumed), 0) INTO v_bonus_left
+      FROM quota_bonus WHERE owner_id = auth.uid() AND amount > consumed AND expires_at > now();
+    RETURN QUERY SELECT true, v_base_used, GREATEST(p_base_limit - v_base_used, 0) + GREATEST(v_bonus_left, 0), v_token;
+    RETURN;
   END IF;
-  INSERT INTO ai_usage (owner_id, usage_date, feature, count) VALUES (auth.uid(), v_date, 'scan', 1)
-  ON CONFLICT (owner_id, usage_date, feature) DO NOTHING RETURNING true INTO v_inserted;
-  IF v_inserted THEN
-    v_token := md5(random()::text || clock_timestamp()::text || auth.uid());
-    INSERT INTO ai_quota_claims (owner_id, token, feature, usage_date, bonus_id, amount) VALUES (auth.uid(), v_token, 'scan', v_date, NULL, 1);
-    RETURN QUERY SELECT true, 1, GREATEST(p_base_limit - 1, 0), v_token; RETURN;
-  END IF;
-  UPDATE ai_usage SET count = ai_usage.count + 1
-   WHERE ai_usage.owner_id = auth.uid() AND ai_usage.usage_date = v_date AND ai_usage.feature = 'scan'
-     AND ai_usage.count + 1 <= p_base_limit
-  RETURNING ai_usage.count INTO v_count;
-  IF v_count IS NULL THEN
-    SELECT a.count INTO v_count FROM ai_usage a WHERE a.owner_id = auth.uid() AND a.usage_date = v_date AND a.feature = 'scan';
-    RETURN QUERY SELECT false, COALESCE(v_count, p_base_limit), 0, NULL::text; RETURN;
-  END IF;
-  v_token := md5(random()::text || clock_timestamp()::text || auth.uid());
-  INSERT INTO ai_quota_claims (owner_id, token, feature, usage_date, bonus_id, amount) VALUES (auth.uid(), v_token, 'scan', v_date, NULL, 1);
-  RETURN QUERY SELECT true, v_count, GREATEST(p_base_limit - v_count, 0), v_token;
+  SELECT COALESCE(SUM(count), 0) INTO v_base_used FROM ai_usage WHERE owner_id = auth.uid() AND usage_date = v_date AND feature = 'scan';
+  RETURN QUERY SELECT false, COALESCE(v_base_used, p_base_limit), 0, NULL::text;
 END;
 $function$;
 
@@ -386,20 +403,21 @@ BEGIN
     EXCEPTION WHEN others THEN
       RETURN false;
     END;
-    -- 只允许「今天」结算（前端也仅在 activeToday 时调用）
-    IF v_ref_date <> v_today THEN RETURN false; END IF;
-    -- 金额必须等于里程碑表值（与 src/lib/invite.ts STREAK_HONEY 同源）
+    -- 0071: 金额必须等于里程碑表。当前连续段里小于等于今天天数的每一档都可补发。
     v_expect := CASE v_n WHEN 3 THEN 15 WHEN 7 THEN 40 WHEN 14 THEN 80
                          WHEN 21 THEN 120 WHEN 30 THEN 200 WHEN 60 THEN 400
                          WHEN 100 THEN 800 ELSE 0 END;
     IF v_expect = 0 OR p_amount <> v_expect THEN RETURN false; END IF;
-    -- 事实：库内实算的当前连续打卡天数 == N（_lb_compute_streak 与 leaderboard 共用）
+    PERFORM 1 FROM meal_entries WHERE owner_id = v_uid AND log_date = v_today LIMIT 1;
+    IF NOT FOUND THEN RETURN false; END IF;
     SELECT public._lb_compute_streak(
              (SELECT array_agg(DISTINCT log_date::text ORDER BY log_date::text)
                 FROM meal_entries WHERE owner_id = v_uid),
              v_today)
       INTO v_streak;
-    IF COALESCE(v_streak, 0) <> v_n THEN RETURN false; END IF;
+    IF COALESCE(v_streak, 0) < v_n THEN RETURN false; END IF;
+    -- 第 n 天 = 今天往前 (连续天数 - n) 天。正好到达那天时，这个日期就是今天。
+    IF v_ref_date <> (v_today - (v_streak - v_n)) THEN RETURN false; END IF;
 
   ELSE
     RETURN false;  -- 未知 reason 一律拒绝
@@ -541,6 +559,98 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.honey_balance()
+RETURNS json
+LANGUAGE plpgsql
+STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_uid text := auth.uid();
+  r record;
+  v_lots_expires timestamptz[] := ARRAY[]::timestamptz[];
+  v_lots_remain  numeric[]     := ARRAY[]::numeric[];
+  v_total_earned numeric := 0;
+  v_total_spent  numeric := 0;
+  v_balance      numeric := 0;
+  v_debt         numeric := 0;
+  v_left         numeric;
+  v_spend_at     timestamptz;
+  v_best         integer;
+  v_i            integer;
+  v_used         numeric;
+  v_remain       numeric;
+  v_born_expired boolean;
+  v_now          timestamptz := now();
+BEGIN
+  IF v_uid IS NULL OR v_uid = '' THEN
+    RETURN json_build_object('balance', 0, 'total_earned', 0, 'total_spent', 0);
+  END IF;
+
+  FOR r IN
+    SELECT amount, reason, expires_at, created_at
+    FROM honey_ledger
+    WHERE owner_id = v_uid
+    ORDER BY created_at NULLS FIRST, id
+  LOOP
+    IF r.amount > 0 THEN
+      v_total_earned := v_total_earned + r.amount;
+      v_remain := r.amount::numeric;
+      v_born_expired := r.expires_at IS NOT NULL
+        AND r.expires_at <= COALESCE(r.created_at, '-infinity'::timestamptz);
+      IF v_debt > 0 AND NOT v_born_expired THEN
+        v_used := LEAST(v_remain, v_debt);
+        v_remain := v_remain - v_used;
+        v_debt := v_debt - v_used;
+      END IF;
+      v_lots_expires := array_append(v_lots_expires, r.expires_at);
+      v_lots_remain  := array_append(v_lots_remain, v_remain);
+    ELSIF r.amount < 0 AND r.reason <> 'expire' THEN
+      v_total_spent := v_total_spent + (-r.amount);
+      v_left := (-r.amount)::numeric;
+      v_spend_at := COALESCE(r.created_at, '-infinity'::timestamptz);
+      WHILE v_left > 0 LOOP
+        v_best := 0;
+        FOR v_i IN 1..coalesce(array_length(v_lots_remain, 1), 0) LOOP
+          IF v_lots_remain[v_i] <= 0 THEN
+            CONTINUE;
+          END IF;
+          IF v_lots_expires[v_i] IS NOT NULL AND v_lots_expires[v_i] <= v_spend_at THEN
+            CONTINUE;
+          END IF;
+          IF v_best = 0 THEN
+            v_best := v_i;
+          ELSIF v_lots_expires[v_best] IS NULL THEN
+            IF v_lots_expires[v_i] IS NOT NULL THEN
+              v_best := v_i;
+            END IF;
+          ELSIF v_lots_expires[v_i] IS NOT NULL AND v_lots_expires[v_i] < v_lots_expires[v_best] THEN
+            v_best := v_i;
+          END IF;
+        END LOOP;
+        EXIT WHEN v_best = 0;
+        v_used := LEAST(v_lots_remain[v_best], v_left);
+        v_lots_remain[v_best] := v_lots_remain[v_best] - v_used;
+        v_left := v_left - v_used;
+      END LOOP;
+      v_debt := v_debt + v_left;
+    END IF;
+  END LOOP;
+
+  FOR v_i IN 1..coalesce(array_length(v_lots_remain, 1), 0) LOOP
+    IF v_lots_expires[v_i] IS NULL OR v_lots_expires[v_i] > v_now THEN
+      v_balance := v_balance + v_lots_remain[v_i];
+    END IF;
+  END LOOP;
+
+  RETURN json_build_object(
+    'balance', GREATEST(0, v_balance)::integer,
+    'total_earned', v_total_earned::integer,
+    'total_spent', v_total_spent::integer
+  );
+END;
+$fn$;
+
 CREATE OR REPLACE FUNCTION public.redeem_honey(p_kind text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -554,16 +664,18 @@ DECLARE
   v_balance integer;
   v_ent bigint;
   v_plan text;
+  v_source text;
   v_until timestamptz;
   v_today text;
   v_ai_today integer;
 BEGIN
   IF v_uid IS NULL OR v_uid = '' THEN RETURN false; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('dbee:redeem_honey:' || v_uid, 0));
   IF p_kind = 'pro1Day' THEN v_cost := 100; v_days := 1;
   ELSIF p_kind = 'pro30Day' THEN v_cost := 2600; v_days := 30;
   ELSIF p_kind = 'ai1Scan' THEN v_cost := 50; v_days := 0;
   ELSE RETURN false; END IF;
-  SELECT COALESCE(SUM(amount), 0) INTO v_balance FROM honey_ledger WHERE owner_id = v_uid AND (expires_at IS NULL OR expires_at > now());
+  SELECT COALESCE((public.honey_balance()->>'balance')::integer, 0) INTO v_balance;
   IF v_balance < v_cost THEN RETURN false; END IF;
   IF p_kind = 'ai1Scan' THEN
     v_today := to_char((now() AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD');
@@ -575,15 +687,20 @@ BEGIN
     VALUES (v_uid, 'honey', 'redeem-' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSMS'), 1, 0, now() + make_interval(days => 7));
     RETURN true;
   END IF;
-  SELECT id, plan, pro_until INTO v_ent, v_plan, v_until FROM entitlements WHERE owner_id = v_uid;
+  SELECT id, plan, pro_until, source INTO v_ent, v_plan, v_until, v_source FROM entitlements WHERE owner_id = v_uid;
   IF v_plan = 'lifetime' THEN RETURN false; END IF;
+  -- 0071: 正在生效、且来源不是蜜糖的会员不加天数，避免分数扣掉后无法退回。
+  IF v_plan = 'pro' AND v_until IS NOT NULL AND v_until > now()
+     AND v_source IS NOT NULL AND v_source IS DISTINCT FROM 'honey' THEN
+    RETURN false;
+  END IF;
   INSERT INTO honey_ledger (owner_id, amount, reason, ref_id, expires_at) VALUES (v_uid, -v_cost, 'redeem', NULL, NULL);
   IF v_ent IS NULL THEN
     INSERT INTO entitlements (owner_id, plan, pro_until, source) VALUES (v_uid, 'pro', now() + make_interval(days => v_days), 'honey');
   ELSIF v_plan = 'pro' AND v_until IS NOT NULL AND v_until > now() THEN
     UPDATE entitlements SET pro_until = v_until + make_interval(days => v_days), updated_at = now() WHERE id = v_ent;
   ELSE
-    UPDATE entitlements SET plan = 'pro', pro_until = now() + make_interval(days => v_days), updated_at = now() WHERE id = v_ent;
+    UPDATE entitlements SET plan = 'pro', pro_until = now() + make_interval(days => v_days), source = 'honey', updated_at = now() WHERE id = v_ent;
   END IF;
   RETURN true;
 END;

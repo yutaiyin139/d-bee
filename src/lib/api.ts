@@ -617,7 +617,7 @@ export async function getTodayPhotoCount(): Promise<number> {
 
 /**
  * 原子占用一次「拍照识别」额度。
- * 优先扣最早过期的奖励余额，不足再扣基础额度；识别失败由 releasePhotoQuota 退还。
+ * 先扣当天免费次数，免费用完再扣最早到期的赠送次数；识别失败由 releasePhotoQuota 退还。
  * 返回预占 token（releasePhotoQuota 凭它一次性精确释放）。
  */
 export async function consumePhotoQuota(): Promise<QuotaResult> {

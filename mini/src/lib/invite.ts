@@ -5,7 +5,7 @@
 import { shiftDate } from './nutrition'
 import { HONEY_PRICE, type HoneyRewardKind } from '@dbee/shared'
 
-export { HONEY_PRICE } from '@dbee/shared'
+export { HONEY_PRICE, STREAK_HONEY, streakMilestoneHoney } from '@dbee/shared'
 export type { HoneyRewardKind } from '@dbee/shared'
 
 /* ── 每日打卡积分 ── */
@@ -15,17 +15,7 @@ export const CHECKIN_WATER = 2
 export const CHECKIN_EXERCISE = 2
 export const CHECKIN_DAILY_CAP = 9
 
-/* ── 连续打卡里程碑积分（与 streak.ts 的 MILESTONES 对齐）── */
-
-export const STREAK_HONEY: Record<number, number> = {
-  3: 15,
-  7: 40,
-  14: 80,
-  21: 120,
-  30: 200,
-  60: 400,
-  100: 800,
-}
+/* ── 连续打卡里程碑积分在 @dbee/shared 的 STREAK_HONEY，本文件只 re-export ── */
 
 /* ── 邀约奖励 ── */
 
@@ -78,10 +68,6 @@ export function dailyCheckinHoney(opts: {
   const water = checkinWaterDone(opts.waterMl, opts.waterTargetMl) ? CHECKIN_WATER : 0
   const exercise = checkinExerciseDone(opts.exerciseCount) ? CHECKIN_EXERCISE : 0
   return { meal, water, exercise, total: meal + water + exercise }
-}
-
-export function streakMilestoneHoney(streakDays: number): number {
-  return STREAK_HONEY[streakDays] ?? 0
 }
 
 /**

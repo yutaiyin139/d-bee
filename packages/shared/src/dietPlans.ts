@@ -403,6 +403,26 @@ export function dietPlanCalorieGapNote(statedDaily: number, foodDaily: number): 
   return `目标每日 ${statedDaily} 千卡，食材逐项相加的日均是 ${foodDaily} 千卡。记入时按食材合计。`
 }
 
+/** 食谱上的每日热量和体重方案预算差得开时才提示。差在 30 千卡以内视为同一档。 */
+export function dietPlanProfileBudgetNote(planDaily: number, profileBudget: number | null | undefined): string | null {
+  if (profileBudget == null || !Number.isFinite(profileBudget) || profileBudget <= 0) return null
+  if (!Number.isFinite(planDaily)) return null
+  const plan = Math.round(planDaily)
+  const budget = Math.round(profileBudget)
+  if (Math.abs(plan - budget) <= 30) return null
+  return `体重方案现在是每日 ${budget} 千卡，这份食谱仍按 ${plan} 千卡。记入不会改体重方案里的预算。`
+}
+
+/** 按新的热量预算重排每一天的份量。已经记入的饮食不在这份食谱里，不会被改写。 */
+export function rescaleDietPlanToBudget(plan: DietPlan, budget: number): DietPlan {
+  const rounded = Math.round(budget)
+  const next = cloneDietPlan(plan)
+  if (!(rounded > 0)) return next
+  next.daily = rounded
+  next.meals = next.meals.map((day) => scaleDietDayToBudget(day, rounded))
+  return next
+}
+
 export function buildCustomDietPlan(input: { days: number; goalLabel: string; dailyBudget: number | null }): DietPlan | null {
   if (input.dailyBudget == null || !Number.isFinite(input.dailyBudget) || input.dailyBudget <= 0) return null
   const days = Math.min(90, Math.max(7, Math.round(input.days)))

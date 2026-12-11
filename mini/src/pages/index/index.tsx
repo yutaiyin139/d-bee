@@ -37,7 +37,7 @@ import {
 } from '../../lib/foodInsight'
 import {
   CHECKIN_MEAL, CHECKIN_WATER, CHECKIN_EXERCISE,
-  dailyCheckinHoney, streakMilestoneHoney,
+  dailyCheckinHoney,
 } from '../../lib/invite'
 import { STREAK_BADGES } from '../../lib/badge'
 import { isSignedIn } from '../../lib/auth'
@@ -50,7 +50,7 @@ import {
   consumePendingInvite, getPendingInvite, readInviteFromEnterOptions,
   readInviteFromParams, setPendingInvite,
 } from '../../lib/inviteLink'
-import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, freePhotoQuotaLine, proDaysLeft, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
+import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, freePhotoQuotaLine, proDaysLeft, streakHoneyDue, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
 import { explainMeal, LlmFeatureError } from '../../lib/ai'
 import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
@@ -476,14 +476,15 @@ export default function Index() {
     if (d.exercise > 0) void grantHoney('checkin_exercise', date, CHECKIN_EXERCISE)
   }, [isToday, loading, entries.length, waterMl, waterTarget, exercise.length, today])
 
-  // 连续打卡里程碑 → 发积分 + 点亮徽章。grant_key 用「里程碑达成日期」防重复。
+  // 当前连续段里每一档都发一次。键是「档位 + 该档那天」，补记跳档时把漏掉的档补上。
   useEffect(() => {
     if (!streak.activeToday) return
-    const honey = streakMilestoneHoney(streak.current)
-    if (honey > 0) void grantHoney('streak_milestone', `${streak.current}d-${today}`, honey)
+    for (const due of streakHoneyDue(loggedDates, today)) {
+      void grantHoney('streak_milestone', due.refId, due.amount)
+    }
     const badgeKey = STREAK_BADGES[streak.current]
     if (badgeKey) void unlockBadge(badgeKey)
-  }, [streak.current, streak.activeToday, today])
+  }, [streak.current, streak.activeToday, today, loggedDates])
 
   // 受邀人 7 日打卡达标 → 结算双向奖励（新人 +200+7天Pro，邀请人 +250）。幂等。
   useEffect(() => {
@@ -1074,6 +1075,7 @@ export default function Index() {
           logDate={logDate}
           entries={entries}
           onLogged={() => void load()}
+          budgetKcal={profile?.daily_calorie_target}
         />
       ) : null}
 

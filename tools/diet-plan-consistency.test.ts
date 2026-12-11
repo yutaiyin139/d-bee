@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { HEALTH_PLAN_CHANGE_WONT } from '@dbee/shared'
 import {
   DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, customDietFoodIds, dietDayTotals, dietEditorStops,
   dietEditorToServeQty, dietEditorUnits, dietFoodById, dietFoodPortion, dietFoods, dietLine, dietPlanById,
-  dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanTemplates, dietServeMeasure,
+  dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanProfileBudgetNote,
+  dietPlanTemplates, dietServeMeasure, rescaleDietPlanToBudget,
   dietServeQtyToShown,
 } from '@dbee/shared'
 
@@ -176,5 +179,37 @@ describe('饮食计划目录', () => {
     expect(dietPlanDayIndex('2026-11-01', '2026-11-03', 7)).toEqual({ index: 2, state: 'active' })
     expect(dietPlanDayIndex('2026-11-01', '2026-11-20', 7)?.state).toBe('after')
     expect(dietPlanDayIndex('2026-11-01', '2026-10-30', 7)?.state).toBe('before')
+  })
+
+  it('食谱热量和体重方案差得开才提示，30 千卡以内视为同一档', () => {
+    expect(dietPlanProfileBudgetNote(1600, 2000)).toContain('2000')
+    expect(dietPlanProfileBudgetNote(1600, 1620)).toBeNull()
+    expect(dietPlanProfileBudgetNote(1600, null)).toBeNull()
+    expect(dietPlanProfileBudgetNote(1600, 0)).toBeNull()
+  })
+
+  it('按新预算重排每一天，原来的食谱份量不动', () => {
+    const plan = buildCustomDietPlan({ days: 7, goalLabel: '减脂', dailyBudget: 1600 })
+    expect(plan).not.toBeNull()
+    const before = plan!.meals[0].lunch.map((item) => item.qty)
+    const next = rescaleDietPlanToBudget(plan!, 2000)
+    expect(next.daily).toBe(2000)
+    expect(next.meals.every((day) => Math.abs(dietDayTotals(day).kcal - 2000) <= 15)).toBe(true)
+    expect(plan!.daily).toBe(1600)
+    expect(plan!.meals[0].lunch.map((item) => item.qty)).toEqual(before)
+    expect(rescaleDietPlanToBudget(plan!, 0).daily).toBe(1600)
+  })
+
+  it('两端都在执行中的食谱上标出差额，自定义食谱可以重排', () => {
+    const pages = [
+      'src/pages/PlanScreen.tsx',
+      'mini/src/pages/plan/plan.tsx',
+      'src/components/TodayPlanCard.tsx',
+      'mini/src/components/TodayPlanCard.tsx',
+    ].map((path) => readFileSync(path, 'utf8'))
+    expect(pages.every((text) => text.includes('dietPlanProfileBudgetNote'))).toBe(true)
+    expect(pages.slice(0, 2).every((text) => text.includes('按新预算重排') && text.includes('rescaleDietPlanToBudget'))).toBe(true)
+    expect(pages.slice(2).every((text) => text.includes('打开计划后可以按新预算重排'))).toBe(true)
+    expect(HEALTH_PLAN_CHANGE_WONT).toContain('正在执行的参考食谱')
   })
 })

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   CUSTOM_DIET_COVER, buildCustomDietPlan, cloneDietPlan, customDietFoodIds, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietPlanCalorieGapNote, dietPlanDayIndex,
+  dietPlanCalorieGapNote, dietPlanDayIndex, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
@@ -212,6 +212,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     const split = day ? dietMacroSplit(day, foods) : { kcal: 0, proteinPct: 0, carbPct: 0, fatPct: 0 }
     const foodDaily = dietPlanFoodDaily(draft, foods)
     const calorieGap = dietPlanCalorieGapNote(draft.daily, foodDaily)
+    const budgetNote = dietPlanProfileBudgetNote(draft.daily, profile.daily_calorie_target)
     const running = followsRun && run != null
     return (
       <div className="page plan-detail-page">
@@ -234,6 +235,19 @@ export function PlanScreen({ profile }: { profile: Profile }) {
           <strong>食谱依据</strong>
           <p>{draft.evidence}</p>
           {calorieGap && <p>{calorieGap}</p>}
+          {budgetNote && <p>{budgetNote}</p>}
+          {draft.id === 'custom' && budgetNote && (
+            <button
+              type="button"
+              className="btn-text"
+              onClick={() => {
+                remember(rescaleDietPlanToBudget(draft, profile.daily_calorie_target ?? draft.daily))
+                setMessage('已按体重方案的热量重排份量。已经记入的饮食不变。')
+              }}
+            >
+              按新预算重排
+            </button>
+          )}
         </div>
         <div className="plan-days" role="tablist">
           {draft.meals.map((_, index) => {
@@ -304,6 +318,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     )
   }
 
+  const runBudgetNote = run ? dietPlanProfileBudgetNote(run.plan.daily, profile.daily_calorie_target) : null
   return (
     <div className="page plan-page">
       <div className="page-top" />
@@ -316,6 +331,7 @@ export function PlanScreen({ profile }: { profile: Profile }) {
           <span className="plan-kicker">正在执行</span>
           <strong>{run.plan.title}</strong>
           <span className="hint">从 {run.startedOn} 开始 · 查看这一份</span>
+          {runBudgetNote && <span className="hint">{runBudgetNote}</span>}
         </button>
       )}
       <div className="card plan-custom">

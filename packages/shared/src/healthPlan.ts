@@ -28,7 +28,7 @@ export const HEALTH_PLAN_INTRO_TITLE = '你的体重管理方案'
 
 // ── 改目标确认层 ──────────────────────────────────────────
 export const HEALTH_PLAN_CHANGE_WILL = '每日热量 · 三大营养素 · 每周节奏 · 目标体重 · 达成日'
-export const HEALTH_PLAN_CHANGE_WONT = '历史记录 · 已出报告 · 打卡与徽章'
+export const HEALTH_PLAN_CHANGE_WONT = '历史记录 · 已出报告 · 打卡与徽章 · 正在执行的参考食谱'
 export const HEALTH_PLAN_EDIT_CURRENT_PREFIX = '当前方案：'
 export const HEALTH_PLAN_EDIT_CONFIRM_TAIL = ' · 确认后体重管理方案会自动更新。'
 export const HEALTH_PLAN_EDIT_WILL_PREFIX = '会改变：'

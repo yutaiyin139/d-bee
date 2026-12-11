@@ -4,7 +4,7 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import {
   DIET_FOOD_PHOTOS, DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietPlanCalorieGapNote, dietPlanDayIndex,
+  dietPlanCalorieGapNote, dietPlanDayIndex, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems,
@@ -255,6 +255,7 @@ export default function PlanPage() {
     const split = day ? dietMacroSplit(day, foods) : { kcal: 0, proteinPct: 0, carbPct: 0, fatPct: 0 }
     const foodDaily = dietPlanFoodDaily(draft, foods)
     const calorieGap = dietPlanCalorieGapNote(draft.daily, foodDaily)
+    const budgetNote = dietPlanProfileBudgetNote(draft.daily, profile?.daily_calorie_target)
     const running = followsRun && run != null
     const cover = draft.image ? dietAssetUrl(draft.image) : ''
     return (
@@ -277,6 +278,13 @@ export default function PlanPage() {
           <Text className='plan-food-name'>食谱依据</Text>
           <Text className='hint'>{draft.evidence}</Text>
           {calorieGap ? <Text className='hint'>{calorieGap}</Text> : null}
+          {budgetNote ? <Text className='hint'>{budgetNote}</Text> : null}
+          {draft.id === 'custom' && budgetNote ? (
+            <Text className='plan-kicker' onClick={() => {
+              remember(rescaleDietPlanToBudget(draft, profile?.daily_calorie_target ?? draft.daily))
+              setMessage('已按体重方案的热量重排份量。已经记入的饮食不变。')
+            }}>按新预算重排</Text>
+          ) : null}
         </View>
         <ScrollView scrollX className='plan-days'>
           {draft.meals.map((_, index) => {
@@ -348,6 +356,7 @@ export default function PlanPage() {
     )
   }
 
+  const runBudgetNote = run ? dietPlanProfileBudgetNote(run.plan.daily, profile?.daily_calorie_target) : null
   return (
     <View className='page plan-page'>
       <Text className='plan-title'>计划</Text>
@@ -357,6 +366,7 @@ export default function PlanPage() {
           <Text className='plan-kicker'>正在执行</Text>
           <Text className='plan-food-name'>{run.plan.title}</Text>
           <Text className='hint'>从 {run.startedOn} 开始 · 查看这一份</Text>
+          {runBudgetNote ? <Text className='hint'>{runBudgetNote}</Text> : null}
         </View>
       ) : null}
       <View className='card plan-custom'>
