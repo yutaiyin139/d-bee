@@ -210,6 +210,7 @@ describe('饮食计划目录', () => {
     expect(pages.every((text) => text.includes('dietPlanProfileBudgetNote'))).toBe(true)
     expect(pages.slice(0, 2).every((text) => text.includes('按新预算重排') && text.includes('rescaleDietPlanToBudget'))).toBe(true)
     expect(pages.slice(2).every((text) => text.includes('打开计划后可以按新预算重排'))).toBe(true)
+    expect(pages[3].includes('plan-today-line') && pages[3].includes('plan-today-title-row')).toBe(true)
     expect(HEALTH_PLAN_CHANGE_WONT).toContain('正在执行的参考食谱')
   })
 })
