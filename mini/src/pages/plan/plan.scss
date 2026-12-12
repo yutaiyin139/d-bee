@@ -39,6 +39,8 @@
 .plan-day.is-on { border-color: #e6b15c; background: #faeeda; color: #b9740d; }
 .plan-day-num { font-size: 32px; font-weight: 700; }
 .plan-day-mark { font-size: 20px; }
+.plan-day-today { margin-top: 4px; padding: 0 10px; border-radius: 999px; background: #f2a93b; color: #4a3208; font-size: 20px; font-weight: 700; line-height: 1.5; }
+.plan-run-day { display: block; margin: 28px 36px 0; color: #96600a; font-size: 28px; font-weight: 700; line-height: 1.4; }
 .plan-macro-head, .plan-meal-head { display: flex; justify-content: space-between; align-items: center; }
 .plan-track { display: flex; height: 16px; border-radius: 99px; overflow: hidden; background: #f3efe6; margin: 12px 0; }
 .plan-track View:nth-child(1) { background: #7da66a; height: 16px; }

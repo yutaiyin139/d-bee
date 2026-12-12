@@ -6,6 +6,7 @@ import {
   type DietFood, type DietMealSlot, type DietPlanRun,
 } from '@dbee/shared'
 import { insertMeals, type MealEntry } from '../lib/api'
+import { stageOpenPlanDay } from '../lib/openPlanDay'
 import './TodayPlanCard.scss'
 
 interface TodayPlanCardProps {
@@ -20,6 +21,7 @@ interface TodayPlanCardProps {
 export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKcal }: TodayPlanCardProps) {
   const [busy, setBusy] = useState<DietMealSlot | null>(null)
   const [error, setError] = useState('')
+  const [collapsed, setCollapsed] = useState(true)
   const placed = dietPlanDayIndex(run.startedOn, logDate, run.plan.days)
   if (!placed || placed.state === 'before') return null
   if (placed.state === 'after') {
@@ -34,10 +36,12 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKc
   const day = run.plan.meals[placed.index]
   if (!day) return null
   const totals = dietDayTotals(day, foods)
-  const note = `第 ${placed.index + 1} / ${run.plan.days} 天`
+  const openIndex = placed.index
+  const note = `第 ${openIndex + 1} / ${run.plan.days} 天`
   const budgetNote = dietPlanProfileBudgetNote(run.plan.daily, budgetKcal)
 
   function openPlan() {
+    stageOpenPlanDay(openIndex)
     void Taro.reLaunch({ url: '/pages/plan/plan' })
   }
 
@@ -71,42 +75,50 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKc
   return (
     <View className='plan-today'>
       <View className='plan-today-head'>
-        <Text className='plan-kicker'>正在执行</Text>
-        <View className='plan-today-title-row'>
+        <View className='plan-today-copy'>
+          <Text className='plan-kicker'>正在执行</Text>
           <Text className='plan-today-title'>{run.plan.title}</Text>
-          <Text className='plan-today-action' onClick={openPlan}>查看计划</Text>
+          <Text className='plan-today-meta'>{note} · 食材合计 {totals.kcal} 千卡</Text>
+          {budgetNote ? <Text className='plan-today-meta'>{budgetNote}</Text> : null}
+          {budgetNote && run.plan.id === 'custom' ? <Text className='plan-today-meta'>打开计划后可以按新预算重排，已经记入的饮食不变。</Text> : null}
         </View>
-        <Text className='plan-today-meta'>{note} · 食材合计 {totals.kcal} 千卡</Text>
-        {budgetNote ? <Text className='plan-today-meta'>{budgetNote}</Text> : null}
-        {budgetNote && run.plan.id === 'custom' ? <Text className='plan-today-meta'>打开计划后可以按新预算重排，已经记入的饮食不变。</Text> : null}
+        <View className='checkup-toggle' onClick={() => setCollapsed((v) => !v)}>
+          <Text className={`toggle-chevron ${collapsed ? 'is-folded' : ''}`}>▾</Text>
+          <Text className='toggle-label'>{collapsed ? '展开' : '收起'}</Text>
+        </View>
       </View>
-      {DIET_MEAL_SLOTS.map((slot) => {
-        const lines = dietSlotItems(day, slot.id).map((item) => dietLine(item, foods)).filter((line) => line != null)
-        if (lines.length === 0) return null
-        const logged = entries.some((entry) => entry.meal_type === slot.id && entry.ai_note === DIET_PLAN_FROM_NOTE)
-        const label = logged ? '已记入' : busy === slot.id ? '记入中…' : '记入这一餐'
-        return (
-          <View key={slot.id} className='plan-today-meal'>
-            <View className='plan-today-meal-head'>
-              <Text className='plan-today-meal-name'>{slot.name}</Text>
-              <Text
-                className={`plan-today-action ${logged || busy === slot.id ? 'is-muted' : ''}`}
-                onClick={() => { if (!logged && busy !== slot.id) void logSlot(slot.id) }}
-              >
-                {label}
-              </Text>
-            </View>
-            {lines.map((line) => (
-              <View key={`${slot.id}-${line.name}-${line.amount}`} className='plan-today-line'>
-                <Text className='plan-today-food'>{line.name}</Text>
-                <Text className='plan-today-kcal'>{line.kcal} 千卡 · {line.amount}</Text>
+      {!collapsed ? (
+        <View className='checkup-detail'>
+          {DIET_MEAL_SLOTS.map((slot) => {
+            const lines = dietSlotItems(day, slot.id).map((item) => dietLine(item, foods)).filter((line) => line != null)
+            if (lines.length === 0) return null
+            const logged = entries.some((entry) => entry.meal_type === slot.id && entry.ai_note === DIET_PLAN_FROM_NOTE)
+            const label = logged ? '已记入' : busy === slot.id ? '记入中…' : '记入这一餐'
+            return (
+              <View key={slot.id} className='plan-today-meal'>
+                <View className='plan-today-meal-head'>
+                  <Text className='plan-today-meal-name'>{slot.name}</Text>
+                  <Text
+                    className={`plan-today-action ${logged || busy === slot.id ? 'is-muted' : ''}`}
+                    onClick={() => { if (!logged && busy !== slot.id) void logSlot(slot.id) }}
+                  >
+                    {label}
+                  </Text>
+                </View>
+                {lines.map((line) => (
+                  <View key={`${slot.id}-${line.name}-${line.amount}`} className='plan-today-line'>
+                    <Text className='plan-today-food'>{line.name}</Text>
+                    <Text className='plan-today-kcal'>{line.kcal} 千卡 · {line.amount}</Text>
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
-        )
-      })}
-      <Text className='plan-today-foot'>记入后才算今天吃过。食材热量来自计划食物库，不会改你的每日预算。</Text>
-      {error ? <Text className='plan-today-error'>{error}</Text> : null}
+            )
+          })}
+          <Text className='plan-today-foot'>记入后才算今天吃过。食材热量来自计划食物库，不会改你的每日预算。</Text>
+          <Text className='plan-today-action' onClick={openPlan}>查看计划</Text>
+          {error ? <Text className='plan-today-error'>{error}</Text> : null}
+        </View>
+      ) : null}
     </View>
   )
 }

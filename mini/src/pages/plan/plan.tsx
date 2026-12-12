@@ -13,6 +13,7 @@ import {
 import { getProfile, type Profile } from '../../lib/api'
 import { dietAssetUrl, dietFoodPhotoUrl } from '../../lib/dietAsset'
 import { endDietRun, fetchActiveDietRun, fetchDietCatalog, saveDietRunSnapshot, startDietRun } from '../../lib/dietPlanRemote'
+import { peekOpenPlanDay, takeOpenPlanDay } from '../../lib/openPlanDay'
 import { GOAL_LABELS, todayKey } from '../../lib/nutrition'
 import { AppTabBar } from '../../components/AppTabBar'
 import './plan.scss'
@@ -95,8 +96,11 @@ export default function PlanPage() {
   const [run, setRun] = useState<DietPlanRun | null>(null)
   const [followsRun, setFollowsRun] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [openingFocused, setOpeningFocused] = useState(() => peekOpenPlanDay() != null)
+  const openingRef = useRef(openingFocused)
   const viewRef = useRef<ViewName>('gallery')
   viewRef.current = view
+  if (view === 'detail') openingRef.current = false
 
   useDidShow(() => {
     void (async () => {
@@ -110,15 +114,25 @@ export default function PlanPage() {
         setTemplates(catalog.plans)
         setFeaturedIds(catalog.featuredIds)
         setProfile(nextProfile)
+        const pending = viewRef.current === 'gallery' ? takeOpenPlanDay() : null
+        if (pending != null) openingRef.current = true
         if (viewRef.current === 'gallery') {
           setRun(active)
           setMessage('')
+          if (pending != null && active) {
+            openPlan(active.plan, pending, active, catalog.plans)
+          } else if (pending != null || !openingRef.current) {
+            openingRef.current = false
+            setOpeningFocused(false)
+          }
         }
       } catch (e) {
         if (viewRef.current === 'gallery') {
           setMessage(e instanceof Error ? e.message : '读取计划目录失败')
           setTemplates((current) => current ?? [])
         }
+        openingRef.current = false
+        setOpeningFocused(false)
       } finally {
         setLoading(false)
       }
@@ -128,15 +142,20 @@ export default function PlanPage() {
   const { featured, more } = dietPlanGallery(templates ?? [], featuredIds, filter)
   const showFeatured = filter === '全部'
 
-  function openPlan(plan: DietPlan) {
-    const active = Boolean(run && run.plan.id === plan.id)
-    const source = active && run ? run.plan : plan
-    const cover = source.image || templates?.find((item) => item.id === source.id)?.image || ''
+  function openPlan(plan: DietPlan, dayIndexOverride?: number, activeRun: DietPlanRun | null = run, planList: DietPlan[] | null = templates) {
+    const active = Boolean(activeRun && activeRun.plan.id === plan.id)
+    const source = active && activeRun ? activeRun.plan : plan
+    const cover = source.image || planList?.find((item) => item.id === source.id)?.image || ''
     setDraft(cloneDietPlan(cover === source.image ? source : { ...source, image: cover }))
     setFollowsRun(active)
-    const placed = active && run ? dietPlanDayIndex(run.startedOn, todayKey(), source.days) : null
-    setDayIndex(placed?.state === 'active' ? placed.index : 0)
+    const placed = active && activeRun ? dietPlanDayIndex(activeRun.startedOn, todayKey(), source.days) : null
+    const last = Math.max(0, source.meals.length - 1)
+    const nextIndex = dayIndexOverride != null && Number.isInteger(dayIndexOverride)
+      ? Math.min(Math.max(0, dayIndexOverride), last)
+      : (placed?.state === 'active' ? placed.index : 0)
+    setDayIndex(nextIndex)
     setMessage('')
+    setOpeningFocused(false)
     setView('detail')
   }
 
@@ -257,6 +276,8 @@ export default function PlanPage() {
     const calorieGap = dietPlanCalorieGapNote(draft.daily, foodDaily)
     const budgetNote = dietPlanProfileBudgetNote(draft.daily, profile?.daily_calorie_target)
     const running = followsRun && run != null
+    const todayPlaced = running && run ? dietPlanDayIndex(run.startedOn, todayKey(), draft.days) : null
+    const todayIndex = todayPlaced?.state === 'active' ? todayPlaced.index : null
     const cover = draft.image ? dietAssetUrl(draft.image) : ''
     return (
       <View className='page plan-detail-page'>
@@ -286,13 +307,15 @@ export default function PlanPage() {
             }}>按新预算重排</Text>
           ) : null}
         </View>
-        <ScrollView scrollX className='plan-days'>
+        {todayIndex != null ? <Text className='plan-run-day'>执行中：第 {todayIndex + 1} / {draft.days} 天</Text> : null}
+        <ScrollView scrollX className='plan-days' scrollIntoView={`plan-day-${dayIndex}`} scrollWithAnimation>
           {draft.meals.map((_, index) => {
             const mark = draft.marks.length ? draft.marks[index % draft.marks.length] : null
             return (
-              <View key={index} className={dayIndex === index ? 'plan-day is-on' : 'plan-day'} onClick={() => setDayIndex(index)}>
+              <View id={`plan-day-${index}`} key={index} className={dayIndex === index ? 'plan-day is-on' : 'plan-day'} onClick={() => setDayIndex(index)}>
                 <Text>Day</Text>
                 <Text className='plan-day-num'>{index + 1}</Text>
+                {index === todayIndex ? <Text className='plan-day-today'>今天</Text> : null}
                 {mark ? <Text className='plan-day-mark'>{mark}</Text> : null}
               </View>
             )
@@ -357,6 +380,14 @@ export default function PlanPage() {
   }
 
   const runBudgetNote = run ? dietPlanProfileBudgetNote(run.plan.daily, profile?.daily_calorie_target) : null
+  if (openingFocused) {
+    return (
+      <View className='page plan-page'>
+        <Text className='hint'>正在打开这一天…</Text>
+        <AppTabBar active='plan' />
+      </View>
+    )
+  }
   return (
     <View className='page plan-page'>
       <Text className='plan-title'>计划</Text>

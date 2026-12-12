@@ -1085,7 +1085,7 @@ export default function Index() {
         <Text className='hint'>{entries.length} 条记录</Text>
       </View>
       {trashNote ? <Text className='meal-empty'>{trashNote}</Text> : null}
-      <Button className='btn-text meal-trash-link' onClick={() => void toggleTrash()}>回收站</Button>
+      <Text className='meal-trash-link' onClick={() => void toggleTrash()}>回收站</Text>
       {trashOpen && trashItems === null ? <Text className='meal-empty'>这一版还不能恢复，删除仍是永久的。</Text> : null}
       {trashOpen && trashItems && trashItems.length === 0 ? <Text className='meal-empty'>回收站是空的。删掉的记录会在这里保留 7 天。</Text> : null}
       {trashOpen && trashItems && trashItems.length > 0 ? (

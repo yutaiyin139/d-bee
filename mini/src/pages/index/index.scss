@@ -298,6 +298,21 @@
   }
 }
 
+// 主端 .btn-text.meal-trash-link：餐次标题下的一行文字，不是通栏按钮。
+.meal-trash-link {
+  display: block;
+  width: auto;
+  margin: 0 0 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #96600a;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+}
+
 // ── 饮食体检 ──
 .checkup-wrap {
   .checkup {

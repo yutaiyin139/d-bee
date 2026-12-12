@@ -1,5 +1,7 @@
-// 首页「正在执行」卡片。微信端 view 的 flex 默认是 column，横向行必须写 row。
-// 样式写在组件自己的文件里：自定义组件默认样式隔离，页面上的 .card 进不来。
+// 对齐主端 TodayPlanCard + styles.css。
+// designWidth 750：这里的 px 会变成同数值 rpx，所以主端 Npx 写成 2Npx。
+// 微信 view 的 flex 默认是 column，横向行必须写 row。
+// 样式放在组件自己的文件里，页面上的 .card / .checkup-toggle 进不了这个组件。
 
 .plan-today {
   display: block;
@@ -11,15 +13,86 @@
   margin-bottom: 28px;
 }
 
+.plan-today-head {
+  position: relative;
+  display: block;
+  padding-right: 156px;
+}
+
 .plan-kicker {
   display: block;
-  color: $honey-dark;
+  margin-bottom: 8px;
+  color: #96600a;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.4;
 }
 
-.plan-today-title-row,
+.plan-today-title {
+  display: block;
+  margin: 0;
+  color: $ink;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.plan-today-meta,
+.plan-today-foot,
+.plan-today-meal-name,
+.plan-today-food,
+.plan-today-kcal {
+  display: block;
+  color: $ink;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.plan-today-foot {
+  margin-top: 20px;
+}
+
+.checkup-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: 1px solid $line-2;
+  border-radius: 99px;
+  background: $surface;
+  color: $ink-2;
+}
+
+.toggle-chevron {
+  display: block;
+  color: $ink-2;
+  font-size: 22px;
+  line-height: 1;
+  transform: rotate(0deg);
+
+  &.is-folded {
+    transform: rotate(-90deg);
+  }
+}
+
+.toggle-label {
+  display: block;
+  color: $ink-2;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.plan-today-meal {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid $line;
+}
+
 .plan-today-meal-head,
 .plan-today-line {
   display: flex;
@@ -28,33 +101,42 @@
   justify-content: space-between;
 }
 
-.plan-today-title-row {
-  margin-top: 8px;
-}
-
-.plan-today-title,
 .plan-today-meal-name {
-  display: block;
   flex: 1;
   min-width: 0;
-  color: $ink;
-  font-weight: 700;
-  line-height: 1.4;
 }
 
-.plan-today-title {
-  font-size: 32px;
+.plan-today-line {
+  padding: 6px 0;
+  color: $ink-2;
 }
 
-.plan-today-meal-name {
-  font-size: 30px;
+.plan-today-food,
+.plan-today-kcal {
+  color: $ink-2;
+  font-size: 26px;
+  line-height: 1.5;
+}
+
+.plan-today-food {
+  flex: 1;
+  min-width: 0;
+  margin-right: 16px;
+}
+
+.plan-today-kcal {
+  flex: none;
+  text-align: right;
 }
 
 .plan-today-action {
   display: block;
   flex: none;
-  margin-left: 24px;
-  color: $honey-dark;
+  margin-top: 16px;
+  margin-left: 0;
+  padding: 0;
+  background: transparent;
+  color: #96600a;
   font-size: 28px;
   font-weight: 500;
   line-height: 1.4;
@@ -64,49 +146,9 @@
   }
 }
 
-.plan-today-meta,
-.plan-today-foot {
-  display: block;
-  color: $ink-3;
-  font-size: 26px;
-  line-height: 1.6;
-}
-
-.plan-today-meta {
-  margin-top: 8px;
-}
-
-.plan-today-meal {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid $line;
-}
-
-.plan-today-line {
-  margin-top: 12px;
-}
-
-.plan-today-food,
-.plan-today-kcal {
-  display: block;
-  color: $ink-2;
-  font-size: 26px;
-  line-height: 1.5;
-}
-
-.plan-today-food {
-  flex: 1;
-  min-width: 0;
-  margin-right: 24px;
-}
-
-.plan-today-kcal {
-  flex: none;
-  text-align: right;
-}
-
-.plan-today-foot {
-  margin-top: 24px;
+.plan-today-meal-head .plan-today-action {
+  margin-top: 0;
+  margin-left: 16px;
 }
 
 .plan-today-error {

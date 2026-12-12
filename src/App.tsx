@@ -88,6 +88,7 @@ function AppInner({ onOpenLegal }: { onOpenLegal: (id: DocId) => void }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [account, setAccount] = useState('')
   const [tab, setTab] = useState<Tab>('today')
+  const [planFocusDay, setPlanFocusDay] = useState<number | null>(null)
   // 首次完成引导后自动展示一次所选目标的体重管理方案；老用户不经过 onDone，天然不弹
   const [introPlan, setIntroPlan] = useState(false)
   const [bootError, setBootError] = useState('')
@@ -254,8 +255,8 @@ function AppInner({ onOpenLegal }: { onOpenLegal: (id: DocId) => void }) {
 
   return (
     <div className="app-shell">
-      {tab === 'today' && <Dashboard profile={profile} onOpenLegal={onOpenLegal} onOpenPlan={() => setTab('plan')} onOpenReport={() => setTab('report')} />}
-      {tab === 'plan' && <PlanScreen profile={profile} />}
+      {tab === 'today' && <Dashboard profile={profile} onOpenLegal={onOpenLegal} onOpenPlan={(dayIndex) => { setPlanFocusDay(dayIndex); setTab('plan') }} onOpenReport={() => setTab('report')} />}
+      {tab === 'plan' && <PlanScreen profile={profile} focusDay={planFocusDay} />}
       {tab === 'report' && <ReportScreen profile={profile} />}
       {tab === 'me' && (
         <ProfileScreen
@@ -273,7 +274,7 @@ function AppInner({ onOpenLegal }: { onOpenLegal: (id: DocId) => void }) {
           <IconToday active={tab === 'today'} />
           今日
         </button>
-        <button className={tab === 'plan' ? 'active' : ''} aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => setTab('plan')}>
+        <button className={tab === 'plan' ? 'active' : ''} aria-current={tab === 'plan' ? 'page' : undefined} onClick={() => { setPlanFocusDay(null); setTab('plan') }}>
           <IconPlan active={tab === 'plan'} />
           计划
         </button>

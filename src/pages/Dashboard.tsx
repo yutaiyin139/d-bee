@@ -65,7 +65,7 @@ import { LogSheet } from './LogSheet'
 interface DashboardProps {
   profile: Profile
   onOpenLegal: (id: DocId) => void
-  onOpenPlan?: () => void
+  onOpenPlan?: (dayIndex: number) => void
   onOpenReport?: () => void
 }
 

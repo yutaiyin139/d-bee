@@ -20,12 +20,15 @@ interface FoodContext {
   index: number | null
 }
 
-export function PlanScreen({ profile }: { profile: Profile }) {
+export function PlanScreen({ profile, focusDay = null }: { profile: Profile; focusDay?: number | null }) {
   const [filter, setFilter] = useState<string>('全部')
   const [customDays, setCustomDays] = useState(7)
   const [view, setView] = useState<View>('gallery')
   const [draft, setDraft] = useState<DietPlan | null>(null)
   const [dayIndex, setDayIndex] = useState(0)
+  const [awaitingFocus, setAwaitingFocus] = useState(focusDay != null)
+  const focusRef = useRef(focusDay)
+  const dayStripRef = useRef<HTMLDivElement>(null)
   const [context, setContext] = useState<FoodContext | null>(null)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<DietFood | null>(null)
@@ -60,10 +63,23 @@ export function PlanScreen({ profile }: { profile: Profile }) {
         setFeaturedIds(catalog.featuredIds)
         setRun(active)
         setMessage('')
+        const day = focusRef.current
+        focusRef.current = null
+        if (day != null && active) {
+          const source = active.plan
+          const cover = source.image || catalog.plans.find((item) => item.id === source.id)?.image || ''
+          setDraft(cloneDietPlan(cover === source.image ? source : { ...source, image: cover }))
+          setFollowsRun(true)
+          const last = Math.max(0, source.meals.length - 1)
+          setDayIndex(Math.min(Math.max(0, day), last))
+          setView('detail')
+        }
+        setAwaitingFocus(false)
       } catch (e) {
         if (!alive) return
         setMessage(e instanceof Error ? e.message : '读取计划目录失败')
         setTemplates([])
+        setAwaitingFocus(false)
       } finally {
         if (alive) setLoading(false)
       }
@@ -73,6 +89,15 @@ export function PlanScreen({ profile }: { profile: Profile }) {
 
   const { featured, more } = dietPlanGallery(templates ?? [], featuredIds, filter)
   const showFeatured = filter === '全部'
+
+  useLayoutEffect(() => {
+    if (view !== 'detail') return
+    const strip = dayStripRef.current
+    const selected = strip?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (!strip || !selected) return
+    const left = selected.offsetLeft - strip.clientWidth / 2 + selected.clientWidth / 2
+    strip.scrollLeft = Math.max(0, left)
+  }, [view, dayIndex])
 
   function openPlan(plan: DietPlan) {
     const active = Boolean(run && run.plan.id === plan.id)
@@ -214,6 +239,8 @@ export function PlanScreen({ profile }: { profile: Profile }) {
     const calorieGap = dietPlanCalorieGapNote(draft.daily, foodDaily)
     const budgetNote = dietPlanProfileBudgetNote(draft.daily, profile.daily_calorie_target)
     const running = followsRun && run != null
+    const todayPlaced = running && run ? dietPlanDayIndex(run.startedOn, todayKey(), draft.days) : null
+    const todayIndex = todayPlaced?.state === 'active' ? todayPlaced.index : null
     return (
       <div className="page plan-detail-page">
         <div className="plan-detail-cover">
@@ -249,13 +276,15 @@ export function PlanScreen({ profile }: { profile: Profile }) {
             </button>
           )}
         </div>
-        <div className="plan-days" role="tablist">
+        {todayIndex != null && <p className="plan-run-day">执行中：第 {todayIndex + 1} / {draft.days} 天</p>}
+        <div className="plan-days" role="tablist" ref={dayStripRef}>
           {draft.meals.map((_, index) => {
             const mark = draft.marks.length ? draft.marks[index % draft.marks.length] : null
             return (
               <button type="button" role="tab" aria-selected={dayIndex === index} className={dayIndex === index ? 'is-on' : ''} key={index} onClick={() => setDayIndex(index)}>
                 <span>Day</span>
                 <strong>{index + 1}</strong>
+                {index === todayIndex ? <em className="plan-day-today">今天</em> : null}
                 {mark ? <em>{mark}</em> : null}
               </button>
             )
@@ -319,6 +348,14 @@ export function PlanScreen({ profile }: { profile: Profile }) {
   }
 
   const runBudgetNote = run ? dietPlanProfileBudgetNote(run.plan.daily, profile.daily_calorie_target) : null
+  if (awaitingFocus) {
+    return (
+      <div className="page plan-page">
+        <div className="page-top" />
+        <p className="hint">正在打开这一天…</p>
+      </div>
+    )
+  }
   return (
     <div className="page plan-page">
       <div className="page-top" />

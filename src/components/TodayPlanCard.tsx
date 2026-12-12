@@ -12,7 +12,7 @@ interface TodayPlanCardProps {
   logDate: string
   entries: MealEntry[]
   onLogged: () => void
-  onOpenPlan: () => void
+  onOpenPlan: (dayIndex: number) => void
   budgetKcal?: number | null
 }
 
@@ -108,7 +108,7 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPl
         )
       })}
       <p className="hint">记入后才算今天吃过。食材热量来自计划食物库，不会改你的每日预算。</p>
-      <button type="button" className="btn-text" onClick={onOpenPlan}>查看计划</button>
+      <button type="button" className="btn-text" onClick={() => onOpenPlan(placed.index)}>查看计划</button>
       {error && <div className="notice err">{error}</div>}
       </div>
     </div>
