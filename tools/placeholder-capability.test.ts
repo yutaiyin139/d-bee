@@ -148,6 +148,7 @@ const CAPABILITIES = [
   'isWechatLoginAvailable', // 主端微信登录（营业执照办理中，恒 false → 入口隐藏）
   'XPAY_SALE_ENABLED',      // mini + Web 虚拟支付售卖（构建期，默认 false）
   'APPPAY_SALE_ENABLED',    // Web 引导去 App 购买 / Android 支付按钮（构建期，默认 false）
+  'ALIPAY_SALE_ENABLED',    // 主端支付宝售卖开关（构建期，默认 false；资质未办 → 入口隐藏）
 ] as const
 
 /**

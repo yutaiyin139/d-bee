@@ -218,8 +218,8 @@ describe('首次登录与改目标接线（主端 = Web/iOS/Android 共用）', 
     expect(MY_PAGE_LIST_ITEMS[0].label).toBe(HEALTH_PLAN_TITLE)
   })
 
-  it('底部导航仍为三项', () => {
-    expect((APP().match(/aria-current=\{tab ===/g) ?? []).length).toBe(3)
+  it('底部导航仍为四项（today / plan / report / me）', () => {
+    expect((APP().match(/aria-current=\{tab ===/g) ?? []).length).toBe(4)
   })
 
   it('主端方案组件被 App 与我的页共同复用', () => {

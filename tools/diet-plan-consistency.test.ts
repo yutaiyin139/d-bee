@@ -4,8 +4,8 @@ import { HEALTH_PLAN_CHANGE_WONT } from '@dbee/shared'
 import {
   DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, customDietFoodIds, dietDayTotals, dietEditorStops,
   dietEditorToServeQty, dietEditorUnits, dietFoodById, dietFoodPortion, dietFoods, dietLine, dietPlanById,
-  dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanProfileBudgetNote,
-  dietPlanTemplates, dietServeMeasure, rescaleDietPlanToBudget,
+  dietPlanCanStart, dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanPauseDayIndex, dietPlanProfileBudgetNote,
+  dietPlanResumeStartOn, dietPlanTemplates, dietServeMeasure, rescaleDietPlanToBudget,
   dietServeQtyToShown,
 } from '@dbee/shared'
 
@@ -181,6 +181,35 @@ describe('饮食计划目录', () => {
     expect(dietPlanDayIndex('2026-11-01', '2026-10-30', 7)?.state).toBe('before')
   })
 
+  it('暂停记下当天的 0-based 天序号', () => {
+    expect(dietPlanPauseDayIndex('2026-11-01', '2026-11-03', 7)).toBe(2)
+  })
+
+  it('暂停第 1 天记下 0', () => {
+    expect(dietPlanPauseDayIndex('2026-11-01', '2026-11-01', 7)).toBe(0)
+  })
+
+  it('到期后不暂停返回 null', () => {
+    expect(dietPlanPauseDayIndex('2026-11-01', '2026-11-20', 7)).toBeNull()
+  })
+
+  it('恢复把开始日平移到恢复当天仍是第 N 天', () => {
+    expect(dietPlanResumeStartOn('2026-12-20', 2)).toBe('2026-12-18')
+  })
+
+  it('恢复第 1 天时开始日就是当天', () => {
+    expect(dietPlanResumeStartOn('2026-12-20', 0)).toBe('2026-12-20')
+  })
+
+  it('平移跨月也正确', () => {
+    expect(dietPlanResumeStartOn('2026-12-03', 5)).toBe('2026-11-28')
+  })
+
+  it('非法暂停天数返回 null', () => {
+    expect(dietPlanResumeStartOn('2026-12-20', -1)).toBeNull()
+    expect(dietPlanResumeStartOn('2026-12-20', 1.5)).toBeNull()
+  })
+
   it('食谱热量和体重方案差得开才提示，30 千卡以内视为同一档', () => {
     expect(dietPlanProfileBudgetNote(1600, 2000)).toContain('2000')
     expect(dietPlanProfileBudgetNote(1600, 1620)).toBeNull()
@@ -217,5 +246,30 @@ describe('饮食计划目录', () => {
     expect(pages.slice(0, 2).every((text) => text.includes('执行中：第 ') && text.includes('plan-day-today') && text.includes('今天'))).toBe(true)
     expect(pages[0].includes('focusDay') && pages[1].includes('takeOpenPlanDay')).toBe(true)
     expect(HEALTH_PLAN_CHANGE_WONT).toContain('正在执行的参考食谱')
+  })
+})
+
+describe('计划数量上限（同时最多 2 份未结束）', () => {
+  it('暂停模式：已有 2 份时禁止开始（会挤成 3 份）', () => {
+    expect(dietPlanCanStart(0, 'pause')).toBe(true)
+    expect(dietPlanCanStart(1, 'pause')).toBe(true)
+    expect(dietPlanCanStart(2, 'pause')).toBe(false)
+    expect(dietPlanCanStart(3, 'pause')).toBe(false)
+  })
+
+  it('结束模式：结束旧 active 释放名额，已有 2 份仍可开始（持平），3 份才禁止', () => {
+    expect(dietPlanCanStart(0, 'end')).toBe(true)
+    expect(dietPlanCanStart(1, 'end')).toBe(true)
+    expect(dietPlanCanStart(2, 'end')).toBe(true)
+    expect(dietPlanCanStart(3, 'end')).toBe(false)
+  })
+
+  it('上限常量是 2，两端数据层都走同一纯函数判断', () => {
+    const remote = [
+      'src/lib/dietPlanRemote.ts',
+      'mini/src/lib/dietPlanRemote.ts',
+    ].map((path) => readFileSync(path, 'utf8'))
+    expect(remote.every((text) => text.includes('dietPlanCanStart') && text.includes('countOpenRuns'))).toBe(true)
+    expect(remote.every((text) => text.includes('同时最多保留 2 份计划'))).toBe(true)
   })
 })

@@ -93,6 +93,9 @@ interface LogSheetProps {
   budgetText?: string
   /** 打开蜜糖积分中心（额度用尽、有积分时的兑换引导入口） */
   onOpenInviteCenter?: () => void
+  /** 仅供本地预览/商店截图：预置一次「AI 拍照识别」的结果，免于真调相机与模型。
+   *  默认不传，正式运行行为不变。 */
+  seed?: DetectedFood[]
 }
 
 let keySeq = 0
@@ -364,7 +367,7 @@ function MealCheckup({ items }: { items: DraftItem[] }) {
   )
 }
 
-export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budgetText, onOpenInviteCenter }: LogSheetProps) {
+export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budgetText, onOpenInviteCenter, seed }: LogSheetProps) {
   const { claimAiQuota, refundAiQuota, aiRemaining, openPaywall, pro } = usePlan()
   // 弹层无障碍（焦点圈定/Escape/焦点归还）；handleClose 为函数声明已提升，可在此引用
   const { dialogRef, closeRef } = useModalA11y(handleClose)
@@ -372,7 +375,9 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
   const [aiConsentOpen, setAiConsentOpen] = useState(false)
   const [mode, setMode] = useState<Mode>('photo')
   const [meal, setMeal] = useState<MealType>(initialMeal)
-  const [items, setItems] = useState<DraftItem[]>([])
+  const [items, setItems] = useState<DraftItem[]>(() =>
+    (seed ?? []).map((d) => toDraft(d, 'photo')),
+  )
   const [busy, setBusy] = useState(false)
   // 相机正在打开：iOS 首次有系统授权弹窗 + 相机冷启动，期间必须给即时反馈并防连点，
   // 否则连点会重复 present UIImagePickerController（首次尤其容易卡住）。

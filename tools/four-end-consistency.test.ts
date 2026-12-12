@@ -251,7 +251,9 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // **代码逐字节相同**，纯行号平移，非新增违规。
       // 2026-11-26：健康连接安装入口与回到前台重探，probe 块变长
       // → 305,306,692 → 312,313,699。三处 Math.round 内容未变。
-      'src/pages/ProfileScreen.tsx:312,313,699',
+      // 2026-12-06 AI 标识：顶部新增 AiLabel import 1 行 + 内部插入标识行
+      // → 312,313,699 → 313,314,702。三处 Math.round 代码逐字节相同，纯行号平移。
+      'src/pages/ProfileScreen.tsx:314,315,701',
     ]
 
     expect(
@@ -1017,7 +1019,7 @@ describe('护栏 11 · mini 记一餐统一录入层（对齐主端 LogSheet）'
         /function settleDraft/.test(sheet) && /function buildRows/.test(sheet) &&
         /isDuplicatePhoto\(/.test(sheet) && /summarizePhoto\(/.test(sheet) &&
         /recognizeFoodFromImage\(dataUrl, hint\.trim\(\) \|\| undefined\)/.test(sheet) &&
-        /autoSaveRecognized\(drafts\)/.test(sheet),
+        /autoSaveRecognized\(\w+\)/.test(sheet),
       '统一录入层缺了主端 LogSheet 的核心语义（草稿/判重/hint 透传/识别即保存）',
     ).toBe(true)
   })

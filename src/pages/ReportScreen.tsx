@@ -34,7 +34,7 @@ const RANGES = [
   { days: 30, label: '近 30 天' },
 ]
 
-const STREAK_WINDOW_DAYS = 185
+const STREAK_WINDOW_DAYS = 65
 
 interface ReportCache {
   today: string
@@ -203,6 +203,11 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     }
     setError('')
     const span = cached?.mealSpan && cached.mealSpan >= FREE_REPORT_DAYS ? cached.mealSpan : FREE_REPORT_DAYS
+    // 有当日缓存时直接复用，不再发 loadSpan 重复请求（切 tab 秒开）
+    if (cached) {
+      void ensureExtras().catch(() => {})
+      return
+    }
     void loadSpan(span)
       .catch((e) => {
         if (alive && !cached) setError(errText(e, '加载报告失败'))

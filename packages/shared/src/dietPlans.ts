@@ -2,7 +2,7 @@
  * 饮食计划目录。84 份模板来自原型，食材与依据不在这里改写。
  * 页面上的「食材合计」只按食物库逐项相加，不把模板标注热量当成已经吃到的数。
  */
-import { diffDateKeys } from './datefmt'
+import { diffDateKeys, shiftDateKey } from './datefmt'
 import { DIET_FOODS, DIET_PLAN_TEMPLATES } from './dietPlanCatalog'
 import { DIET_PLAN_COVERS } from './dietPlanCovers'
 
@@ -457,8 +457,13 @@ export function dietPlanDayIndex(startedOn: string, date: string, days: number):
   return { index: diff, state: 'active' }
 }
 
+export type DietPlanRunStatus = 'active' | 'paused' | 'ended'
+
 export interface DietPlanRun {
+  id: number
   startedOn: string
+  status: DietPlanRunStatus
+  pausedDayIndex?: number | null
   plan: DietPlan
 }
 
@@ -475,6 +480,38 @@ export function parseDietPlanRun(raw: string | null | undefined): DietPlanRun | 
   } catch {
     return null
   }
+}
+
+/**
+ * 暂停时记下的天序号：当天处于计划第几天（0-based）。
+ * 已到期（第 days 天之后）返回 null，调用方应直接结束而非暂停。
+ */
+export function dietPlanPauseDayIndex(startedOn: string, date: string, days: number): number | null {
+  const placed = dietPlanDayIndex(startedOn, date, days)
+  if (!placed || placed.state !== 'active') return null
+  return placed.index
+}
+
+/**
+ * 恢复时平移开始日，使恢复当天仍是暂停时的第 N 天：startedOn' = today - pausedDayIndex。
+ * 非法输入返回 null。
+ */
+export function dietPlanResumeStartOn(today: string, pausedDayIndex: number): string | null {
+  if (!Number.isInteger(pausedDayIndex) || pausedDayIndex < 0) return null
+  return shiftDateKey(today, -pausedDayIndex)
+}
+
+/** 同时最多保留的未结束计划数（active + paused）。启动第 3 份前须先结束一份。 */
+export const DIET_PLAN_OPEN_LIMIT = 2
+
+/**
+ * 判断能否开始一份新计划。
+ * - mode='pause'：旧 active 被挤成 paused（名额 +1），故 openCount 必须 < LIMIT；
+ * - mode='end'：旧 active 被结束（名额 -1 再 +1，持平），故 openCount 必须 ≤ LIMIT。
+ */
+export function dietPlanCanStart(openCount: number, mode: 'pause' | 'end'): boolean {
+  if (mode === 'pause') return openCount < DIET_PLAN_OPEN_LIMIT
+  return openCount <= DIET_PLAN_OPEN_LIMIT
 }
 
 export function serializeDietPlanRun(run: DietPlanRun): string {

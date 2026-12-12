@@ -204,6 +204,13 @@
           function (e) {
             var t = e && e.target
             if (t && t !== window && (t.src || t.href)) {
+              // 🔴 2026-12-12 修复：<img> 加载失败是**瞬时/可恢复**的（网络抖动、
+              //    封面图偶发 404），且业务组件（FoodThumb、PlanCard 封面等）已有
+              //    onError 兜底降级。若把它升级为整页「运行期异常」红横幅，会拿
+              //    一张偶发加载失败的图片把**完全可用**的 App 顶部盖红，且 fired
+              //    一次性锁会吞掉后续真正的致命错误。故 img 只降级静默，只有
+              //    script/css（真正会导致白屏/样式缺失的）才值得报。
+              if (t.tagName && String(t.tagName).toLowerCase() === 'img') return
               show('资源加载失败', (t.tagName || '?') + ' → ' + (t.src || t.href))
             }
           },

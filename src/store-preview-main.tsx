@@ -3,13 +3,17 @@ import { createRoot } from 'react-dom/client'
 import { cloud } from './cloud'
 import { IconChart, IconMe, IconPlan, IconToday } from './components/Icons'
 import { Dashboard } from './pages/Dashboard'
+import { CoachSheet } from './pages/CoachSheet'
 import { LogSheet } from './pages/LogSheet'
 import { PaywallSheet } from './pages/PaywallSheet'
+import { PlanScreen } from './pages/PlanScreen'
 import { ProfileScreen } from './pages/ProfileScreen'
 import { ReportScreen } from './pages/ReportScreen'
 import { PlanProvider, usePlan } from './state/plan'
 import type { DocId } from './content/legal'
-import { DEMO_PROFILE, mockFrom, type Chain } from './preview-mock'
+import type { CoachContext } from './lib/ai'
+import type { DetectedFood } from './types'
+import { DEMO, DEMO_PROFILE, mockFrom, type Chain } from './preview-mock'
 import './styles.css'
 
 /**
@@ -32,6 +36,24 @@ const FULL_WIDTH = params.get('full') === '1'
 // 拦截数据库访问；auth 保持真实（未登录时不会发请求）
 ;(cloud.database as unknown as { from: (t: string) => Chain }).from = mockFrom
 
+/**
+ * 报告页走 RPC `list_meals_between`（不是 db.from），只 mock 数据库会拿到
+ * 「未登录或登录已过期」——这种截图不能提交。这里把该 RPC 接到同一份演示数据。
+ */
+;(cloud.database as unknown as {
+  rpc: (name: string, params: Record<string, unknown>) => PromiseLike<{ data: unknown; error: null }>
+}).rpc = (name: string, params: Record<string, unknown>) => {
+  if (name === 'list_meals_between') {
+    const start = String(params.p_start ?? '')
+    const end = String(params.p_end ?? '')
+    const rows = (DEMO.meal_entries ?? []).filter(
+      (r) => String(r.log_date) >= start && String(r.log_date) <= end,
+    )
+    return Promise.resolve({ data: rows, error: null })
+  }
+  return Promise.resolve({ data: [], error: null })
+}
+
 const noop = () => undefined
 const openLegal = (_id: DocId) => undefined
 
@@ -52,7 +74,7 @@ function AutoOpenPaywall({ reason }: { reason: string }) {
 }
 
 /** 「记一餐」抽屉：直接渲染 LogSheet，不经过 Dashboard 的点击流程 */
-function LogScreen() {
+function LogScreen({ seed }: { seed?: DetectedFood[] }) {
   const today = new Date()
   const logDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
     today.getDate(),
@@ -63,11 +85,46 @@ function LogScreen() {
       initialMeal="lunch"
       budget={520}
       budgetText="今天还剩 520 千卡，这一餐建议控制在 520 千卡以内"
+      seed={seed}
       onClose={noop}
       onSaved={noop}
     />
   )
 }
+
+/**
+ * 「识别页」预置结果：一次餐盘识别的典型输出。
+ * 刻意不带 confidence —— 餐盘识别本来就没有置信度（只有包装识别有），
+ * 带上反而会渲染出「营养表识别较可靠」这种错位文案。
+ */
+const SEED_PHOTO: DetectedFood[] = [
+  { food_name: '香煎鸡胸肉', quantity_text: '1 份（约 150g）', grams: 150, calories: 200, protein_g: 30, carb_g: 0, fat_g: 7.5, health_score: 92 },
+  { food_name: '糙米饭', quantity_text: '1 碗（约 180g）', grams: 180, calories: 215, protein_g: 5, carb_g: 45, fat_g: 1.7, health_score: 84 },
+  { food_name: '清炒西兰花', quantity_text: '1 小盘（约 120g）', grams: 120, calories: 65, protein_g: 3.6, carb_g: 6, fat_g: 3.2, health_score: 88 },
+]
+
+/** 传给 AI 助手的实时状态（与 Dashboard 的 coachCtx 同构，数值取自演示数据） */
+const COACH_CTX: CoachContext = {
+  goal: 'lose',
+  targetKcal: 1520,
+  eatenKcal: 1120,
+  burnedKcal: 264,
+  proteinTarget: 99,
+  proteinEaten: 71,
+  waterMl: 750,
+  waterTarget: 1760,
+  topFoods: ['油条', '全麦面包', '鸡胸肉（熟）', '藜麦饭（熟）', '薯片'],
+  barriers: [],
+}
+
+/** 「AI 页」预置一段已完成的问答（数值与 COACH_CTX 自洽，不调模型） */
+const SEED_COACH = [
+  { role: 'user' as const, text: '晚上十点有点饿，能吃点什么？' },
+  {
+    role: 'coach' as const,
+    text: '你今天已摄入约 1120 千卡，目标 1520 千卡，还剩约 400 千卡；蛋白质 71g，距目标 99g 还差 28g，所以优先补蛋白。建议无糖希腊酸奶 150g（约 90 千卡、蛋白质 15g）配一小把蓝莓（约 45 千卡），饱腹感好、也不影响入睡。今晚尽量避开薯片、饼干这类高油零食 —— 你早餐的油条已经占了 13g 脂肪。',
+  },
+]
 
 function Screen() {
   switch (SCREEN) {
@@ -89,6 +146,22 @@ function Screen() {
         <>
           <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} onOpenReport={() => undefined} />
           <LogScreen />
+        </>
+      )
+    case 'plan':
+      return <PlanScreen profile={DEMO_PROFILE} />
+    case 'scan':
+      return (
+        <>
+          <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} />
+          <LogScreen seed={SEED_PHOTO} />
+        </>
+      )
+    case 'coach':
+      return (
+        <>
+          <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} />
+          <CoachSheet ctx={COACH_CTX} seed={SEED_COACH} onClose={noop} />
         </>
       )
     case 'paywall':
@@ -134,7 +207,10 @@ function Tabbar({ active }: { active: TabKey }) {
 const TAB_OF: Record<string, TabKey> = {
   today: 'today',
   log: 'today',
+  scan: 'today',
+  coach: 'today',
   paywall: 'today',
+  plan: 'plan',
   report: 'report',
   me: 'me',
 }

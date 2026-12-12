@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietPlanProfileBudgetNote, dietSlotItems,
+  DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietPlanProfileBudgetNote, dietSlotItems, roundTo,
   type DietFood, type DietMealSlot, type DietPlanRun,
 } from '@dbee/shared'
 import { insertMeals } from '../lib/api'
@@ -36,6 +36,7 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPl
   const totals = dietDayTotals(day, foods)
   const note = `第 ${placed.index + 1} / ${run.plan.days} 天`
   const budgetNote = dietPlanProfileBudgetNote(run.plan.daily, budgetKcal)
+  const loggedKcal = entries.reduce((sum, entry) => sum + (entry.calories || 0), 0)
 
   async function logSlot(slot: DietMealSlot) {
     const items = dietSlotItems(day, slot).map((item) => dietLine(item, foods)).filter((line) => line != null)
@@ -50,9 +51,9 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPl
         quantity_text: line.amount,
         grams: line.grams,
         calories: line.kcal,
-        protein_g: Math.round(line.protein * 10) / 10,
-        carb_g: Math.round(line.carbs * 10) / 10,
-        fat_g: Math.round(line.fat * 10) / 10,
+        protein_g: roundTo(line.protein, 1),
+        carb_g: roundTo(line.carbs, 1),
+        fat_g: roundTo(line.fat, 1),
         source: 'manual',
         ai_note: DIET_PLAN_FROM_NOTE,
       })))
@@ -68,9 +69,10 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, onOpenPl
     <div className="card plan-today">
       <div className="plan-today-head">
         <div>
-          <div className="plan-kicker">正在执行</div>
+          <div className="plan-kicker">今日参考食谱</div>
           <strong>{run.plan.title}</strong>
-          <div className="hint">{note} · 食材合计 {totals.kcal} 千卡</div>
+          <div className="hint">{note} · 计划参考 {totals.kcal} 千卡</div>
+          <div className="hint">今日已记 {loggedKcal} 千卡 · 参考即可，不必照吃</div>
           {budgetNote && <div className="hint">{budgetNote}</div>}
           {budgetNote && run.plan.id === 'custom' && <div className="hint">打开计划后可以按新预算重排，已经记入的饮食不变。</div>}
         </div>

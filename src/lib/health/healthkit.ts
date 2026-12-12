@@ -21,7 +21,7 @@ import {
   type HealthAuthResult,
   type HealthSyncData,
 } from './types'
-import type { SmartDeviceSample } from '@dbee/shared'
+import { roundTo, type SmartDeviceSample } from '@dbee/shared'
 
 /** dbee-health 原生插件的最小接口 */
 interface HealthPlugin {
@@ -142,7 +142,7 @@ export async function fetchTodayHealth(): Promise<HealthSyncData> {
 function numOrNull(v: unknown): number | null {
   const n = typeof v === 'number' ? v : Number(v)
   if (!Number.isFinite(n) || n < 0) return null
-  return Math.round(n * 10) / 10
+  return roundTo(n, 1)
 }
 
 /** Apple 健康里的设备读数。旧插件没有该方法时返回 null。 */

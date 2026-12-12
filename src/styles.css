@@ -3382,14 +3382,38 @@ button.week-card {
 .plan-wheel-item { height: 44px; width: 100%; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; color: #4e463c; font-size: 16px; font-variant-numeric: tabular-nums; }
 .plan-wheel-item.is-on { color: #2a2723; font-size: 22px; font-weight: 800; }
 .plan-cta:disabled { opacity: .4; }
+.plan-running, .plan-paused { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan-running-main, .plan-paused-main { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; padding: 0; cursor: pointer; color: inherit; }
+/* 暂停/恢复按钮：纯文字链接在移动端点击热区过小（button 全局 padding:0），
+   补最小可点区域，保证 iOS 上一指能点中。 */
+.plan-running > .btn-text, .plan-paused > .btn-text { flex: 0 0 auto; min-height: 40px; min-width: 64px; padding: 8px 12px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+.plan-running-main strong, .plan-paused-main strong { display: block; margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
+.plan-running-main .hint, .plan-paused-main .hint { display: block; margin: 0 0 4px; color: var(--ink-3); font-size: 13px; line-height: 1.6; font-weight: 400; }
+.plan-cta-row { position: fixed; z-index: 25; left: 50%; transform: translateX(-50%); bottom: calc(74px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom))); width: min(calc(100% - 36px), 444px); display: flex; gap: 10px; }
+.plan-cta-row .plan-cta { position: static; transform: none; width: auto; flex: 1; box-shadow: none; }
+.plan-cta-row .plan-cta.is-secondary { background: var(--surface); color: var(--ink); box-shadow: none; border: 1px solid var(--line); }
+.plan-confirm-mask { position: fixed; z-index: 60; inset: 0; background: rgba(20, 18, 15, .45); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.plan-confirm { width: min(100%, 360px); background: var(--surface); border-radius: 18px; padding: 22px 18px; display: flex; flex-direction: column; gap: 12px; }
+.plan-confirm h2 { margin: 0; font-size: 18px; }
+.plan-confirm .hint { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.6; }
+.plan-confirm .btn { width: 100%; }
+.plan-confirm .btn-text { width: 100%; }
 .plan-qty { margin-top: 12px; }
 .plan-qty-row { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
 .plan-qty-row button { width: 36px; height: 36px; border-radius: 10px; background: var(--honey-soft, #faeeda); }
 .plan-today { margin-bottom: 14px; }
 .plan-today-head { position: relative; align-items: flex-start; padding-right: 78px; }
+/* 今日参考食谱卡片的说明文字与「正在执行/已暂停」卡片对齐（13px 弱化灰），
+   否则 .hint 无全局定义、落到 body 默认 15px 深色，字体风格与其它卡片不一致。 */
+.plan-today .hint { display: block; margin: 0 0 4px; color: var(--ink-3); font-size: 13px; line-height: 1.6; font-weight: 400; }
+/* 今日卡标题与其它计划卡（.plan-card/.plan-running strong）对齐 18px。 */
+.plan-today-head strong { display: block; margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
 .plan-today-head .checkup-toggle { top: 0; }
 .plan-today-meal { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .plan-today-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; color: var(--ink-2, #5c564e); }
+/* 「记入这一餐」「查看计划」是首屏高频操作，纯文字热区过小；只加最小透明热区，不改变文字外观 */
+.plan-today-meal-head .btn-text { flex: 0 0 auto; min-height: 36px; min-width: 44px; padding: 4px 8px; display: inline-flex; align-items: center; justify-content: center; }
+.checkup-detail > .btn-text { min-height: 36px; padding: 8px 4px; display: inline-flex; align-items: center; }
 .plan-food-pick.is-on { background: var(--honey-soft, #faeeda); border-radius: 10px; padding: 8px; }
 
 .meal-edit { margin-top: 8px; }

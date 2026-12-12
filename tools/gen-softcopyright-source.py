@@ -76,6 +76,16 @@ TAIL_ANCHOR_FILES = [
 SKIP_PATH_PATTERNS = [
     r"\.secrets", r"\.env", r"secret", r"credential", r"keystore",
     r"node_modules", r"[\\/]dist[\\/]", r"[\\/]build[\\/]", r"\.test\.", r"\.spec\.",
+    # 🔴 2026-12-06 新增：数据镜像/同步脚本整文件排除。
+    #    这三个文件内嵌真实用户数据（owner_id、年龄、活动量、饮食记录、饮水/运动日志），
+    #    其中 0002 由 db/gen-mirror-sql.py 自动生成、0030 明写「全量数据·云库实时导出」。
+    #    排除理由有三：① 属自动生成/一次性数据搬运脚本，不含独创性业务表达；
+    #    ② 会把个人信息带进公开存档的鉴别材料（隐私红线）；
+    #    ③ 超长数据行折行会撑破版式（曾致 61 页溢出，2026-12-06 实证）。
+    #    其余 migrations 均为手写 DDL/函数/RLS，正常保留（技术特点 4 的证据）。
+    r"[\\/]0002-mirror-to-local-pg\.sql$",
+    r"[\\/]0030-full-selfhost-mirror\.sql$",
+    r"[\\/]0036-data-sync-from-cloud\.sql$",
 ]
 # 行级过滤：疑似密钥行剔除（保留代码结构，只抹掉敏感值所在行）
 SKIP_LINE_PATTERNS = [
@@ -176,8 +186,13 @@ def pick_head_tail(lines: list[str], pages: int, per_page: int) -> tuple[list[st
 
 
 def add_field_page_number(paragraph) -> None:
-    """在段落中插入 Word PAGE 域（自动页码），格式「第 X 页」。"""
-    run = paragraph.add_run("第 ")
+    """在段落中插入 Word PAGE 域（自动页码）。
+
+    🔴 2026-12-12：对齐易版权官方源代码模板（用户提供的「源代码文档模板.pdf」）——
+    模板页眉格式为「软件名称+版本号（如易版权 V1.0） 2」，页码为**纯数字**，
+    不再写「第 X 页」。制表位右对齐使页码落在模板相同的右侧位置。
+    """
+    run = paragraph.add_run()
     fld_begin = run._r.makeelement(qn("w:fldChar"), {qn("w:fldCharType"): "begin"})
     instr = run._r.makeelement(qn("w:instrText"), {qn("xml:space"): "preserve"})
     instr.text = " PAGE "
@@ -186,11 +201,10 @@ def add_field_page_number(paragraph) -> None:
     r2.append(fld_begin)
     r2.append(instr)
     r2.append(fld_end)
-    paragraph.add_run(" 页")
 
 
 def make_doc(name: str, version: str, head: list[str], tail: list[str],
-             per_page: int, out_path: str, whole: bool) -> None:
+             per_page: int, out_path: str, whole: bool, line_pt: float = 11.2) -> None:
     doc = Document()
     sec = doc.sections[0]
     # A4 纵向，窄边距（留出装订线在左侧）
@@ -198,9 +212,8 @@ def make_doc(name: str, version: str, head: list[str], tail: list[str],
     sec.left_margin, sec.right_margin = Mm(25), Mm(15)
     sec.top_margin, sec.bottom_margin = Mm(18), Mm(15)
 
-    # ── 页眉：软件全称 + 版本号 居中；页码右上（同段落用制表位分开会复杂，
-    #    版权中心只要求「页眉标注软件全称与版本号」「右上角标页码」，
-    #    故页眉正中放全称+版本，页码放页眉右侧制表位）──
+    # ── 页眉：软件全称 + 版本号 左，纯数字页码右（对齐易版权官方模板
+    #    「软件名称+版本号（如易版权 V1.0） 2」的字面格式；版权中心规则第 4/11 条）──
     header = sec.header
     hp = header.paragraphs[0]
     hp.text = ""
@@ -208,7 +221,7 @@ def make_doc(name: str, version: str, head: list[str], tail: list[str],
     from docx.enum.text import WD_TAB_ALIGNMENT
     usable = sec.page_width - sec.left_margin - sec.right_margin
     hp.paragraph_format.tab_stops.add_tab_stop(usable, WD_TAB_ALIGNMENT.RIGHT)
-    r = hp.add_run(f"{name}{version}")
+    r = hp.add_run(f"{name} {version}")   # 全称 + 空格 + 版本号，与申请表/说明书逐字一致
     r.font.size = Pt(9)
     r.font.name = "宋体"
     r._element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
@@ -226,7 +239,7 @@ def make_doc(name: str, version: str, head: list[str], tail: list[str],
     pf = style.paragraph_format
     pf.space_before = Pt(0)
     pf.space_after = Pt(0)
-    pf.line_spacing = Pt(11.2)   # 50 行 × 11.2pt ≈ 560pt，落在 A4 可用高度内
+    pf.line_spacing = Pt(line_pt)   # 固定行距；超长行折行时靠它留出余量
 
     chunks: list[list[str]] = []
     seq = list(head) if whole else list(head) + list(tail)
@@ -257,13 +270,15 @@ def make_doc(name: str, version: str, head: list[str], tail: list[str],
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="软著源程序鉴别材料机械提取排版")
-    ap.add_argument("--name", default="自律蜜蜂饮食健康管理软件", help="软件全称（须与申请表逐字一致）")
+    ap.add_argument("--name", default="自律蜜蜂健康习惯追踪管理软件", help="软件全称（须与申请表逐字一致）")
     ap.add_argument("--version", default="V1.0", help="版本号（首次登记惯例 V1.0）")
     ap.add_argument("--scope", choices=["main", "all"], default="main",
                     help="main=主工程(src+server+shared+db)；all=另含小程序 mini/src")
     ap.add_argument("--pages", type=int, default=60, help="总页数（默认 60=前30+后30）")
     ap.add_argument("--per-page", type=int, default=50, help="每页行数（版权中心要求 ≥50）")
     ap.add_argument("--out", default=None, help="输出 docx 路径")
+    ap.add_argument("--line-pt", type=float, default=11.2,
+                    help="固定行距（pt）。超长代码行会折行，若实测页数超过 --pages，调小此值")
     ap.add_argument("--dry-run", action="store_true", help="只统计不生成")
     args = ap.parse_args()
 
@@ -300,11 +315,11 @@ def main() -> int:
 
     out = args.out or os.path.join(
         REPO, "docs", "软著材料", f"源程序鉴别材料-{args.name}{args.version}.docx")
-    make_doc(args.name, args.version, head, tail, args.per_page, out, whole)
+    make_doc(args.name, args.version, head, tail, args.per_page, out, whole, args.line_pt)
     print(f"\n✅ 已生成: {out}")
-    print(f"   页数: {total_pages}（页眉已标注「{args.name}{args.version}」+ 自动页码）")
+    print(f"   页数: {total_pages}（页眉「{args.name} {args.version}」+ 纯数字页码，对齐易版权模板）")
     print("   ⚠️ 提交前请人工核对：①每页 ≥50 行 ②页眉全称+版本号与申请表逐字一致")
-    print("      ③无凭据泄露 ④A4 纵向单面打印，右上角页码 1–60")
+    print("      ③无凭据泄露 ④A4 纵向单面打印，纯数字页码 1–60")
     return 0
 
 

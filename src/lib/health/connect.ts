@@ -27,7 +27,7 @@
 
 import { isAndroid } from '../platform'
 import { normalizeHealthStatus, type HealthAuthResult, type HealthSyncData } from './types'
-import type { SmartDeviceSample } from '@dbee/shared'
+import { roundTo, type SmartDeviceSample } from '@dbee/shared'
 
 /** dbee-health 原生插件的 Health Connect 接口（与厂商接口分离，互不干扰） */
 interface HealthConnectPlugin {
@@ -248,7 +248,7 @@ export async function requestHealthConnectAuthorization(): Promise<HealthAuthRes
 function numOrNull(v: unknown): number | null {
   const n = typeof v === 'number' ? v : Number(v)
   if (!Number.isFinite(n) || n < 0) return null
-  return Math.round(n * 10) / 10
+  return roundTo(n, 1)
 }
 
 /** 系统健康里的设备读数。插件没有这个方法时返回 null，调用方按「读不到」展示。 */

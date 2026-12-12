@@ -87,3 +87,15 @@
 .plan-wheel-item.is-on { color: #2a2723; font-size: 40px; font-weight: 800; }
 .bottom-space { height: 160px; }
 .btn { background: #f2a93b; color: #4a3208; border-radius: 24px; min-height: 88px; line-height: 88px; font-size: 30px; font-weight: 700; }
+.plan-running, .plan-paused { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.plan-running-main, .plan-paused-main { flex: 1; min-width: 0; }
+.plan-running > .plan-kicker, .plan-paused > .plan-kicker { flex-shrink: 0; }
+/* 暂停/恢复按钮：纯文字在移动端点击热区过小，补最小可点区域 */
+.plan-action { flex: 0 0 auto; min-width: 128px; min-height: 72px; padding: 12px 24px; border-radius: 20px; color: $honey-dark; font-size: 26px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.plan-cta-row { position: fixed; z-index: 25; left: 36px; right: 36px; bottom: calc(140px + env(safe-area-inset-bottom)); display: flex; gap: 16px; }
+.plan-cta-row .plan-cta { position: static; left: auto; right: auto; bottom: auto; flex: 1; }
+.plan-cta-row .plan-cta.is-secondary { background: #fff; color: #2a2723; border: 1px solid #e6b15c; }
+.plan-confirm { width: 100%; background: #fbf8f1; border-radius: 32px 32px 0 0; padding: 32px 36px calc(32px + env(safe-area-inset-bottom)); }
+.plan-confirm .btn { width: 100%; text-align: center; margin-top: 12px; }
+.plan-confirm .btn-ghost { background: #fff; color: #2a2723; border: 1px solid #e6b15c; }
+.plan-confirm .plan-kicker { text-align: center; }

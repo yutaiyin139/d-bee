@@ -1,4 +1,5 @@
 import type { MealEntry, Profile } from './types'
+import { DIET_FOOD_ROWS, DIET_PLAN_ROWS } from './preview-diet'
 
 /**
  * 演示数据与数据库 mock —— 供本地预览页与商店截图页共用。
@@ -53,6 +54,16 @@ export const DEMO: Record<string, Row[]> = {
   ],
   water_logs: [{ id: 1, log_date: T, amount_ml: 750 }],
   exercise_logs: [{ id: 1, log_date: T, name: '慢跑', minutes: 30, calories: 264 }],
+  // 近 30 天体重：报告页要画趋势线与目标预测；空表会只剩「数据不足」空卡。
+  weight_logs: [...Array(30)].map((_, i) => ({
+    id: i + 1,
+    log_date: dayKey(i - 29),
+    weight_kg: Number((58 - (2.8 / 29) * i).toFixed(1)),
+  })),
+  // 饮食计划目录：PlanScreen 走 dietPlanRemote 读这两张表，缺了就只能截到空画廊。
+  // 数据由 tools/gen-preview-diet.mjs 从 shared 的计划目录生成，列名与 DB 一致。
+  diet_foods: DIET_FOOD_ROWS,
+  diet_plan_templates: DIET_PLAN_ROWS,
 }
 
 export interface Chain extends PromiseLike<{ data: Row[]; error: null }> {

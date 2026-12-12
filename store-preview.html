@@ -9,8 +9,14 @@
       // 注入最小 Capacitor 桩，使 platformName() 返回 'ios'。
       // 目的：付费墙按 iOS 形态渲染（隐藏微信支付/支付宝/兑换码，显示「恢复购买」），
       // 否则截出来的图带第三方支付入口，会被 Apple 以 Guideline 3.1.1 拒审。
-      // 刻意不提供 Plugins.DbeeIap / DbeeHealth → 商品拉取与健康同步静默降级，
-      // 付费墙回退到硬编码价格（¥18 / ¥128 / ¥298），与 ASC 实际定价一致。
+      // 🔴 DbeeIap 桩：PaywallSheet 的 iOS 分支已改为「商店价拉不到就不展示数字、
+      // 购买按钮禁用」——旧版「回退硬编码价」已作废。若这里留空，截图会显示
+      // 「暂时无法获取 App Store 商品价格」且三档价格为「—」，不可提交 ASC。
+      // 故提供最小只读插件：只实现 getProducts（返回与 ASC 定价一致的本地化价），
+      // 其余方法存在但只用于通过 getPlugin 的完整性校验，截图流程不会调用。
+      function iapProduct(productId, title, price, description) {
+        return { productId: productId, title: title, description: description, price: price }
+      }
       window.Capacitor = {
         getPlatform: function () {
           return 'ios'
@@ -19,7 +25,34 @@
           return true
         },
         platform: 'ios',
-        Plugins: {},
+        Plugins: {
+          DbeeIap: {
+            getProducts: function () {
+              return Promise.resolve({
+                products: [
+                  iapProduct('dbee_pro_monthly', '自律蜜蜂 Pro 月度订阅', '¥18', '每月 18 元，随时可取消'),
+                  iapProduct('dbee_pro_yearly', '自律蜜蜂 Pro 年度订阅', '¥128', '每年 128 元，最划算'),
+                  iapProduct('dbee_lifetime', '自律蜜蜂 终身买断', '¥298', '一次买断，永久使用'),
+                ],
+              })
+            },
+            purchase: function () {
+              return Promise.resolve({ status: 'pending', productId: '' })
+            },
+            restore: function () {
+              return Promise.resolve({ transactions: [] })
+            },
+            getUnfinished: function () {
+              return Promise.resolve({ transactions: [] })
+            },
+            finishTransaction: function () {
+              return Promise.resolve({ finished: true })
+            },
+            addListener: function () {
+              return Promise.resolve({ remove: function () { return Promise.resolve() } })
+            },
+          },
+        },
       }
     </script>
   </head>

@@ -2,14 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   CUSTOM_DIET_COVER, buildCustomDietPlan, cloneDietPlan, customDietFoodIds, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietPlanCalorieGapNote, dietPlanDayIndex, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
+  dietPlanCalorieGapNote, dietPlanCanStart, dietPlanDayIndex, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
-  dietSearchFoods, dietSlotItems,
+  dietSearchFoods, dietSlotItems, roundTo,
   type DietFood, type DietMealSlot, type DietPlan, type DietPlanRun,
 } from '@dbee/shared'
 import { DIET_FOOD_PHOTOS } from '../lib/dietPhotoMatch'
-import { endDietRun, fetchActiveDietRun, fetchDietCatalog, saveDietRunSnapshot, startDietRun } from '../lib/dietPlanRemote'
+import { endDietRun, fetchActiveDietRun, fetchDietCatalog, fetchPausedRuns, pauseDietRun, resumeDietRun, saveDietRunSnapshot, startDietRun } from '../lib/dietPlanRemote'
 import { GOAL_LABELS, todayKey } from '../lib/nutrition'
 import type { Profile } from '../types'
 
@@ -39,8 +39,11 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
   const [templates, setTemplates] = useState<DietPlan[] | null>(null)
   const [featuredIds, setFeaturedIds] = useState<string[]>([])
   const [run, setRun] = useState<DietPlanRun | null>(null)
+  const [pausedRuns, setPausedRuns] = useState<DietPlanRun[]>([])
+  const [startConfirm, setStartConfirm] = useState<DietPlan | null>(null)
   const [followsRun, setFollowsRun] = useState(false)
   const [loading, setLoading] = useState(true)
+  const startingRef = useRef(false)
 
   useEffect(() => {
     const urls = [CUSTOM_DIET_COVER, ...customDietFoodIds().map((id) => `/food-covers/thumbs/${id}.jpg`)]
@@ -55,14 +58,15 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     let alive = true
     void (async () => {
       try {
-        const catalog = await fetchDietCatalog()
-        const active = await fetchActiveDietRun()
+        // 🔴 性能优化：目录与正在执行计划并行拉取，消除串行往返。
+        const [catalog, active] = await Promise.all([fetchDietCatalog(), fetchActiveDietRun()])
         if (!alive) return
         setFoods(catalog.foods)
         setTemplates(catalog.plans)
         setFeaturedIds(catalog.featuredIds)
         setRun(active)
         setMessage('')
+        void fetchPausedRuns().then((rows) => { if (alive) setPausedRuns(rows) }).catch(() => {})
         const day = focusRef.current
         focusRef.current = null
         if (day != null && active) {
@@ -145,20 +149,81 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
 
   function startPlan() {
     if (!draft) return
-    void startDietRun(draft).then((saved) => {
-      setRun(saved)
+    // 🔴 计划数量上限：同时最多 2 份未结束计划（执行中 + 已暂停）。
+    //    已满时提前提示，引导先结束一份，而不是点了三选一才报错。
+    const openCount = (run ? 1 : 0) + pausedRuns.length
+    if (!dietPlanCanStart(openCount, 'pause')) {
+      setMessage('同时最多保留 2 份计划。请先返回列表，结束一份（执行中或已暂停），再开始新的。')
+      return
+    }
+    if (run) {
+      setStartConfirm(draft)
+      return
+    }
+    void doStart(draft, 'pause')
+  }
+
+  // 从后端重拉 run + pausedRuns，保证前端状态与权威数据一致
+  async function refreshRuns() {
+    try {
+      const [active, paused] = await Promise.all([fetchActiveDietRun(), fetchPausedRuns()])
+      setRun(active)
+      setPausedRuns(paused)
+    } catch {
+      // 拉取失败时保留现有状态，不打断用户操作
+    }
+  }
+
+  function doStart(plan: DietPlan, mode: 'pause' | 'end') {
+    if (startingRef.current) return
+    startingRef.current = true
+    void startDietRun(plan, mode).then(async (saved) => {
+      startingRef.current = false
       setDraft(cloneDietPlan(saved.plan))
       setFollowsRun(true)
+      setStartConfirm(null)
       setMessage('已开始执行。今日页可以按这一天的食材记入，记入后才算吃过。')
-    }).catch((e) => setMessage(e instanceof Error ? e.message : '开始计划失败'))
+      // 开始执行可能把旧 active 挤成 paused，从后端重拉权威状态，避免前端漏同步
+      await refreshRuns()
+    }).catch((e) => {
+      startingRef.current = false
+      setMessage(e instanceof Error ? e.message : '开始计划失败')
+    })
   }
 
   function stopPlan() {
-    void endDietRun().then(() => {
+    const id = run?.id
+    void endDietRun(id).then(() => {
       setRun(null)
       setFollowsRun(false)
       setMessage('已结束这份计划。今天已经记入的饮食还在。')
     }).catch((e) => setMessage(e instanceof Error ? e.message : '结束计划失败'))
+  }
+
+  function pausePlan() {
+    if (!run) return
+    void pauseDietRun(run.id).then(() => {
+      setRun(null)
+      setFollowsRun(false)
+      setPausedRuns((rows) => [run, ...rows.filter((row) => row.id !== run.id)])
+      setMessage('已暂停这份计划。恢复时从今天继续，不跳天。')
+    }).catch((e) => setMessage(e instanceof Error ? e.message : '暂停计划失败'))
+  }
+
+  function resumePlan(id: number) {
+    if (startingRef.current) return
+    startingRef.current = true
+    void resumeDietRun(id).then(async (saved) => {
+      startingRef.current = false
+      setDraft(cloneDietPlan(saved.plan))
+      setFollowsRun(true)
+      setMessage('已恢复这份计划。')
+      // 恢复会把当前 active 挤成 paused，需从后端重拉权威状态，避免前端漏同步被挤下的计划
+      await refreshRuns()
+    }).catch((e) => {
+      startingRef.current = false
+      setMessage(e instanceof Error ? e.message : '恢复计划失败')
+    })
   }
 
   function openSearch(slot: DietMealSlot, index: number | null) {
@@ -340,9 +405,14 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         })}
         {message && <div className="notice ok">{message}</div>}
         <div className="plan-cta-space" />
-        <button type="button" className="plan-cta" onClick={running ? stopPlan : startPlan}>
-          {running ? '结束这份计划' : '开始执行'}
-        </button>
+        {running ? (
+          <div className="plan-cta-row">
+            <button type="button" className="plan-cta" onClick={pausePlan}>暂停这份计划</button>
+            <button type="button" className="plan-cta is-secondary" onClick={stopPlan}>结束这份计划</button>
+          </div>
+        ) : (
+          <button type="button" className="plan-cta" onClick={startPlan}>开始执行</button>
+        )}
       </div>
     )
   }
@@ -364,12 +434,34 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         <p>{loading ? '正在从账号读取计划目录…' : `数据库里 ${templates?.length ?? 0} 份食谱。热量按食物库逐项相加。`}</p>
       </div>
       {run && (
-        <button type="button" className="card plan-running" onClick={() => openPlan(run.plan)}>
-          <span className="plan-kicker">正在执行</span>
-          <strong>{run.plan.title}</strong>
-          <span className="hint">从 {run.startedOn} 开始 · 查看这一份</span>
-          {runBudgetNote && <span className="hint">{runBudgetNote}</span>}
-        </button>
+        <div className="card plan-running">
+          <button type="button" className="plan-running-main" onClick={() => openPlan(run.plan)}>
+            <span className="plan-kicker">正在执行</span>
+            <strong>{run.plan.title}</strong>
+            <span className="hint">从 {run.startedOn} 开始 · 查看这一份</span>
+            {runBudgetNote && <span className="hint">{runBudgetNote}</span>}
+          </button>
+          <button type="button" className="btn-text" onClick={pausePlan}>暂停</button>
+        </div>
+      )}
+      {pausedRuns.length > 0 && (
+        <>
+          <div className="section-title">已暂停<span className="hint">{pausedRuns.length} 份计划</span></div>
+          {pausedRuns.map((paused) => {
+            const placed = dietPlanDayIndex(paused.startedOn, todayKey(), paused.plan.days)
+            const dayLabel = placed && placed.state === 'active' ? placed.index + 1 : (paused.pausedDayIndex ?? 0) + 1
+            return (
+              <div className="card plan-paused" key={paused.id}>
+                <div className="plan-paused-main">
+                  <span className="plan-kicker">已暂停</span>
+                  <strong>{paused.plan.title}</strong>
+                  <span className="hint">已到第 {dayLabel} / {paused.plan.days} 天 · 恢复后从这天继续</span>
+                </div>
+                <button type="button" className="btn-text" onClick={() => resumePlan(paused.id)}>恢复</button>
+              </div>
+            )
+          })}
+        </>
       )}
       <div className="card plan-custom">
         <span className="plan-kicker">按你的热量预算</span>
@@ -400,6 +492,17 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         {templates != null && more.length === 0 && <div className="card hint">这个分类下没有计划。</div>}
         {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openTemplate(plan.id)} />)}
       </div>
+      {startConfirm && (
+        <div className="plan-confirm-mask" role="dialog" aria-modal="true" aria-label="开始新计划">
+          <div className="plan-confirm">
+            <h2>开始新的计划</h2>
+            <p className="hint">你正在执行「{run?.plan.title}」。开始新计划前，这份计划怎么处理？</p>
+            <button type="button" className="btn" onClick={() => doStart(startConfirm, 'pause')}>暂停当前并开始（推荐）</button>
+            <button type="button" className="btn btn-ghost" onClick={() => doStart(startConfirm, 'end')}>结束当前并开始</button>
+            <button type="button" className="btn-text" onClick={() => setStartConfirm(null)}>取消</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -450,7 +553,7 @@ function splitAmount(qty: number): { count: number; fraction: number } {
 }
 
 function formatTotal(value: number): string {
-  const rounded = Math.round(value * 100) / 100
+  const rounded = roundTo(value, 2)
   return Number.isInteger(rounded) ? String(rounded) : String(rounded)
 }
 
@@ -518,9 +621,9 @@ function FoodEditor({ food, qty, unit, confirmLabel, onQty, onUnit, onClose, onC
   const shown = count + fraction
   const serveQty = dietEditorToServeQty(food, shown, pickedUnit)
   const kcal = Math.round(food.kcal * serveQty)
-  const protein = Math.round(food.protein * serveQty * 10) / 10
-  const carbs = Math.round(food.carbs * serveQty * 10) / 10
-  const fat = Math.round(food.fat * serveQty * 10) / 10
+  const protein = roundTo(food.protein * serveQty, 1)
+  const carbs = roundTo(food.carbs * serveQty, 1)
+  const fat = roundTo(food.fat * serveQty, 1)
   const hint = dietEditorHint(food, pickedUnit)
 
   function pickUnit(index: number) {

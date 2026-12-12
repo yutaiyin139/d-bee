@@ -4,6 +4,7 @@ import { dietPlanTemplates } from '@dbee/shared'
 
 const sql = readFileSync(new URL('../db/migrations/0061-diet-plans.sql', import.meta.url), 'utf8')
 const coverSql = readFileSync(new URL('../db/migrations/0062-diet-plan-covers.sql', import.meta.url), 'utf8')
+const pauseSql = readFileSync(new URL('../db/migrations/0072-diet-plan-pause.sql', import.meta.url), 'utf8')
 
 describe('0061 饮食计划入库', () => {
   it('迁移要求正好 84 份计划，且每份都有依据', () => {
@@ -38,5 +39,21 @@ describe('0061 饮食计划入库', () => {
     expect(sql.includes('USING (owner_id = auth.uid())')).toBe(true)
     expect(sql.includes("CHECK (status IN ('active', 'ended'))")).toBe(true)
     expect(sql.includes('FOR DELETE')).toBe(false)
+  })
+})
+
+describe('0072 饮食计划暂停三态', () => {
+  it('status 枚举增加 paused', () => {
+    expect(pauseSql.includes("CHECK (status IN ('active', 'paused', 'ended'))")).toBe(true)
+    expect(pauseSql.includes('DROP CONSTRAINT diet_plan_runs_status_check')).toBe(true)
+  })
+
+  it('新增暂停天序号列，且不删旧列', () => {
+    expect(pauseSql.includes('ADD COLUMN IF NOT EXISTS paused_day_index integer')).toBe(true)
+  })
+
+  it('唯一索引仍只约束 active，未改为三态', () => {
+    expect(pauseSql.includes('DROP INDEX')).toBe(false)
+    expect(pauseSql.includes("WHERE status = 'active'")).toBe(false)
   })
 })

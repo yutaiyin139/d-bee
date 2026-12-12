@@ -13,6 +13,9 @@ import type { Profile } from '../types'
 interface CoachSheetProps {
   ctx: CoachContext
   onClose: () => void
+  /** 仅供本地预览/商店截图：预置一段已完成的问答，免于真调模型。
+   *  默认不传，正式运行行为不变。 */
+  seed?: Msg[]
 }
 
 interface Msg {
@@ -26,9 +29,9 @@ interface Msg {
 const COACH_RATE_LIMIT = 3
 const COACH_RATE_WINDOW_MS = 60 * 1000
 
-export function CoachSheet({ ctx, onClose }: CoachSheetProps) {
+export function CoachSheet({ ctx, onClose, seed }: CoachSheetProps) {
   const { pro } = usePlan()
-  const [messages, setMessages] = useState<Msg[]>([
+  const [messages, setMessages] = useState<Msg[]>(() => seed ?? [
     {
       role: 'coach',
       text: '我是 D-Bee 小蜜 🐝 说说你的问题，比如「晚上饿了吃什么」「奶茶和拿铁哪个更友好」，我会结合你今天的数据来答。',

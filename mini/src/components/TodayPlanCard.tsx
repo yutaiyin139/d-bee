@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import {
-  DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietPlanProfileBudgetNote, dietSlotItems,
+  DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietPlanProfileBudgetNote, dietSlotItems, roundTo,
   type DietFood, type DietMealSlot, type DietPlanRun,
 } from '@dbee/shared'
 import { insertMeals, type MealEntry } from '../lib/api'
@@ -39,6 +39,7 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKc
   const openIndex = placed.index
   const note = `第 ${openIndex + 1} / ${run.plan.days} 天`
   const budgetNote = dietPlanProfileBudgetNote(run.plan.daily, budgetKcal)
+  const loggedKcal = entries.reduce((sum, entry) => sum + (entry.calories || 0), 0)
 
   function openPlan() {
     stageOpenPlanDay(openIndex)
@@ -58,9 +59,9 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKc
         quantity_text: line.amount,
         grams: line.grams,
         calories: line.kcal,
-        protein_g: Math.round(line.protein * 10) / 10,
-        carb_g: Math.round(line.carbs * 10) / 10,
-        fat_g: Math.round(line.fat * 10) / 10,
+        protein_g: roundTo(line.protein, 1),
+        carb_g: roundTo(line.carbs, 1),
+        fat_g: roundTo(line.fat, 1),
         source: 'manual' as const,
         ai_note: DIET_PLAN_FROM_NOTE,
       })))
@@ -76,9 +77,10 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKc
     <View className='plan-today'>
       <View className='plan-today-head'>
         <View className='plan-today-copy'>
-          <Text className='plan-kicker'>正在执行</Text>
+          <Text className='plan-kicker'>今日参考食谱</Text>
           <Text className='plan-today-title'>{run.plan.title}</Text>
-          <Text className='plan-today-meta'>{note} · 食材合计 {totals.kcal} 千卡</Text>
+          <Text className='plan-today-meta'>{note} · 计划参考 {totals.kcal} 千卡</Text>
+          <Text className='plan-today-meta'>今日已记 {loggedKcal} 千卡 · 参考即可，不必照吃</Text>
           {budgetNote ? <Text className='plan-today-meta'>{budgetNote}</Text> : null}
           {budgetNote && run.plan.id === 'custom' ? <Text className='plan-today-meta'>打开计划后可以按新预算重排，已经记入的饮食不变。</Text> : null}
         </View>
