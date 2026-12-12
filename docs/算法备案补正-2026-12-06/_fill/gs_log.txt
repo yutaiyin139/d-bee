@@ -1,0 +1,8 @@
+目标文档： C:/Users/yuty/WorkBuddy/2026-10-13-09-29-42/zilv-mifeng/docs/算法备案补正-2026-12-06/_fill/_gs_test.docx
+  已填 r0 (name)  (t=2s)
+  已填 r1 (principle)  (t=6s)
+  已填 r2 (mechanism)  (t=13s)
+  已填 r3 (scene)  (t=19s)
+  已填 r4 (purpose)  (t=23s)
+  已填 r5 (publicity)  (t=26s)
+完成，总耗时=26s
