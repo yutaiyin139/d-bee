@@ -4,7 +4,7 @@ import { HEALTH_PLAN_CHANGE_WONT } from '@dbee/shared'
 import {
   DIET_PLAN_FEATURED_IDS, DIET_PLAN_FILTERS, buildCustomDietPlan, customDietFoodIds, dietDayTotals, dietEditorStops,
   dietEditorToServeQty, dietEditorUnits, dietFoodById, dietFoodPortion, dietFoods, dietLine, dietPlanById,
-  dietPlanCanStart, dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanMatches, dietPlanPauseDayIndex, dietPlanProfileBudgetNote,
+  dietPlanCanStart, dietPlanDayIndex, dietPlanFoodDaily, dietPlanGallery, dietPlanIsSame, dietPlanMatches, dietPlanPauseDayIndex, dietPlanProfileBudgetNote,
   dietPlanResumeStartOn, dietPlanTemplates, dietServeMeasure, rescaleDietPlanToBudget,
   dietServeQtyToShown,
 } from '@dbee/shared'
@@ -271,5 +271,26 @@ describe('计划数量上限（同时最多 2 份未结束）', () => {
     ].map((path) => readFileSync(path, 'utf8'))
     expect(remote.every((text) => text.includes('dietPlanCanStart') && text.includes('countOpenRuns'))).toBe(true)
     expect(remote.every((text) => text.includes('同时最多保留 2 份计划'))).toBe(true)
+  })
+})
+
+describe('不允许同时存在两份相同计划', () => {
+  it('模板计划按 id 判重；自定义计划同 id 但标题不同（天数/目标）判为不同', () => {
+    const a = { id: 'carb7', title: '碳水循环 · 7天' }
+    const b = { id: 'carb7', title: '碳水循环 · 7天' }
+    expect(dietPlanIsSame(a, b)).toBe(true)
+    expect(dietPlanIsSame(a, { id: 'carb7', title: '碳水循环 · 14天' })).toBe(false)
+    expect(dietPlanIsSame(a, { id: 'keto7', title: '碳水循环 · 7天' })).toBe(false)
+    const c1 = { id: 'custom', title: '减脂 · 7天参考食谱' }
+    const c2 = { id: 'custom', title: '减脂 · 7天参考食谱' }
+    const c3 = { id: 'custom', title: '减脂 · 14天参考食谱' }
+    expect(dietPlanIsSame(c1, c2)).toBe(true)
+    expect(dietPlanIsSame(c1, c3)).toBe(false)
+  })
+
+  it('两端开始计划前都调用 dietPlanIsSame 拦截重复计划', () => {
+    const pages = ['src/pages/PlanScreen.tsx', 'mini/src/pages/plan/plan.tsx'].map((path) => readFileSync(path, 'utf8'))
+    expect(pages.every((text) => text.includes('dietPlanIsSame') && text.includes('无需重复开始'))).toBe(true)
+    expect(pages.every((text) => text.includes('已经在「已暂停」里了'))).toBe(true)
   })
 })

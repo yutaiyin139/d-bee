@@ -4,7 +4,7 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import {
   DIET_FOOD_PHOTOS, DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   buildCustomDietPlan, cloneDietPlan, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietPlanCalorieGapNote, dietPlanCanStart, dietPlanDayIndex, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
+  dietPlanCalorieGapNote, dietPlanCanStart, dietPlanDayIndex, dietPlanIsSame, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems, roundTo,
@@ -192,6 +192,17 @@ export default function PlanPage() {
 
   function startPlan() {
     if (!draft) return
+    // 🔴 同一份计划不允许同时存在两份（执行中 + 已暂停各一份）。
+    //    典型误操作：计划被暂停后再次打开点「开始执行」→ 重新插一条 active，
+    //    与原来的 paused 记录并存，列表出现两份一模一样的计划。
+    if (run && dietPlanIsSame(run.plan, draft)) {
+      setMessage(`「${draft.title}」正在执行中，无需重复开始。`)
+      return
+    }
+    if (pausedRuns.some((row) => dietPlanIsSame(row.plan, draft))) {
+      setMessage(`「${draft.title}」已经在「已暂停」里了。返回列表点「恢复」继续，不要重复开始。`)
+      return
+    }
     // 🔴 计划数量上限：同时最多 2 份未结束计划（执行中 + 已暂停）。
     const openCount = (run ? 1 : 0) + pausedRuns.length
     if (!dietPlanCanStart(openCount, 'pause')) {
@@ -222,9 +233,13 @@ export default function PlanPage() {
     void startDietRun(plan, mode).then(async (saved) => {
       startingRef.current = false
       setDraft(cloneDietPlan(saved.plan))
+      // 先落地接口返回的权威记录，详情页立即切到「执行中」；refreshRuns 只做校正
+      setRun(saved)
       setFollowsRun(true)
       setStartConfirm(null)
       setMessage('已开始执行。今日页可以按这一天的食材记入，记入后才算吃过。')
+      // 开始完成后主动退回列表（上一个页面），不必再点一次返回（2026-12-13 用户反馈）
+      setView('gallery')
       await refreshRuns()
     }).catch((e) => {
       startingRef.current = false
@@ -237,6 +252,8 @@ export default function PlanPage() {
     void endDietRun(id).then(() => {
       setRun(null)
       setFollowsRun(false)
+      // 结束后主动退回列表：已结束的计划不该停留在详情页（2026-12-13 用户反馈）
+      setView('gallery')
       setMessage('已结束这份计划。今天已经记入的饮食还在。')
     }).catch((e) => setMessage(e instanceof Error ? e.message : '结束计划失败'))
   }
@@ -257,6 +274,7 @@ export default function PlanPage() {
     void resumeDietRun(id).then(async (saved) => {
       startingRef.current = false
       setDraft(cloneDietPlan(saved.plan))
+      setRun(saved)
       setFollowsRun(true)
       setMessage('已恢复这份计划。')
       await refreshRuns()
@@ -284,6 +302,21 @@ export default function PlanPage() {
     remember(next)
     setView('detail')
   }
+
+  // 🔴 开始新计划的三选一弹层必须能在「计划详情」页渲染。
+  //    此前只写在 gallery 分支，详情页点「开始执行」会 setStartConfirm 有值却没有 UI，
+  //    必须返回列表才看到弹层（2026-12-12 用户反馈，Web 端同构修复）。
+  const startConfirmSheet = startConfirm ? (
+    <View className='sheet-mask'>
+      <View className='sheet plan-confirm'>
+        <Text className='plan-food-name'>开始新的计划</Text>
+        <Text className='hint'>你正在执行「{run?.plan.title}」。开始新计划前，这份计划怎么处理？</Text>
+        <View className='btn' onClick={() => doStart(startConfirm, 'pause')}>暂停当前并开始（推荐）</View>
+        <View className='btn btn-ghost' onClick={() => doStart(startConfirm, 'end')}>结束当前并开始</View>
+        <Text className='plan-kicker' onClick={() => setStartConfirm(null)}>取消</Text>
+      </View>
+    </View>
+  ) : null
 
   if (view === 'search' && draft && context) {
     const matches = dietSearchFoods(query, foods)
@@ -443,6 +476,7 @@ export default function PlanPage() {
         ) : (
           <View className='plan-cta' onClick={startPlan}><Text>开始执行</Text></View>
         )}
+        {startConfirmSheet}
         <AppTabBar active='plan' />
       </View>
     )
@@ -518,17 +552,7 @@ export default function PlanPage() {
       <Text className='plan-kicker'>{showFeatured ? '更多计划' : '匹配的计划'} · {templates == null ? '…' : `${more.length} 个计划`}</Text>
       {templates != null && more.length === 0 ? <Text className='hint'>这个分类下没有计划。</Text> : null}
       {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openPlan(plan)} />)}
-      {startConfirm ? (
-        <View className='sheet-mask'>
-          <View className='sheet plan-confirm'>
-            <Text className='plan-food-name'>开始新的计划</Text>
-            <Text className='hint'>你正在执行「{run?.plan.title}」。开始新计划前，这份计划怎么处理？</Text>
-            <View className='btn' onClick={() => doStart(startConfirm, 'pause')}>暂停当前并开始（推荐）</View>
-            <View className='btn btn-ghost' onClick={() => doStart(startConfirm, 'end')}>结束当前并开始</View>
-            <Text className='plan-kicker' onClick={() => setStartConfirm(null)}>取消</Text>
-          </View>
-        </View>
-      ) : null}
+      {startConfirmSheet}
       <View className='bottom-space' />
       <AppTabBar active='plan' />
     </View>

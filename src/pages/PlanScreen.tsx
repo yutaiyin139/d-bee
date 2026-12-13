@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DIET_MEAL_SLOTS, DIET_PLAN_FILTERS,
   CUSTOM_DIET_COVER, buildCustomDietPlan, cloneDietPlan, customDietFoodIds, dietDayTotals, dietLine, dietMacroSplit, dietPlanAddFood,
-  dietPlanCalorieGapNote, dietPlanCanStart, dietPlanDayIndex, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
+  dietPlanCalorieGapNote, dietPlanCanStart, dietPlanDayIndex, dietPlanIsSame, dietPlanProfileBudgetNote, rescaleDietPlanToBudget,
   dietEditorHint, dietEditorStops, dietEditorToServeQty, dietEditorUnits, dietPieceSize, dietPlanFoodDaily, dietPlanGallery,
   dietPlanRemoveFood, dietPlanReplaceFood, dietServeQtyToShown,
   dietSearchFoods, dietSlotItems, roundTo,
@@ -149,6 +149,18 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
 
   function startPlan() {
     if (!draft) return
+    // 🔴 同一份计划不允许同时存在两份（执行中 + 已暂停各一份）。
+    //    典型误操作：计划被暂停后，再次打开它点「开始执行」→ 会重新插一条 active，
+    //    与原来的 paused 记录并存，列表里出现两份一模一样的计划。
+    //    这里提前拦住并给出可操作提示，而不是让用户走到「报错/出现重复」。
+    if (run && dietPlanIsSame(run.plan, draft)) {
+      setMessage(`「${draft.title}」正在执行中，无需重复开始。`)
+      return
+    }
+    if (pausedRuns.some((row) => dietPlanIsSame(row.plan, draft))) {
+      setMessage(`「${draft.title}」已经在「已暂停」里了。返回列表点「恢复」继续，不要重复开始。`)
+      return
+    }
     // 🔴 计划数量上限：同时最多 2 份未结束计划（执行中 + 已暂停）。
     //    已满时提前提示，引导先结束一份，而不是点了三选一才报错。
     const openCount = (run ? 1 : 0) + pausedRuns.length
@@ -180,9 +192,15 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     void startDietRun(plan, mode).then(async (saved) => {
       startingRef.current = false
       setDraft(cloneDietPlan(saved.plan))
+      // 先落地接口返回的权威记录，详情页立即切到「执行中」；
+      // 随后 refreshRuns 只做校正（旧 active 被挤成 paused 时需要补全列表）。
+      setRun(saved)
       setFollowsRun(true)
       setStartConfirm(null)
       setMessage('已开始执行。今日页可以按这一天的食材记入，记入后才算吃过。')
+      // 开始完成后主动退回列表（本页的「上一个页面」）：列表会显示「正在执行」卡片，
+      // 用户不必再点一次返回才能看到结果（2026-12-13 用户反馈）。
+      setView('gallery')
       // 开始执行可能把旧 active 挤成 paused，从后端重拉权威状态，避免前端漏同步
       await refreshRuns()
     }).catch((e) => {
@@ -196,6 +214,9 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     void endDietRun(id).then(() => {
       setRun(null)
       setFollowsRun(false)
+      // 结束后主动退回列表：已结束的计划不该停留在详情页，
+      // 否则用户还要再点一次返回才回到列表（2026-12-13 用户反馈）。
+      setView('gallery')
       setMessage('已结束这份计划。今天已经记入的饮食还在。')
     }).catch((e) => setMessage(e instanceof Error ? e.message : '结束计划失败'))
   }
@@ -216,6 +237,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     void resumeDietRun(id).then(async (saved) => {
       startingRef.current = false
       setDraft(cloneDietPlan(saved.plan))
+      setRun(saved)
       setFollowsRun(true)
       setMessage('已恢复这份计划。')
       // 恢复会把当前 active 挤成 paused，需从后端重拉权威状态，避免前端漏同步被挤下的计划
@@ -250,6 +272,21 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     remember(next)
     setView('detail')
   }
+
+  // 🔴 开始新计划的三选一弹层必须能在「计划详情」页渲染。
+  //    此前它只写在 gallery 分支里，导致在详情页点「开始执行」时 setStartConfirm 有值但没有 UI，
+  //    用户必须返回到列表才看到弹层（2026-12-12 用户反馈）。
+  const startConfirmSheet = startConfirm ? (
+    <div className="plan-confirm-mask" role="dialog" aria-modal="true" aria-label="开始新计划">
+      <div className="plan-confirm">
+        <h2>开始新的计划</h2>
+        <p className="hint">你正在执行「{run?.plan.title}」。开始新计划前，这份计划怎么处理？</p>
+        <button type="button" className="btn" onClick={() => doStart(startConfirm, 'pause')}>暂停当前并开始（推荐）</button>
+        <button type="button" className="btn btn-ghost" onClick={() => doStart(startConfirm, 'end')}>结束当前并开始</button>
+        <button type="button" className="btn-text" onClick={() => setStartConfirm(null)}>取消</button>
+      </div>
+    </div>
+  ) : null
 
   if (view === 'search' && draft && context) {
     const matches = dietSearchFoods(query, foods)
@@ -403,7 +440,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
             </section>
           )
         })}
-        {message && <div className="notice ok">{message}</div>}
+        {message && <div className="notice info">{message}</div>}
         <div className="plan-cta-space" />
         {running ? (
           <div className="plan-cta-row">
@@ -413,6 +450,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         ) : (
           <button type="button" className="plan-cta" onClick={startPlan}>开始执行</button>
         )}
+        {startConfirmSheet}
       </div>
     )
   }
@@ -475,7 +513,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         </div>
         <button type="button" className="btn" onClick={openCustom}>生成参考食谱</button>
       </div>
-      {message && <div className="notice err">{message}</div>}
+      {message && <div className="notice info">{message}</div>}
       <div className="plan-filters">
         {DIET_PLAN_FILTERS.map((item) => (
           <button type="button" className={filter === item ? 'is-on' : ''} key={item} onClick={() => setFilter(item)}>{item}</button>
@@ -492,17 +530,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         {templates != null && more.length === 0 && <div className="card hint">这个分类下没有计划。</div>}
         {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openTemplate(plan.id)} />)}
       </div>
-      {startConfirm && (
-        <div className="plan-confirm-mask" role="dialog" aria-modal="true" aria-label="开始新计划">
-          <div className="plan-confirm">
-            <h2>开始新的计划</h2>
-            <p className="hint">你正在执行「{run?.plan.title}」。开始新计划前，这份计划怎么处理？</p>
-            <button type="button" className="btn" onClick={() => doStart(startConfirm, 'pause')}>暂停当前并开始（推荐）</button>
-            <button type="button" className="btn btn-ghost" onClick={() => doStart(startConfirm, 'end')}>结束当前并开始</button>
-            <button type="button" className="btn-text" onClick={() => setStartConfirm(null)}>取消</button>
-          </div>
-        </div>
-      )}
+      {startConfirmSheet}
     </div>
   )
 }

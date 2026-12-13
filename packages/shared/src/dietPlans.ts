@@ -514,6 +514,21 @@ export function dietPlanCanStart(openCount: number, mode: 'pause' | 'end'): bool
   return openCount <= DIET_PLAN_OPEN_LIMIT
 }
 
+/**
+ * 是否为「同一份计划」——用于「不允许同时存在两份相同计划」的判定。
+ *
+ * 模板计划：id 即唯一身份（同一模板只应有一份在执行/暂停）。
+ * 自定义计划：id 恒为 'custom'（见 buildCustomDietPlan），故用标题区分——
+ *   标题含「目标 + 天数」（如「减脂 · 7天参考食谱」），不同天数/目标是不同的计划，
+ *   不能一律按 id 判重，否则用户无法重新生成一份不同周期的自定义食谱。
+ */
+export function dietPlanIsSame(
+  a: Pick<DietPlan, 'id' | 'title'>,
+  b: Pick<DietPlan, 'id' | 'title'>,
+): boolean {
+  return a.id === b.id && a.title === b.title
+}
+
 export function serializeDietPlanRun(run: DietPlanRun): string {
   return JSON.stringify(run)
 }
