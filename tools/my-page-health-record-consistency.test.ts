@@ -367,8 +367,8 @@ describe('健康档案 · 四段 / 合规 / 零编造', () => {
     expect(HEALTH_RECORD_DISCLAIMER).toContain('不构成健康评估或医疗建议')
   })
 
-  it('两端档案页都渲染 BMI 四段带', () => {
-    expect(BOTH_HR().every((x) => x.includes('HEALTH_PLAN_BMI_BANDS.map'))).toBe(true)
+  it('两端档案页都渲染 BMI 色带（共用 BmiBand 连续游标组件）', () => {
+    expect(BOTH_HR().every((x) => x.includes('<BmiBand'))).toBe(true)
   })
 
   it('两端档案页都带 bmi aria-label 非色彩编码', () => {

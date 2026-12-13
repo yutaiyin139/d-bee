@@ -4,3 +4,72 @@ page {
   color: $ink;
   -webkit-font-smoothing: antialiased;
 }
+
+// ── BMI 数值轴（BmiBand 组件，报告页与健康档案共用，故放全局） ──
+.bmi-band {
+  padding: 2px 0;
+}
+
+.bmi-band-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.bmi-band-value {
+  font-size: 40px;
+  font-weight: 700;
+  color: $ink;
+}
+
+.bmi-band-label {
+  font-size: 24px;
+  color: $ink-3;
+}
+
+.bmi-band-track {
+  position: relative;
+}
+
+.bmi-band-scale {
+  display: flex;
+  height: 20px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.bmi-band-scale > view {
+  height: 100%;
+}
+
+.bmi-band-cursor {
+  position: absolute;
+  top: -8px;
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  background: $ink;
+  transform: translateX(-2px);
+}
+
+.bmi-band-ticks {
+  position: relative;
+  height: 32px;
+  margin-top: 10px;
+}
+
+.bmi-band-tick {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 20px;
+  color: $ink-3;
+}
+
+.bmi-band-tick:first-child {
+  transform: translateX(0);
+}
+
+.bmi-band-tick:last-child {
+  transform: translateX(-100%);
+}

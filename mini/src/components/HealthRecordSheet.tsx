@@ -8,7 +8,7 @@ import {
   HEALTH_RECORD_EMPTY_MEAL, HEALTH_RECORD_EMPTY_WEIGHT, HEALTH_RECORD_EMPTY_EXERCISE,
   HEALTH_RECORD_NOT_CONNECTED, HEALTH_RECORD_LOADING, HEALTH_RECORD_LOAD_ERROR,
   buildMealSplitCore, buildExerciseWeekCore, buildWaterCore, buildTodayKcalCore, buildMacroRatioCore,
-  HEALTH_PLAN_BMI_BANDS, HEALTH_PLAN_BMI_ARIA_PREFIX, HEALTH_PLAN_BMI_ARIA_TAIL,
+  HEALTH_PLAN_BMI_ARIA_PREFIX, HEALTH_PLAN_BMI_ARIA_TAIL,
   calcBmiCore, calcBmrCore, bmiBandOf, roundTo,
   isVendorConnected,
 } from '@dbee/shared'
@@ -19,6 +19,7 @@ import {
 import { buildCompletion, currentWeekDates } from '../lib/myPage'
 import { syncFromHealth, estimateActivityKcal } from '../lib/health'
 import { todayKey } from '../lib/nutrition'
+import { BmiBand } from './Charts'
 import './MyPageSheets.scss'
 
 interface HealthRecordSheetProps {
@@ -78,7 +79,6 @@ export function HealthRecordSheet({ profile, onClose }: HealthRecordSheetProps) 
   const completion = useMemo(() => buildCompletion(profile), [profile])
   const bmi = calcBmiCore(profile.height_cm, profile.current_weight_kg)
   const band = bmiBandOf(bmi)
-  const bandIndex = band ? HEALTH_PLAN_BMI_BANDS.findIndex((b) => b.key === band.key) : -1
   const bmiShown = bmi == null ? null : roundTo(bmi, 1)
   const bmr = calcBmrCore(profile.gender, profile.age, profile.height_cm, profile.current_weight_kg)
   const bmrShown = bmr == null ? null : roundTo(bmr, 0)
@@ -146,9 +146,7 @@ export function HealthRecordSheet({ profile, onClose }: HealthRecordSheetProps) 
                       <Text className='mp-muted'>{HEALTH_RECORD_LABELS.bmi} {bmiShown ?? '—'}</Text>
                       <Text className='mp-muted'>{band ? band.label : '暂无数据'}</Text>
                     </View>
-                    <View style={{ display: 'flex', height: 16, borderRadius: 99, overflow: 'hidden' }}>
-                      {HEALTH_PLAN_BMI_BANDS.map((b) => <View key={b.key} style={{ flex: 1, background: b.color }} />)}
-                    </View>
+                    <BmiBand bmi={bmi} showValue={false} />
                   </View>
                   <Text className='mp-helper'>{HEALTH_RECORD_DISCLAIMER}</Text>
                 </View>
