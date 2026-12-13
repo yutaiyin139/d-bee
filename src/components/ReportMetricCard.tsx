@@ -16,8 +16,6 @@ export interface ReportMetricCardProps {
   /** 图区下方的辅助说明，如「虚线为每日预算」 */
   hint?: string
   onFocus?: () => void
-  /** 卡片右上角的操作（如体重卡的「记录」） */
-  action?: ReactNode
   error?: string
   onRetry?: () => void
   children: ReactNode
@@ -30,7 +28,6 @@ export function ReportMetricCard({
   summaryTone,
   hint,
   onFocus,
-  action,
   error,
   onRetry,
   children,
@@ -44,7 +41,6 @@ export function ReportMetricCard({
           {summary && <span className={`metric-summary${summaryTone ? ` trend-${summaryTone}` : ''}`}>{summary}</span>}
         </div>
         <div className="metric-head-actions">
-          {action}
           {onFocus && (
             <button className="metric-focus" type="button" aria-label={`展开${title}明细`} onClick={onFocus}>
               ⤢
