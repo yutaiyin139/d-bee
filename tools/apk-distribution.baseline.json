@@ -129,13 +129,13 @@
     }
   },
   "distribution": {
-    "status": "not_published",
-    "publishedAt": "2026-12-05",
+    "status": "published",
+    "publishedAt": "2026-12-13",
     "channel": "public_site",
     "downloadPath": "/download/",
     "publicUrl": "https://d-bee.cn/download/",
     "remoteStaticDir": "/var/www/d-bee/download",
-    "_check": "🔴 2026-12-13：apk 段已登记本机新打的 vc38/1.0.0（吸收 BmiBand 健康档案收尾 + 数据版本信号），但未跑 publish-apk.sh --apply → status 诚实置 not_published。公网下载页当前仍 serving vc34（1.0.0，最近一次公开发布 publishedAt 保留 12-05）。vc38 若要公开发布须单独拍板跑 --apply，实测 HTTP 200 + Content-Length + 服务器 sha256 三项全绿后才可改回 published。"
+    "_check": "🟢 已由 deploy/publish-apk.sh --apply 发布并通过生产实测（HTTP 200 + Content-Length == apk.bytes + 服务器侧 sha256 一致 + 下载页含 -3A/-2 两个备案号）。🔴 status 只能由跑过本脚本 --apply 且实测全绿的人改成 published。channel 取值：internal_test / public_site（须 appBeian.status=issued）/ app_store（须软著 + App 备案双下证）。"
   },
   "generatedArtifacts": {
     "pageTemplate": "tools/templates/apk-download.html",
