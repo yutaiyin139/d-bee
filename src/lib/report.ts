@@ -4,6 +4,9 @@ import { round, shiftDate, targetFromProfile, todayKey } from './nutrition'
 import { dayOverCalorieTarget, dayWithinCalorieTarget, monthCompare, weightChangeInRange } from '@dbee/shared'
 import { balancePercents } from './numfmt'
 
+export { waterByDate, exerciseByDate, bmiCursor } from '@dbee/shared'
+export type { WaterDay, ExerciseDay, BmiCursor } from '@dbee/shared'
+
 /**
  * 报告聚合：把区间内的饮食记录压成一份可直接展示、也可喂给模型的统计结果。
  * 所有计算都在前端完成，模型只负责解读，避免把原始记录整段发给模型。

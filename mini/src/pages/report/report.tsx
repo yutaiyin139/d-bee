@@ -1,26 +1,36 @@
 /**
- * 饮食报告页（对齐主工程 src/pages/ReportScreen.tsx）。
+ * 健康洞察页（对齐主工程 src/pages/ReportScreen.tsx 一期重构）。
  *
  * 差异点（小程序端能力诚实降级）：
  *  - 图表：主工程用内联 SVG，小程序端经 Charts.tsx 序列化为 data URI 的 Image
  *  - 日历热力：用 View 网格实现（无需 SVG）
  *  - 会员门控：Pro / 终身（兑换码或积分兑换获得）可看 30 天，免费 7 天（对齐主工程 pro 门控）
+ *
+ * 一期改动（与主端同构）：
+ *  - 标题「饮食报告」→「健康洞察」；六张卡：BMI / 体重 / 摄入 / 饮水 / 运动时长 / 营养素
+ *  - 按卡独立判空：没记饮食不再短路整页；某一路接口失败只该卡显示重试
+ *  - 顶部统计归入摄入卡头，进度预测并入体重卡
+ *  - 点 ⤢ 进入同页聚焦视图（放大图 + 每日明细表），不加路由
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { BarChart, LineChart, RatioBar, C_HONEY, C_BLUE, C_GREEN } from '../../components/Charts'
+import { BarChart, LineChart, RatioBar, BmiBand, C_HONEY, C_BLUE, C_GREEN } from '../../components/Charts'
+import { ReportMetricCard } from '../../components/ReportMetricCard'
 import { IconLock, IconWeight } from '../../components/Icons'
 import { generateReportInsight, LlmFeatureError } from '../../lib/ai'
 import { AiLabel } from '../../components/AiLabel'
-import { getProfile, listLoggedMeals, listReportMeals, listWeightLogsBetween, saveWeight, getEntitlement, type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog } from '../../lib/api'
-import { shiftDate, todayKey, monthGrid } from '../../lib/nutrition'
 import {
-  computeReport, forecastGoal, kcalByDate, monthCompareFromMeals, weightTrendTone,
+  getProfile, listLoggedMeals, listReportMeals, listWeightLogsBetween, listWaterBetween, listExerciseBetween, saveWeight, getEntitlement,
+  type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog, type WaterLog, type ExerciseLog,
+} from '../../lib/api'
+import { shiftDate, todayKey, monthGrid, waterTargetMl } from '../../lib/nutrition'
+import {
+  computeReport, forecastGoal, kcalByDate, monthCompareFromMeals, weightTrendTone, rangeDays, waterByDate, exerciseByDate,
   dayTone, type DayTone, type Forecast, type MonthCompare, type ReportData,
 } from '../../lib/report'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../../lib/validate'
-import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, buildMonthPoster } from '@dbee/shared'
+import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, buildMonthPoster, calcBmiCore, HEALTH_RECORD_DISCLAIMER, dayOverCalorieTarget, dayWithinCalorieTarget } from '@dbee/shared'
 import { openPaywall } from '../../lib/upsell'
 import { AppTabBar } from '../../components/AppTabBar'
 import './report.scss'
@@ -31,8 +41,11 @@ const RANGES = [
 ]
 
 const STREAK_WINDOW_DAYS = 185
+const FOCUS_CHART_HEIGHT = 220
 
 const WEEKS = ['一', '二', '三', '四', '五', '六', '日']
+
+type FocusMetric = 'weight' | 'intake' | 'water' | 'exercise'
 
 const TONE_BG: Record<DayTone, string> = {
   empty: '#f4efe4',
@@ -51,16 +64,35 @@ function fmtForecastDate(key: string) {
   return `${y} 年 ${m} 月 ${d} 日`
 }
 
+/** 进度预测并入体重卡：只出一段文案，不再单独占一张卡 */
+function forecastText(forecast: Forecast, targetWeight: number | null): string {
+  if (forecast.state === 'insufficient') return '体重记录还太少（至少 3 次、跨 5 天），暂时算不出趋势。每天称一称，记录越多预测越准。'
+  if (forecast.state === 'wrong_direction') {
+    return `按目前的体重趋势，方向和目标相反（每周约 ${forecast.slopePerWeek! > 0 ? '+' : ''}${forecast.slopePerWeek} kg）。先回到热量缺口，再来看预测。`
+  }
+  if (forecast.state === 'reached') return '已经到达目标体重附近，接下来把保持当成新目标就好。'
+  return `按当前节奏（每周 ${forecast.slopePerWeek! > 0 ? '+' : ''}${forecast.slopePerWeek} kg），预计 ${forecast.weeks} 周、约在 ${fmtForecastDate(
+    forecast.date!,
+  )} 达到目标体重 ${targetWeight} kg。基于现有记录的线性推算，体重波动很正常，仅供参考，不是承诺。`
+}
+
 export default function ReportPage() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [days, setDays] = useState(7)
   const [recentMeals, setRecentMeals] = useState<ReportMealRow[]>([])
   const [loggedMeals, setLoggedMeals] = useState<MealSlim[]>([])
   const [weights, setWeights] = useState<WeightLog[]>([])
+  const [waterLogs, setWaterLogs] = useState<WaterLog[]>([])
+  const [exerciseLogs, setExerciseLogs] = useState<ExerciseLog[]>([])
   const [loadedSpan, setLoadedSpan] = useState(0)
   const [loading, setLoading] = useState(true)
   const [rangeLoading, setRangeLoading] = useState(false)
   const [error, setError] = useState('')
+  const [mealError, setMealError] = useState('')
+  const [weightError, setWeightError] = useState('')
+  const [waterError, setWaterError] = useState('')
+  const [exerciseError, setExerciseError] = useState('')
+  const [focusMetric, setFocusMetric] = useState<FocusMetric | null>(null)
 
   const [insight, setInsight] = useState<{ summary: string; points: string[] } | null>(null)
   const [insightBusy, setInsightBusy] = useState(false)
@@ -85,22 +117,59 @@ export default function ReportPage() {
   useEffect(() => { void refreshEnt() }, [refreshEnt])
   useDidShow(() => { void refreshEnt() })
 
+  /**
+   * 四路区间数据并行拉取，各路独立结算：
+   * 任何一路失败只让对应指标卡显示重试，不会把整页报告短路。
+   */
   const loadSpan = useCallback(async (span: number) => {
     const start = shiftDate(today, -(span - 1))
-    const [meals, nextWeights, profileRow] = await Promise.all([
+    const [mealsRes, weightsRes, waterRes, exerciseRes, profileRes] = await Promise.allSettled([
       listReportMeals(start, today),
       listWeightLogsBetween(start, today),
+      listWaterBetween(start, today),
+      listExerciseBetween(start, today),
       getProfile(),
     ])
-    setRecentMeals(meals)
-    setWeights(nextWeights)
-    setLoadedSpan(span)
-    if (profileRow) setProfile(profileRow)
+
+    if (mealsRes.status === 'fulfilled') {
+      setRecentMeals(mealsRes.value)
+      setLoadedSpan(span)
+      setMealError('')
+    } else {
+      setMealError('读取饮食记录失败')
+    }
+
+    if (weightsRes.status === 'fulfilled') {
+      setWeights(weightsRes.value)
+      setWeightError('')
+    } else {
+      setWeightError('读取体重记录失败')
+    }
+
+    if (waterRes.status === 'fulfilled') {
+      setWaterLogs(waterRes.value)
+      setWaterError('')
+    } else {
+      setWaterError('读取饮水记录失败')
+    }
+
+    if (exerciseRes.status === 'fulfilled') {
+      setExerciseLogs(exerciseRes.value)
+      setExerciseError('')
+    } else {
+      setExerciseError('读取运动记录失败')
+    }
+
+    if (profileRes.status === 'fulfilled' && profileRes.value) setProfile(profileRes.value)
   }, [today])
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
+    setMealError('')
+    setWeightError('')
+    setWaterError('')
+    setExerciseError('')
     try {
       await loadSpan(FREE_REPORT_DAYS)
     } catch (e) {
@@ -120,12 +189,18 @@ export default function ReportPage() {
   useEffect(() => {
     setInsight(null)
     setInsightError('')
+    setFocusMetric(null)
   }, [days])
 
   const report: ReportData = useMemo(
     () => computeReport(recentMeals, weights, profile, days),
     [recentMeals, weights, profile, days],
   )
+
+  // 所有指标卡共享同一条连续日期轴，无数据日保留空位
+  const dates = useMemo(() => rangeDays(days), [days])
+  const waterMap = useMemo(() => waterByDate(waterLogs, dates), [waterLogs, dates])
+  const exerciseMap = useMemo(() => exerciseByDate(exerciseLogs, dates), [exerciseLogs, dates])
 
   const kcalMap = useMemo(() => kcalByDate(loggedMeals as unknown as MealEntry[]), [loggedMeals])
   const monthCmp: MonthCompare = useMemo(
@@ -157,9 +232,34 @@ export default function ReportPage() {
         label: shortDate(d.date),
         value: Math.round(d.kcal),
         tone: d.kcal > report.targetKcal * 1.1 ? ('over' as const) : ('normal' as const),
+        logged: d.count > 0,
       })),
     [report.daily, report.targetKcal],
   )
+
+  const waterTarget = waterTargetMl(profile?.current_weight_kg)
+  const waterBars = useMemo(
+    () =>
+      dates.map((d) => {
+        const day = waterMap.get(d)!
+        return { label: shortDate(d), value: day.ml, logged: day.entries > 0 }
+      }),
+    [dates, waterMap],
+  )
+  const exerciseBars = useMemo(
+    () =>
+      dates.map((d) => {
+        const day = exerciseMap.get(d)!
+        return { label: shortDate(d), value: day.minutes, logged: day.count > 0 }
+      }),
+    [dates, exerciseMap],
+  )
+
+  const waterLoggedDays = waterBars.filter((b) => b.logged)
+  const exerciseLoggedDays = exerciseBars.filter((b) => b.logged)
+  const waterAvg = Math.round(waterLoggedDays.reduce((s, b) => s + b.value, 0) / Math.max(waterLoggedDays.length, 1))
+  const waterOnTarget = waterLoggedDays.filter((b) => b.value >= waterTarget).length
+  const exerciseMinutes = Math.round(exerciseLoggedDays.reduce((s, b) => s + b.value, 0))
 
   const weightPoints = useMemo(
     () => report.weightSeries.map((w) => ({ label: shortDate(w.date), value: w.weight })),
@@ -171,12 +271,68 @@ export default function ReportPage() {
     [report.weightSeries, profile?.goal, profile?.target_weight_kg],
   )
 
+  // BMI 是当前状态，不进时间窗：窗口内最新体重优先，其次档案体重
+  const bmiWeight = useMemo(() => {
+    const inWindow = report.weightSeries.length > 0 ? report.weightSeries[report.weightSeries.length - 1].weight : null
+    return inWindow ?? profile?.current_weight_kg ?? null
+  }, [report.weightSeries, profile?.current_weight_kg])
+  const bmi = calcBmiCore(profile?.height_cm ?? null, bmiWeight)
+
+  // 全部时间窗指标都为空时才给一张总引导卡；其余情况各卡独立判空
+  const allEmpty =
+    report.loggedDays === 0 &&
+    weightPoints.length === 0 &&
+    waterLoggedDays.length === 0 &&
+    exerciseLoggedDays.length === 0
+
   const calCells = useMemo(() => monthGrid(calCursor.y, calCursor.m), [calCursor])
+
+  /** 聚焦明细：数据全部来自已拉取的区间结果，零新增请求 */
+  const detail = useMemo<Record<FocusMetric, { title: string; columns: string[]; rows: string[][] }>>(
+    () => ({
+      intake: {
+        title: `卡路里摄入 · 近 ${days} 天`,
+        columns: ['日期', '摄入', '餐数', '状态'],
+        rows: report.daily.map((d) => [
+          shortDate(d.date),
+          d.count > 0 ? `${Math.round(d.kcal)} kcal` : '—',
+          d.count > 0 ? `${d.count} 餐` : '—',
+          d.count === 0 ? '未记录' : dayOverCalorieTarget(d.kcal, report.targetKcal) ? '超出预算' : dayWithinCalorieTarget(d.kcal, report.targetKcal) ? '接近预算' : '低于预算',
+        ]),
+      },
+      water: {
+        title: `饮水量 · 近 ${days} 天`,
+        columns: ['日期', '饮水', '杯数', '状态'],
+        rows: dates.map((d) => {
+          const day = waterMap.get(d)!
+          return [
+            shortDate(d),
+            day.entries > 0 ? `${day.ml} ml` : '—',
+            day.entries > 0 ? `${day.entries} 次` : '—',
+            day.entries === 0 ? '未记录' : day.ml >= waterTarget ? '达标' : '未达目标',
+          ]
+        }),
+      },
+      exercise: {
+        title: `运动时长 · 近 ${days} 天`,
+        columns: ['日期', '时长', '次数'],
+        rows: dates.map((d) => {
+          const day = exerciseMap.get(d)!
+          return [shortDate(d), day.count > 0 ? `${day.minutes} 分钟` : '—', day.count > 0 ? `${day.count} 次` : '—']
+        }),
+      },
+      weight: {
+        title: `体重 · 近 ${days} 天`,
+        columns: ['日期', '体重'],
+        rows: report.weightSeries.map((w) => [shortDate(w.date), `${w.weight} kg`]),
+      },
+    }),
+    [days, report.daily, report.targetKcal, report.weightSeries, dates, waterMap, exerciseMap, waterTarget],
+  )
 
   function pickRange(next: number) {
     if (!pro && next > FREE_REPORT_DAYS) {
-      // 对齐主端 ReportScreen.tsx:169-170：免费档点 30 天要拉起付费墙并带出原因，
-      // 不能只弹 toast（既没有转化入口，也没解释为什么点不动）。
+      // 对齐主端 ReportScreen.tsx：免费档点 30 天要拉起付费墙并带出原因
       void openPaywall(`免费版可以看近 ${FREE_REPORT_DAYS} 天的报告，${PRO_REPORT_DAYS} 天趋势是 Pro 功能。`)
       return
     }
@@ -258,12 +414,86 @@ export default function ReportPage() {
     })
   }
 
+  function retryLoad() {
+    void loadSpan(loadedSpan || FREE_REPORT_DAYS).catch(() => {})
+  }
+
+  // 聚焦视图：同页切换，不加路由；其他卡不渲染
+  if (focusMetric) {
+    const d = detail[focusMetric]
+    return (
+      <View className='page report'>
+        <View className='focus-head'>
+          <Button className='btn-text focus-back' onClick={() => setFocusMetric(null)}>‹ 返回</Button>
+          <Text className='focus-title'>{d.title}</Text>
+        </View>
+        <View className='card'>
+          {focusMetric === 'intake' && (
+            <BarChart
+              bars={bars}
+              target={report.targetKcal}
+              height={FOCUS_CHART_HEIGHT}
+              targetLabel='预算'
+              unit='kcal'
+              emptyText='这段时间还没有饮食记录'
+            />
+          )}
+          {focusMetric === 'water' && (
+            <BarChart
+              bars={waterBars}
+              target={waterTarget}
+              height={FOCUS_CHART_HEIGHT}
+              color={C_BLUE}
+              targetLabel='目标'
+              unit='ml'
+              emptyText='这段时间还没记饮水'
+            />
+          )}
+          {focusMetric === 'exercise' && (
+            <BarChart
+              bars={exerciseBars}
+              height={FOCUS_CHART_HEIGHT}
+              color={C_GREEN}
+              unit='分钟'
+              emptyText='这段时间还没有运动记录'
+            />
+          )}
+          {focusMetric === 'weight' && (
+            <LineChart
+              points={weightPoints}
+              target={profile?.target_weight_kg ?? null}
+              targetLabel='目标'
+              unit='kg'
+              height={FOCUS_CHART_HEIGHT}
+              emptyText='这段时间还没记录体重'
+            />
+          )}
+        </View>
+        <View className='section-title'><Text>每日明细</Text></View>
+        <View className='card detail-card'>
+          <View className='detail-table'>
+            <View className='detail-row detail-head'>
+              {d.columns.map((c) => <Text key={c} className='detail-cell detail-th'>{c}</Text>)}
+            </View>
+            {d.rows.map((row, i) => (
+              <View className='detail-row' key={i}>
+                {row.map((cell, j) => <Text key={j} className='detail-cell'>{cell}</Text>)}
+              </View>
+            ))}
+          </View>
+        </View>
+        <View className='bottom-space' />
+        <AppTabBar active='report' />
+      </View>
+    )
+  }
+
   return (
     <View className='page report'>
       <View className='hero'>
-        <Text className='hero-title'>饮食报告</Text>
+        <Text className='hero-title'>健康洞察</Text>
         <Text className='hero-sub'>
-          {shortDate(report.rangeStart)} – {shortDate(report.rangeEnd)} · 共 {report.loggedDays} 天有记录
+          {shortDate(report.rangeStart)} – {shortDate(report.rangeEnd)} · 共 {report.loggedDays} 天有饮食记录
         </Text>
       </View>
 
@@ -276,7 +506,7 @@ export default function ReportPage() {
             onClick={() => pickRange(r.days)}
           >
             {rangeLoading && r.days !== days ? '打开中…' : r.label}
-            {/* 对齐主端 ReportScreen.tsx:244：Pro / 终身已解锁，不得再显示锁 */}
+            {/* 对齐主端：Pro / 终身已解锁，不得再显示锁 */}
             {!pro && r.days > FREE_REPORT_DAYS ? <IconLock color='#a39c90' size={11} /> : null}
           </Button>
         ))}
@@ -289,42 +519,148 @@ export default function ReportPage() {
           <View className='skeleton' style={{ height: 180 }} />
           <View className='skeleton' style={{ height: 120 }} />
         </>
-      ) : report.loggedDays === 0 ? (
-        <>
-          <View className='card'>
-            <View className='empty-state'>
-              <Text>这段时间还没有记录。</Text>
-              <Text>去「今日」记上几餐，报告就有内容了。</Text>
-            </View>
-          </View>
-          {!error && (
-            <>
-              <Button className='btn btn-ghost month-poster' onClick={() => void handleMonthCopy()}>复制月报</Button>
-              {posterMsg ? <Text className='month-poster-msg'>{posterMsg}</Text> : null}
-            </>
-          )}
-        </>
       ) : (
         <>
-          {/* 统计卡 */}
-          <View className='stat-grid'>
-            <View className='stat'>
-              <Text className='stat-l'>日均摄入</Text>
-              <Text className='stat-v'>{report.avgKcal}<Text className='stat-unit'>kcal</Text></Text>
-              <Text className='stat-sub'>预算 {report.targetKcal} kcal</Text>
+          {allEmpty && (
+            <View className='card'>
+              <View className='empty-state'>
+                <Text>这段时间还没有记录。</Text>
+                <Text>去「今日」记一餐、称一次体重或加一杯水，报告就有内容了。</Text>
+              </View>
             </View>
-            <View className='stat'>
-              <Text className='stat-l'>达标 / 超标</Text>
-              <Text className='stat-v'>
-                {report.onTargetDays}<Text className='stat-unit'>天</Text>
-                <Text className='stat-sep'>/</Text>
-                {report.overDays}<Text className='stat-unit'>天</Text>
-              </Text>
-              <Text className='stat-sub'>共记录 {report.loggedDays} 天</Text>
-            </View>
-          </View>
+          )}
 
-          {/* 打卡日历 */}
+          {/* ① 当前 BMI：当前状态，不进时间窗 */}
+          <ReportMetricCard title='当前 BMI' hint={HEALTH_RECORD_DISCLAIMER}>
+            {bmi == null ? (
+              <View className='chart-empty'><Text>补全身高与体重后，这里会显示 BMI 参考位置</Text></View>
+            ) : (
+              <>
+                <BmiBand bmi={bmi} />
+                <Text className='helper'>基于身高 {profile?.height_cm} cm 与最近一次体重 {bmiWeight} kg 计算，仅供参考</Text>
+              </>
+            )}
+          </ReportMetricCard>
+
+          {/* ② 体重：进度预测并入本卡，记录入口贴着数据展示 */}
+          <ReportMetricCard
+            title='体重'
+            summary={report.weightChange !== null ? `${report.weightChange > 0 ? '+' : ''}${report.weightChange} kg` : undefined}
+            summaryTone={tone}
+            onFocus={() => setFocusMetric('weight')}
+            error={weightError}
+            onRetry={retryLoad}
+            footer={
+              <>
+                <View className='weight-row'>
+                  <View className='weight-input-wrap'>
+                    <IconWeight color='#6b655c' size={18} />
+                    <Input
+                      type='digit'
+                      value={weightDraft}
+                      onInput={(e) => setWeightDraft(sanitizeNumeric(e.detail.value, { decimals: WEIGHT_LIMIT.decimals }))}
+                      onBlur={(e) => setWeightDraft(clampNumeric(e.detail.value, WEIGHT_LIMIT))}
+                      className='weight-input'
+                      placeholder={todayWeight ? String(todayWeight) : '今日体重'}
+                    />
+                    <Text className='unit'>kg</Text>
+                  </View>
+                  <Button className='btn btn-ghost' disabled={savingWeight || !weightDraft} onClick={() => void handleSaveWeight()}>
+                    {savingWeight ? '记录中…' : '记录'}
+                  </Button>
+                </View>
+                {profile?.target_weight_kg != null ? (
+                  <Text className='helper'>
+                    目标体重 {profile.target_weight_kg} kg
+                    {profile.current_weight_kg != null ? ` · 当前 ${profile.current_weight_kg} kg` : ''}
+                  </Text>
+                ) : null}
+                {profile?.goal !== 'keep' && profile?.target_weight_kg != null ? (
+                  <Text className={`forecast-line ${forecast.state === 'wrong_direction' ? 'warn' : forecast.state === 'reached' ? 'good' : ''}`}>
+                    {forecastText(forecast, profile.target_weight_kg)}
+                  </Text>
+                ) : null}
+              </>
+            }
+          >
+            <LineChart
+              points={weightPoints}
+              target={profile?.target_weight_kg ?? null}
+              targetLabel='目标'
+              unit='kg'
+              color={C_HONEY}
+              emptyText='这段时间还没记录体重，去下方记一次'
+            />
+          </ReportMetricCard>
+
+          {/* ③ 卡路里摄入：原「每日热量」+ 顶部统计归位 */}
+          <ReportMetricCard
+            title='卡路里摄入'
+            summary={`日均 ${report.avgKcal} kcal · 达标 ${report.onTargetDays} / 超标 ${report.overDays}`}
+            hint={`虚线为每日预算 ${report.targetKcal} kcal`}
+            onFocus={() => setFocusMetric('intake')}
+            error={mealError}
+            onRetry={retryLoad}
+          >
+            <BarChart
+              bars={bars}
+              target={report.targetKcal}
+              targetLabel='预算'
+              unit='kcal'
+              emptyText='这段时间还没有饮食记录，去「今日」记一餐'
+            />
+          </ReportMetricCard>
+
+          {/* ④ 饮水量 */}
+          <ReportMetricCard
+            title='饮水量'
+            summary={`日均 ${waterAvg} ml · 达标 ${waterOnTarget} 天`}
+            hint={`虚线为每日目标 ${waterTarget} ml`}
+            onFocus={() => setFocusMetric('water')}
+            error={waterError}
+            onRetry={retryLoad}
+          >
+            <BarChart
+              bars={waterBars}
+              target={waterTarget}
+              targetLabel='目标'
+              unit='ml'
+              color={C_BLUE}
+              emptyText='这段时间还没记饮水，去「今日」加一杯'
+            />
+          </ReportMetricCard>
+
+          {/* ⑤ 运动时长：不给目标线，也不画消耗（与首页口径冲突） */}
+          <ReportMetricCard
+            title='运动时长'
+            summary={`累计 ${exerciseMinutes} 分钟`}
+            onFocus={() => setFocusMetric('exercise')}
+            error={exerciseError}
+            onRetry={retryLoad}
+          >
+            <BarChart
+              bars={exerciseBars}
+              unit='分钟'
+              color={C_GREEN}
+              emptyText='这段时间还没有运动记录'
+            />
+          </ReportMetricCard>
+
+          {/* ⑥ 营养素供能比 */}
+          <ReportMetricCard title='营养素供能比'>
+            <RatioBar
+              segments={[
+                { label: '蛋白质', value: report.proteinRatio, color: C_HONEY },
+                { label: '碳水', value: report.carbRatio, color: C_BLUE },
+                { label: '脂肪', value: report.fatRatio, color: C_GREEN },
+              ]}
+            />
+            <Text className='helper'>
+              日均 蛋 {report.avgProtein} g（目标 {report.proteinTarget} g）· 碳 {report.avgCarb} g · 脂 {report.avgFat} g
+            </Text>
+          </ReportMetricCard>
+
+          {/* ⑦ 打卡日历 → 本月 vs 上月 → 月报 */}
           <View className='section-title'>
             <Text>打卡日历</Text>
             <Text className='hint'>按当日摄入相对预算着色</Text>
@@ -364,7 +700,6 @@ export default function ReportPage() {
             </View>
           </View>
 
-          {/* 本月 vs 上月 */}
           {monthCmp.thisMonthAvg != null && monthCmp.deltaPct != null ? (
             <View className='month-cmp'>
               <Text>
@@ -379,81 +714,7 @@ export default function ReportPage() {
           <Button className='btn btn-ghost month-poster' onClick={() => void handleMonthCopy()}>复制月报</Button>
           {posterMsg ? <Text className='month-poster-msg'>{posterMsg}</Text> : null}
 
-          {/* 每日热量 */}
-          <View className='section-title'>
-            <Text>每日热量</Text>
-            <Text className='hint'>虚线为每日预算</Text>
-          </View>
-          <View className='card'>
-            <BarChart bars={bars} target={report.targetKcal} />
-          </View>
-
-          {/* 营养素供能比 */}
-          <View className='section-title'><Text>营养素供能比</Text></View>
-          <View className='card'>
-            <RatioBar
-              segments={[
-                { label: '蛋白质', value: report.proteinRatio, color: C_HONEY },
-                { label: '碳水', value: report.carbRatio, color: C_BLUE },
-                { label: '脂肪', value: report.fatRatio, color: C_GREEN },
-              ]}
-            />
-            <Text className='helper'>
-              日均 蛋 {report.avgProtein} g（目标 {report.proteinTarget} g）· 碳 {report.avgCarb} g · 脂 {report.avgFat} g
-            </Text>
-          </View>
-
-          {/* 体重曲线 */}
-          <View className='section-title'>
-            <Text>体重曲线</Text>
-            {report.weightChange !== null ? (
-              <Text className={`hint trend-${tone}`}>
-                {report.weightChange > 0 ? '+' : ''}{report.weightChange} kg
-              </Text>
-            ) : null}
-          </View>
-          <View className='card'>
-            <LineChart
-              points={weightPoints}
-              target={profile?.target_weight_kg ?? null}
-              unit='kg'
-              color={C_HONEY}
-              emptyText='这段时间还没记录体重'
-            />
-            <View className='weight-row'>
-              <View className='weight-input-wrap'>
-                <IconWeight color='#6b655c' size={18} />
-                <Input
-                  type='digit'
-                  value={weightDraft}
-                  onInput={(e) => setWeightDraft(sanitizeNumeric(e.detail.value, { decimals: WEIGHT_LIMIT.decimals }))}
-                  onBlur={(e) => setWeightDraft(clampNumeric(e.detail.value, WEIGHT_LIMIT))}
-                  className='weight-input'
-                  placeholder={todayWeight ? String(todayWeight) : '今日体重'}
-                />
-                <Text className='unit'>kg</Text>
-              </View>
-              <Button className='btn btn-ghost' disabled={savingWeight || !weightDraft} onClick={() => void handleSaveWeight()}>
-                {savingWeight ? '记录中…' : '记录'}
-              </Button>
-            </View>
-            {profile?.target_weight_kg != null ? (
-              <Text className='helper'>
-                目标体重 {profile.target_weight_kg} kg
-                {profile.current_weight_kg != null ? ` · 当前 ${profile.current_weight_kg} kg` : ''}
-              </Text>
-            ) : null}
-          </View>
-
-          {/* 进度预测 */}
-          {profile?.goal !== 'keep' && profile?.target_weight_kg != null ? (
-            <>
-              <View className='section-title'><Text>进度预测</Text></View>
-              <ForecastCard forecast={forecast} targetWeight={profile.target_weight_kg} />
-            </>
-          ) : null}
-
-          {/* 常吃的食物 */}
+          {/* ⑧ 常吃的食物 */}
           {report.topFoods.length > 0 ? (
             <>
               <View className='section-title'>
@@ -474,7 +735,7 @@ export default function ReportPage() {
             </>
           ) : null}
 
-          {/* 本期解读（《标识办法》第四条（一）：标题徽章 + 底部整行提示，对齐主工程 ReportScreen） */}
+          {/* ⑨ 本期解读（《标识办法》第四条（一）：标题徽章 + 底部整行提示，对齐主工程 ReportScreen） */}
           <View className='section-title'>
             <View className='section-title-left'>
               <Text>本期解读</Text>
@@ -514,48 +775,6 @@ export default function ReportPage() {
 
       <View className='bottom-space' />
       <AppTabBar active='report' />
-    </View>
-  )
-}
-
-function ForecastCard({ forecast, targetWeight }: { forecast: Forecast; targetWeight: number | null }) {
-  if (forecast.state === 'insufficient') {
-    return (
-      <View className='card'>
-        <View className='empty-state'>
-          <Text>体重记录还太少（至少 3 次、跨 5 天），暂时算不出趋势。</Text>
-          <Text>每天称一称，记录越多预测越准。</Text>
-        </View>
-      </View>
-    )
-  }
-  if (forecast.state === 'wrong_direction') {
-    return (
-      <View className='card'>
-        <Text className='forecast-line warn'>
-          按目前的体重趋势，方向和目标相反（每周约 {forecast.slopePerWeek! > 0 ? '+' : ''}
-          {forecast.slopePerWeek} kg）。先回到热量缺口，再来看预测。
-        </Text>
-      </View>
-    )
-  }
-  if (forecast.state === 'reached') {
-    return (
-      <View className='card'>
-        <Text className='forecast-line good'>已经到达目标体重附近，接下来把保持当成新目标就好。</Text>
-      </View>
-    )
-  }
-  return (
-    <View className='card'>
-      <Text className='forecast-line'>
-        按当前节奏（每周 {forecast.slopePerWeek! > 0 ? '+' : ''}
-        {forecast.slopePerWeek} kg），预计 <Text className='strong'>{forecast.weeks}</Text> 周、
-        约在 <Text className='strong'>{fmtForecastDate(forecast.date!)}</Text> 达到目标体重 {targetWeight} kg。
-      </Text>
-      <Text className='helper'>
-        基于现有记录的线性推算，体重波动很正常，仅供参考，不是承诺。
-      </Text>
     </View>
   )
 }

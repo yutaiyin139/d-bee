@@ -8,6 +8,14 @@
  * 因此不需要 ResizeObserver，也不会在布局抖动时重算。
  */
 
+import {
+  HEALTH_PLAN_BMI_ARIA_PREFIX,
+  HEALTH_PLAN_BMI_ARIA_TAIL,
+  HEALTH_PLAN_BMI_BANDS,
+  bmiCursor,
+  roundTo,
+} from '@dbee/shared'
+
 const W = 340
 
 /**
@@ -18,7 +26,14 @@ const W = 340
  * VoiceOver / TalkBack 用户才能拿到等价信息。只取摘要而不逐点罗列：
  * 折线可能有几十个采样点，全念出来既慢又淹没重点。
  */
-function summarize(kind: string, items: { label: string; value: number }[], fmt: (v: number) => string, unit: string, target?: number | null) {
+function summarize(
+  kind: string,
+  items: { label: string; value: number }[],
+  fmt: (v: number) => string,
+  unit: string,
+  target?: number | null,
+  targetLabel = '目标',
+) {
   if (items.length === 0) return kind
   const values = items.map((i) => i.value)
   const first = items[0]
@@ -35,7 +50,7 @@ function summarize(kind: string, items: { label: string; value: number }[], fmt:
   ]
   // 只有一个点或全部相同时，「最低」是重复信息
   if (minV !== maxV) parts.push(`最低 ${fmt(minV)}${unit}`)
-  if (target != null && Number.isFinite(target)) parts.push(`目标 ${fmt(target)}${unit}`)
+  if (target != null && Number.isFinite(target)) parts.push(`${targetLabel} ${fmt(target)}${unit}`)
   return parts.join('，')
 }
 
@@ -54,6 +69,8 @@ interface LineChartProps {
   unit?: string
   color?: string
   emptyText?: string
+  kind?: string
+  targetLabel?: string
 }
 
 export function LineChart({
@@ -64,6 +81,8 @@ export function LineChart({
   unit = '',
   color = 'var(--honey)',
   emptyText = '还没有数据',
+  kind = '趋势折线图',
+  targetLabel = '目标',
 }: LineChartProps) {
   if (points.length === 0) {
     return <div className="chart-empty">{emptyText}</div>
@@ -103,7 +122,7 @@ export function LineChart({
   // 标出首尾日期，中间点太多会糊成一片
   const labelIdx = points.length <= 3 ? points.map((_, i) => i) : [0, Math.floor((points.length - 1) / 2), points.length - 1]
 
-  const summary = summarize('趋势折线图', points, fmt, unit, target)
+  const summary = summarize(kind, points, fmt, unit, target, targetLabel)
 
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${height}`} role="img" aria-label={summary}>
@@ -143,7 +162,7 @@ export function LineChart({
             strokeDasharray="5 4"
           />
           <text x={W - padR} y={y(target) - 5} textAnchor="end" className="chart-tick chart-tick-target">
-            目标 {fmt(target)}
+            {targetLabel} {fmt(target)}
             {unit}
           </text>
         </g>
@@ -185,6 +204,8 @@ export interface Bar {
   value: number
   /** 覆盖默认着色（如超标用警示色） */
   tone?: 'normal' | 'over'
+  /** false 表示当天没有记录；与真实记录的 0 分开处理。 */
+  logged?: boolean
 }
 
 interface BarChartProps {
@@ -193,6 +214,10 @@ interface BarChartProps {
   height?: number
   fmt?: (v: number) => string
   emptyText?: string
+  kind?: string
+  unit?: string
+  color?: string
+  targetLabel?: string
 }
 
 export function BarChart({
@@ -201,9 +226,15 @@ export function BarChart({
   height = 160,
   fmt = (v) => String(Math.round(v)),
   emptyText = '还没有数据',
+  kind = '每日摄入柱状图',
+  unit = '',
+  color = 'var(--honey)',
+  targetLabel = '目标',
 }: BarChartProps) {
-  const maxVal = Math.max(...bars.map((b) => b.value), target ?? 0)
-  if (bars.length === 0 || maxVal <= 0) {
+  const maxVal = Math.max(0, ...bars.map((b) => b.value), target ?? 0)
+  // 只有真实记录日才算「有数据」：全窗没记录时图区显示引导，而不是空坐标系
+  const loggedBars = bars.filter((b) => b.logged === true || (b.logged == null && b.value > 0))
+  if (bars.length === 0 || loggedBars.length === 0) {
     return <div className="chart-empty">{emptyText}</div>
   }
 
@@ -213,7 +244,7 @@ export function BarChart({
   const padB = 24
   const plotW = W - padL - padR
   const plotH = height - padT - padB
-  const hi = maxVal * 1.12
+  const hi = maxVal > 0 ? maxVal * 1.12 : 1
 
   const y = (v: number) => padT + (1 - v / hi) * plotH
   const slot = plotW / bars.length
@@ -221,7 +252,7 @@ export function BarChart({
 
   const labelIdx = bars.length <= 4 ? bars.map((_, i) => i) : [0, Math.floor((bars.length - 1) / 2), bars.length - 1]
 
-  const summary = summarize('每日摄入柱状图', bars, fmt, '', target)
+  const summary = summarize(kind, loggedBars, fmt, unit, target, targetLabel)
 
   return (
     <svg className="chart" viewBox={`0 0 ${W} ${height}`} role="img" aria-label={summary}>
@@ -246,8 +277,8 @@ export function BarChart({
             width={barW}
             height={h}
             rx={Math.min(3, barW / 2)}
-            fill={b.tone === 'over' ? 'var(--red)' : 'var(--honey)'}
-            opacity={b.value > 0 ? 1 : 0.25}
+            fill={b.tone === 'over' ? 'var(--red)' : color}
+            opacity={b.logged === false ? 0.12 : b.value > 0 ? 1 : 0.25}
           />
         )
       })}
@@ -256,7 +287,8 @@ export function BarChart({
         <g>
           <line x1={padL} x2={W - padR} y1={y(target)} y2={y(target)} stroke="var(--blue)" strokeWidth="1.2" strokeDasharray="5 4" />
           <text x={W - padR} y={y(target) - 5} textAnchor="end" className="chart-tick chart-tick-target">
-            目标 {fmt(target)}
+            {targetLabel} {fmt(target)}
+            {unit}
           </text>
         </g>
       )}
@@ -267,6 +299,56 @@ export function BarChart({
         </text>
       ))}
     </svg>
+  )
+}
+
+/**
+ * BMI 数值轴色带（15–40 连续刻度）。
+ *
+ * 段宽按数值跨度比例而非等分，游标按数值连续定位，两者才对得上；
+ * 超出 15–40 截断到端点，无有效值时不画游标。分级词沿用 shared 的中性表述，
+ * 免责说明由调用方给出，避免在不同卡片里渲染两遍。
+ */
+export const BMI_BAND_EDGES = [15, 18.5, 24, 28, 40] as const
+
+export function BmiBand({ bmi, showValue = true }: { bmi: number | null; showValue?: boolean }) {
+  const cursor = bmiCursor(bmi)
+  const band = HEALTH_PLAN_BMI_BANDS.find((b) => b.key === cursor.bandKey) ?? null
+  const shown = bmi == null ? null : roundTo(bmi, 1)
+  const aria =
+    shown == null
+      ? `${HEALTH_PLAN_BMI_ARIA_PREFIX}暂无数据`
+      : `${HEALTH_PLAN_BMI_ARIA_PREFIX}${shown}，${band?.label ?? ''}${HEALTH_PLAN_BMI_ARIA_TAIL}`
+
+  return (
+    <div className="bmi-band" role="img" aria-label={aria}>
+      {showValue && (
+        <div className="bmi-band-head">
+          <span>{shown == null ? '—' : shown}</span>
+          <span>{band ? band.label : '暂无数据'}</span>
+        </div>
+      )}
+      <div className="bmi-band-track">
+        <div className="bmi-band-scale">
+          {HEALTH_PLAN_BMI_BANDS.map((b, i) => (
+            <div
+              key={b.key}
+              style={{ width: `${((BMI_BAND_EDGES[i + 1] - BMI_BAND_EDGES[i]) / 25) * 100}%`, background: b.color }}
+            />
+          ))}
+        </div>
+        {cursor.pct != null && (
+          <div className="bmi-band-cursor" aria-hidden="true" style={{ left: `${cursor.pct}%` }} />
+        )}
+      </div>
+      <div className="bmi-band-ticks" aria-hidden="true">
+        {BMI_BAND_EDGES.map((v) => (
+          <span key={v} style={{ left: `${((v - 15) / 25) * 100}%` }}>
+            {v}
+          </span>
+        ))}
+      </div>
+    </div>
   )
 }
 

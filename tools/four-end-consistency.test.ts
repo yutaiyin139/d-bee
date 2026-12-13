@@ -224,12 +224,18 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
     //   须单独评估（已记入 docs/四端上线路线图与首发决策-2026-11-04.md §四 A9）。
     //   护栏的职责是**防新增**，不是逼人在无评估下改既有行为。
     const KNOWN = [
-      'mini/src/components/Charts.tsx:47',
+      // 2026-12-13 报告页一期：mini Charts 顶部新增 3 行 @dbee/shared import，
+      // LineChart 默认 fmt 的 Math.round 未改，纯行号平移 47 → 50。
+      // 已用 git diff | grep Math.round 确认无新增手写舍入。
+      'mini/src/components/Charts.tsx:50',
       // 2026-11-14 四端同构：onboarding 顶部新增 1 行旗标 import → 88 → 89。
       // 2026-12-06 AI 标识：再加 1 行 AiLabel import → 89 → 90、123 → 124。
       // 手写舍入内容未变，只是行号快照。
       'mini/src/pages/onboarding/onboarding.tsx:90',
-      'src/components/Charts.tsx:62',
+      // 2026-12-13 报告页一期：顶部新增 shared 常量 import（17 行），
+      // LineChart 默认 fmt 的 Math.round 未改，纯行号平移 62 → 79。
+      // 已用 git diff | grep Math.round 确认无新增手写舍入。
+      'src/components/Charts.tsx:79',
       'src/pages/Onboarding.tsx:124',
       // 2026-11-07 A-5 真删号整改：ProfileScreen 顶部多 1 行 import，
       // doDeleteAccount 注释/实现改写使后半段再平移 → 168,169,510 → 169,170,514。

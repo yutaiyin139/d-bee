@@ -9,6 +9,7 @@
  * 这里直接落成对应十六进制色值（见 tokens.scss）。
  */
 import { Image, View, Text } from '@tarojs/components'
+import { HEALTH_PLAN_BMI_ARIA_PREFIX, HEALTH_PLAN_BMI_ARIA_TAIL, HEALTH_PLAN_BMI_BANDS, bmiCursor, roundTo } from '@dbee/shared'
 
 const W = 340
 
@@ -21,6 +22,7 @@ const C_LINE = 'rgba(42,39,35,0.09)'
 const C_LINE2 = 'rgba(42,39,35,0.16)'
 const C_INK3 = '#a39c90'
 const C_SURFACE = '#ffffff'
+const C_INK = '#2a2723'
 
 function svgUri(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
@@ -39,6 +41,7 @@ interface LineChartProps {
   unit?: string
   color?: string
   emptyText?: string
+  targetLabel?: string
 }
 
 export function LineChart({
@@ -49,6 +52,7 @@ export function LineChart({
   unit = '',
   color = C_HONEY,
   emptyText = '还没有数据',
+  targetLabel = '目标',
 }: LineChartProps) {
   if (points.length === 0) {
     return <View className='chart-empty'><Text>{emptyText}</Text></View>
@@ -90,7 +94,7 @@ export function LineChart({
 
   if (target != null && Number.isFinite(target) && target >= lo && target <= hi) {
     svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(target)}" y2="${y(target)}" stroke="${C_BLUE}" stroke-width="1.2" stroke-dasharray="5 4"/>`
-    svg += `<text x="${W - padR}" y="${y(target) - 5}" text-anchor="end" font-size="9" fill="${C_BLUE}">目标 ${fmt(target)}${unit}</text>`
+    svg += `<text x="${W - padR}" y="${y(target) - 5}" text-anchor="end" font-size="9" fill="${C_BLUE}">${targetLabel} ${fmt(target)}${unit}</text>`
   }
 
   svg += `<path d="${area}" fill="url(#lf)"/>`
@@ -129,6 +133,8 @@ export interface Bar {
   label: string
   value: number
   tone?: 'normal' | 'over'
+  /** false 表示当天没有记录；与真实记录的 0 分开处理 */
+  logged?: boolean
 }
 
 interface BarChartProps {
@@ -137,6 +143,9 @@ interface BarChartProps {
   height?: number
   fmt?: (v: number) => string
   emptyText?: string
+  color?: string
+  targetLabel?: string
+  unit?: string
 }
 
 export function BarChart({
@@ -145,9 +154,14 @@ export function BarChart({
   height = 160,
   fmt = (v) => String(Math.round(v)),
   emptyText = '还没有数据',
+  color = C_HONEY,
+  targetLabel = '目标',
+  unit = '',
 }: BarChartProps) {
-  const maxVal = Math.max(...bars.map((b) => b.value), target ?? 0)
-  if (bars.length === 0 || maxVal <= 0) {
+  const maxVal = Math.max(0, ...bars.map((b) => b.value), target ?? 0)
+  // 只有真实记录日才算「有数据」：全窗没记录时图区显示引导，而不是空坐标系
+  const loggedBars = bars.filter((b) => b.logged === true || (b.logged == null && b.value > 0))
+  if (bars.length === 0 || loggedBars.length === 0) {
     return <View className='chart-empty'><Text>{emptyText}</Text></View>
   }
 
@@ -175,12 +189,12 @@ export function BarChart({
   bars.forEach((b, i) => {
     const cx = padL + slot * i + slot / 2
     const h = Math.max(b.value > 0 ? 2 : 0, (b.value / hi) * plotH)
-    svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(padT + plotH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, barW / 2)}" fill="${b.tone === 'over' ? C_RED : C_HONEY}" opacity="${b.value > 0 ? 1 : 0.25}"/>`
+    svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(padT + plotH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, barW / 2)}" fill="${b.tone === 'over' ? C_RED : color}" opacity="${b.logged === false ? 0.12 : b.value > 0 ? 1 : 0.25}"/>`
   })
 
   if (target != null && Number.isFinite(target) && target > 0 && target <= hi) {
     svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(target)}" y2="${y(target)}" stroke="${C_BLUE}" stroke-width="1.2" stroke-dasharray="5 4"/>`
-    svg += `<text x="${W - padR}" y="${y(target) - 5}" text-anchor="end" font-size="9" fill="${C_BLUE}">目标 ${fmt(target)}</text>`
+    svg += `<text x="${W - padR}" y="${y(target) - 5}" text-anchor="end" font-size="9" fill="${C_BLUE}">${targetLabel} ${fmt(target)}${unit}</text>`
   }
 
   for (const i of labelIdx) {
@@ -220,6 +234,53 @@ export function RatioBar({ segments }: { segments: { label: string; value: numbe
         ))}
       </View>
     </>
+  )
+}
+
+/**
+ * BMI 数值轴色带（15–40 连续刻度），与主工程 src/components/Charts.tsx 的 BmiBand 对齐。
+ * 段宽按数值跨度比例而非等分，游标按数值连续定位；无有效值时不给游标。
+ */
+const BMI_BAND_EDGES = [15, 18.5, 24, 28, 40] as const
+
+export function BmiBand({ bmi, showValue = true }: { bmi: number | null; showValue?: boolean }) {
+  const cursor = bmiCursor(bmi)
+  const band = HEALTH_PLAN_BMI_BANDS.find((b) => b.key === cursor.bandKey) ?? null
+  const shown = bmi == null ? null : roundTo(bmi, 1)
+  const aria =
+    shown == null
+      ? `${HEALTH_PLAN_BMI_ARIA_PREFIX}暂无数据`
+      : `${HEALTH_PLAN_BMI_ARIA_PREFIX}${shown}，${band?.label ?? ''}${HEALTH_PLAN_BMI_ARIA_TAIL}`
+
+  return (
+    <View className='bmi-band'>
+      {showValue && (
+        <View className='bmi-band-head'>
+          <Text className='bmi-band-value'>{shown == null ? '—' : String(shown)}</Text>
+          <Text className='bmi-band-label'>{band ? band.label : '暂无数据'}</Text>
+        </View>
+      )}
+      <View className='bmi-band-track'>
+        <View className='bmi-band-scale'>
+          {HEALTH_PLAN_BMI_BANDS.map((b, i) => (
+            <View
+              key={b.key}
+              style={{ width: `${((BMI_BAND_EDGES[i + 1] - BMI_BAND_EDGES[i]) / 25) * 100}%`, background: b.color }}
+            />
+          ))}
+        </View>
+        {cursor.pct != null && (
+          <View className='bmi-band-cursor' style={{ left: `${cursor.pct}%` }} />
+        )}
+      </View>
+      <View className='bmi-band-ticks'>
+        {BMI_BAND_EDGES.map((v) => (
+          <Text key={v} className='bmi-band-tick' style={{ left: `${((v - 15) / 25) * 100}%` }}>
+            {v}
+          </Text>
+        ))}
+      </View>
+    </View>
   )
 }
 

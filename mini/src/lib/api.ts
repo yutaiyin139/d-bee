@@ -483,6 +483,17 @@ export async function listWaterByDate(logDate: string): Promise<WaterLog[]> {
   return rows<WaterLog>(data)
 }
 
+/** 报告页区间查询：与主端同表、同 RLS、同窄列。 */
+export async function listWaterBetween(startDate: string, endDate: string): Promise<WaterLog[]> {
+  const { data, error } = await db('water_logs')
+    .select('log_date,amount_ml')
+    .gte('log_date', startDate)
+    .lte('log_date', endDate)
+    .order('log_date', { ascending: true })
+  if (error) throw new Error(`读取饮水记录失败：${error.message ?? ''}`)
+  return rows<WaterLog>(data)
+}
+
 export async function addWater(logDate: string, amountMl: number): Promise<WaterLog[]> {
   const { error } = await db('water_logs').insert({ log_date: logDate, amount_ml: Math.round(amountMl) }).select()
   if (error) throw new Error(`记录饮水失败：${error.message ?? ''}`)
@@ -504,6 +515,16 @@ export async function listExerciseByDate(logDate: string): Promise<ExerciseLog[]
     .select('*')
     .eq('log_date', logDate)
     .order('created_at', { ascending: true })
+  if (error) throw new Error(`读取运动记录失败：${error.message ?? ''}`)
+  return rows<ExerciseLog>(data)
+}
+
+export async function listExerciseBetween(startDate: string, endDate: string): Promise<ExerciseLog[]> {
+  const { data, error } = await db('exercise_logs')
+    .select('log_date,name,minutes,calories')
+    .gte('log_date', startDate)
+    .lte('log_date', endDate)
+    .order('log_date', { ascending: true })
   if (error) throw new Error(`读取运动记录失败：${error.message ?? ''}`)
   return rows<ExerciseLog>(data)
 }
