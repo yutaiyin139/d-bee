@@ -230,6 +230,10 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
   // 同步异常提示（授权被拒/出错/资质未就绪等）；与 healthTip（连接动作反馈）分开，
   // 避免自动轮询的异常提示把用户刚看到的连接结果顶掉
   const [healthSyncHint, setHealthSyncHint] = useState('')
+  // 最近一次同步的原始状态：用于让「无数值」分支（!hasHealthData）区分
+  // 「今天确实还没读到数据（empty）」与「读取报错/授权被拒（error/denied/…）」，
+  // 避免上方错误横幅与下方「还没读到步数」自相矛盾（iOS 真机 2026-12-13 反馈）。
+  const [healthSyncStatus, setHealthSyncStatus] = useState<HealthSyncData['status'] | null>(null)
   /**
    * 🔴 首次读数是否**已有结论**（成功/空/出错/超时都算），默认 false。
    *
@@ -271,6 +275,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
     function applySync(data: Awaited<ReturnType<typeof syncFromHealth>>) {
       if (!alive) return
       setHealthSyncSettled(true)
+      setHealthSyncStatus(data.status)
       const v = healthSyncView(data, healthVendor.label, isHealthConnectVendor)
       if (v.writeValues) {
         setHealthSteps(v.steps)
@@ -737,6 +742,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
         //    否则「正在读取今天的步数」会永驻 —— 用户看到的就是「连上了但没反应」。
         setHealthSyncSettled(true)
         const v = healthSyncView(data, healthVendor.label, isHealthConnectVendor)
+        setHealthSyncStatus(data.status)
         if (v.writeValues) {
           setHealthSteps(v.steps)
           setHealthActiveKcal(v.activeKcal)
@@ -765,6 +771,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
       const data = await syncFromHealth()
       setHealthSyncSettled(true)
       const v = healthSyncView(data, healthVendor.label, isHealthConnectVendor)
+      setHealthSyncStatus(data.status)
       if (v.writeValues) {
         setHealthSteps(v.steps)
         setHealthActiveKcal(v.activeKcal)
@@ -1242,9 +1249,15 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
           <div style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--ink-3)' }}>
             {healthSyncSettled ? (
               <>
-                {/* 读数已有结论但无数值（empty / error / denied / unavailable）：
-                    如实说明 + 给「重新读取」出口，绝不再声称「正在读取」。 */}
-                已连接 {healthVendor.label}，但今天还没读到步数数据。
+                {/* 读数已有结论但无数值。这里必须按真实状态区分措辞：
+                    empty / ok / no_plugin → 「今天还没读到」如实说明；
+                    error / denied / unavailable / not_ready → 上方横幅已给出精确引导，
+                    此处只保留「重新读取」出口，绝不再重复一句「还没读到步数」——
+                    否则会出现「读取数据出错」与「还没读到步数」自相矛盾的叠字
+                    （iOS 真机 2026-12-13 反馈：已连 Apple 健康却同时显示两句话）。 */}
+                {healthSyncStatus === 'empty' || healthSyncStatus === 'no_plugin' || healthSyncStatus === null ? (
+                  <>已连接 {healthVendor.label}，但今天还没读到步数数据。</>
+                ) : null}
                 <button
                   className="btn-text"
                   style={{ marginLeft: 6 }}
