@@ -17,6 +17,8 @@ import { usePlan } from '../state/plan'
 import type { Profile } from '../types'
 import { errText } from '../lib/errmsg'
 import { AiLabel } from '../components/AiLabel'
+import { AiConsent } from '../components/AiConsent'
+import { grantAiConsent, hasAiConsent } from '../lib/aiConsent'
 
 interface OnboardingProps {
   nickname: string | null
@@ -41,6 +43,7 @@ type Step = (typeof STEPS)[number]
 export function Onboarding({ nickname, onDone }: OnboardingProps) {
   const { grantNewbieBonus } = usePlan()
   const [step, setStep] = useState<Step>('goal')
+  const [aiConsentOpen, setAiConsentOpen] = useState(false)
 
   const [goal, setGoal] = useState<'lose' | 'keep' | 'gain'>('lose')
   const [gender, setGender] = useState<'male' | 'female'>('female')
@@ -140,13 +143,21 @@ export function Onboarding({ nickname, onDone }: OnboardingProps) {
     if (i < STEPS.length - 1) {
       const nxt = STEPS[i + 1]
       setStep(nxt)
-      if (nxt === 'result') void loadPlan()
+      if (nxt === 'result') void requestPlan()
     }
   }
 
   function back() {
     const i = STEPS.indexOf(step)
     if (i > 0) setStep(STEPS[i - 1])
+  }
+
+  function requestPlan() {
+    if (!hasAiConsent(null)) {
+      setAiConsentOpen(true)
+      return
+    }
+    void loadPlan()
   }
 
   async function loadPlan() {
@@ -454,6 +465,18 @@ export function Onboarding({ nickname, onDone }: OnboardingProps) {
           )}
         </div>
       </div>
+      {aiConsentOpen && (
+        <AiConsent
+          kind="advice"
+          onAgree={() => {
+            void grantAiConsent().then(() => {
+              setAiConsentOpen(false)
+              void loadPlan()
+            })
+          }}
+          onDecline={() => setAiConsentOpen(false)}
+        />
+      )}
     </div>
   )
 }

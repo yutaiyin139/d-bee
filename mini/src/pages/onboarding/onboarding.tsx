@@ -9,8 +9,10 @@ import {
   AGE_LIMIT, HEIGHT_LIMIT, WEIGHT_LIMIT, type NumLimit,
   checkNumber, checkTargetWeightDiff, clampNumeric, rangeText, sanitizeNumeric,
 } from '../../lib/validate'
-import { NEWBIE_BONUS_AMOUNT, BONUS_TTL_DAYS } from '@dbee/shared'
+import { NEWBIE_BONUS_AMOUNT } from '@dbee/shared'
 import { AiLabel } from '../../components/AiLabel'
+import { AiConsent } from '../../components/AiConsent'
+import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import type { Profile } from '../../lib/api'
 import './onboarding.scss'
 
@@ -24,6 +26,7 @@ type Step = (typeof STEPS)[number]
 
 export default function Onboarding() {
   const [step, setStep] = useState<Step>('goal')
+  const [aiConsentOpen, setAiConsentOpen] = useState(false)
 
   const [goal, setGoal] = useState<'lose' | 'keep' | 'gain'>('lose')
   const [gender, setGender] = useState<'male' | 'female'>('female')
@@ -105,13 +108,21 @@ export default function Onboarding() {
     if (i < STEPS.length - 1) {
       const nxt = STEPS[i + 1]
       setStep(nxt)
-      if (nxt === 'result') void loadPlan()
+      if (nxt === 'result') void requestPlan()
     }
   }
 
   function back() {
     const i = STEPS.indexOf(step)
     if (i > 0) setStep(STEPS[i - 1])
+  }
+
+  function requestPlan() {
+    if (!hasAiConsent(null)) {
+      setAiConsentOpen(true)
+      return
+    }
+    void loadPlan()
   }
 
   async function loadPlan() {
@@ -173,7 +184,7 @@ export default function Onboarding() {
         plan_started_at: new Date().toISOString(),
       })
       // 首次完善身体数据 → 一次性新手奖励（发蜜糖积分，不再发识别次数；数据库 UNIQUE 防重复）
-      void grantHoney('newbie', 'newbie', NEWBIE_BONUS_AMOUNT, BONUS_TTL_DAYS)
+      void grantHoney('newbie', 'newbie', NEWBIE_BONUS_AMOUNT)
       // 首次登录：落地首页后自动展示一次所选目标的体重管理方案。
       // reLaunch 到 tabBar 页不能带 query，故用本地旗标；index 读后即清，只弹一次。
       Taro.setStorageSync(HEALTH_PLAN_INTRO_FLAG_KEY, '1')
@@ -396,6 +407,18 @@ export default function Onboarding() {
           <Button className='btn' onClick={finish} disabled={saving}>{saving ? '保存中…' : '开始记录'}</Button>
         )}
       </View>
+      {aiConsentOpen ? (
+        <AiConsent
+          kind='advice'
+          onAgree={() => {
+            void grantAiConsent().then(() => {
+              setAiConsentOpen(false)
+              void loadPlan()
+            })
+          }}
+          onDecline={() => setAiConsentOpen(false)}
+        />
+      ) : null}
     </View>
   )
 }

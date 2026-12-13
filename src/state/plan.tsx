@@ -11,7 +11,6 @@ import {
   releasePhotoQuota,
 } from '../lib/api'
 import {
-  BONUS_TTL_DAYS,
   FREE_DAILY_AI,
   NEWBIE_BONUS_AMOUNT,
   STREAK_BONUS_AMOUNT,
@@ -182,7 +181,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
 
   /** 完善身体数据后发放新手奖励（一次性，防重复）—— 发蜜糖积分，不再发识别次数 */
   const grantNewbieBonus = useCallback(async (): Promise<boolean> => {
-    const ok = await grantHoney('newbie', 'newbie', NEWBIE_BONUS_AMOUNT, BONUS_TTL_DAYS)
+    const ok = await grantHoney('newbie', 'newbie', NEWBIE_BONUS_AMOUNT)
     return ok
   }, [])
 

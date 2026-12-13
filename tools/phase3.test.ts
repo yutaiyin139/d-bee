@@ -101,15 +101,19 @@ describe('四端接到同一套规则', () => {
     expect(miniLog).not.toContain('identifyPackagedFood')
   })
 
-  it('网页和 App 生成长图，小程序复制同一段话', () => {
+  it('四端都生成同一张月报长图', () => {
     const handler = report.slice(report.indexOf('async function handleMonthPoster'), report.indexOf('const tone ='))
+    const miniHandler = miniReport.slice(miniReport.indexOf('async function handleMonthPoster'), miniReport.indexOf('const bars'))
     expect(handler).toContain('buildMonthPoster')
     expect(handler).toContain('drawMonthPoster')
     expect(handler).not.toContain('openPaywall')
     expect(report).toContain('生成月报长图')
-    expect(miniReport).toContain('复制月报')
-    expect(miniReport).toContain('buildMonthPoster')
-    expect(miniReport.slice(miniReport.indexOf('function handleMonthCopy'), miniReport.indexOf('const bars'))).not.toContain('openPaywall')
+    expect(miniReport).toContain('生成月报长图')
+    expect(miniReport).not.toContain('复制月报')
+    expect(miniHandler).toContain('buildMonthPoster')
+    expect(miniHandler).toContain('shareMonthPoster')
+    expect(miniHandler).not.toContain('openPaywall')
+    expect(miniHandler).not.toContain('setClipboardData')
   })
 
   it('不保存图片指纹', () => {

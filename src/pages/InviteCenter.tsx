@@ -11,6 +11,7 @@ import {
   redeemHoney,
 } from '../lib/api'
 import { HONEY_PRICE, formatHoneyTime } from '../lib/invite'
+import { HONEY_BALANCE_NOTE, HONEY_STREAK_NOTE, honeyExpiryCaption } from '@dbee/shared'
 import { copyText } from '../lib/clipboard'
 import { checkStatBadges } from '../lib/badgeCheck'
 import { createShareCanvas, drawBadgeCard, drawInviteCard, canvasToBlob } from '../lib/sharecard'
@@ -63,6 +64,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
   // 避免打开面板时整块骨架屏一次性跳变产生顿挫
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
+  const [showAllLedger, setShowAllLedger] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -90,7 +92,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
         // 结算过期积分会影响统计徽章判定，先幂等结算一次再读徽章/流水，
         // 避免徽章墙先渲染旧状态、随后又被 checkStatBadges 二次刷新导致闪动
         await expireStaleHoney()
-        const [l, g] = await Promise.all([listHoneyLedger(50), listMyBadges()])
+        const [l, g] = await Promise.all([listHoneyLedger(200), listMyBadges()])
         if (!alive) return
         setLedger(l)
         setBadges(g)
@@ -395,14 +397,19 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                   <span style={{ color: 'var(--ink-3)', marginLeft: 8 }}>− 消耗</span>
                 </span>
               </div>
+              <div className="helper" style={{ marginBottom: 8 }}>{HONEY_BALANCE_NOTE}</div>
+              <div className="helper" style={{ marginBottom: 8 }}>{HONEY_STREAK_NOTE}</div>
               <div className="card">
-                {ledger.slice(0, 20).map((l) => (
+                {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => {
+                  const expiry = honeyExpiryCaption(l.amount, l.expires_at)
+                  return (
                   <div className="list-line" key={l.id}>
                     <span style={{ fontSize: 12, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                       {formatHoneyTime(l.created_at)}
                     </span>
                     <span style={{ fontSize: 13, color: 'var(--ink-2)', minWidth: 0, flex: 1, textAlign: 'right' }}>
                       {REASON_LABEL[l.reason] ?? l.reason}
+                      {expiry ? ` · ${expiry}` : ''}
                     </span>
                     <span
                       className="val"
@@ -416,7 +423,11 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                       {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
                     </span>
                   </div>
-                ))}
+                  )
+                })}
+                {!showAllLedger && ledger.length > 20 && (
+                  <button type="button" className="btn-text" onClick={() => setShowAllLedger(true)}>更早的记录</button>
+                )}
               </div>
             </>
           )}

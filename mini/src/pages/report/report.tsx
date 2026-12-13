@@ -20,8 +20,10 @@ import { ReportMetricCard } from '../../components/ReportMetricCard'
 import { IconLock, IconWeight } from '../../components/Icons'
 import { generateReportInsight, LlmFeatureError } from '../../lib/ai'
 import { AiLabel } from '../../components/AiLabel'
+import { AiConsent } from '../../components/AiConsent'
+import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import {
-  getProfile, listLoggedMeals, listReportMeals, listWeightLogsBetween, listWaterBetween, listExerciseBetween, saveWeight, getEntitlement,
+  getProfile, listLoggedMeals, listReportMeals, listWeightLogs, listWeightLogsBetween, listWaterBetween, listExerciseBetween, saveWeight, getEntitlement,
   type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog, type WaterLog, type ExerciseLog,
 } from '../../lib/api'
 import { shiftDate, todayKey, monthGrid, waterTargetMl } from '../../lib/nutrition'
@@ -31,6 +33,7 @@ import {
 } from '../../lib/report'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../../lib/validate'
 import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, buildMonthPoster, calcBmiCore, HEALTH_RECORD_DISCLAIMER, dayOverCalorieTarget, dayWithinCalorieTarget } from '@dbee/shared'
+import { shareMonthPoster } from '../../lib/monthPosterImage'
 import { openPaywall } from '../../lib/upsell'
 import { AppTabBar } from '../../components/AppTabBar'
 import './report.scss'
@@ -82,6 +85,7 @@ export default function ReportPage() {
   const [recentMeals, setRecentMeals] = useState<ReportMealRow[]>([])
   const [loggedMeals, setLoggedMeals] = useState<MealSlim[]>([])
   const [weights, setWeights] = useState<WeightLog[]>([])
+  const [latestWeight, setLatestWeight] = useState<number | null>(null)
   const [waterLogs, setWaterLogs] = useState<WaterLog[]>([])
   const [exerciseLogs, setExerciseLogs] = useState<ExerciseLog[]>([])
   const [loadedSpan, setLoadedSpan] = useState(0)
@@ -96,11 +100,13 @@ export default function ReportPage() {
 
   const [insight, setInsight] = useState<{ summary: string; points: string[] } | null>(null)
   const [insightBusy, setInsightBusy] = useState(false)
+  const [aiConsentOpen, setAiConsentOpen] = useState(false)
   const [insightError, setInsightError] = useState('')
 
   const [weightDraft, setWeightDraft] = useState('')
   const [savingWeight, setSavingWeight] = useState(false)
   const [posterMsg, setPosterMsg] = useState('')
+  const [posterBusy, setPosterBusy] = useState(false)
 
   const [calCursor, setCalCursor] = useState(() => {
     const n = new Date()
@@ -180,6 +186,12 @@ export default function ReportPage() {
     void listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today)
       .then(setLoggedMeals)
       .catch(() => { /* 日历失败时，近 7 天的数字仍然留下 */ })
+    void listWeightLogs(1)
+      .then((rows) => {
+        const kg = rows[0] ? Number(rows[0].weight_kg) : NaN
+        setLatestWeight(Number.isFinite(kg) ? kg : null)
+      })
+      .catch(() => {})
   }, [loadSpan, today])
 
   useEffect(() => {
@@ -211,18 +223,25 @@ export default function ReportPage() {
   const tone = weightTrendTone(report.weightChange, profile?.goal ?? 'keep')
   const todayWeight = weights.find((w) => w.log_date === today)?.weight_kg
 
-  async function handleMonthCopy() {
-    const poster = buildMonthPoster({
-      today,
-      targetKcal: report.targetKcal,
-      meals: loggedMeals,
-      weights,
-    })
+  async function handleMonthPoster() {
+    setPosterBusy(true)
+    setPosterMsg('')
     try {
-      await Taro.setClipboardData({ data: [poster.title, ...poster.lines].join('\n') })
-      setPosterMsg('已复制月报，可粘贴到聊天。')
-    } catch {
-      setPosterMsg('复制失败，请稍后重试。')
+      const [meals, monthWeights] = await Promise.all([
+        listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
+        listWeightLogsBetween(shiftDate(today, -(PRO_REPORT_DAYS - 1)), today),
+      ])
+      const poster = buildMonthPoster({
+        today,
+        targetKcal: report.targetKcal,
+        meals,
+        weights: monthWeights,
+      })
+      setPosterMsg(await shareMonthPoster(poster))
+    } catch (e) {
+      setPosterMsg(e instanceof Error ? e.message : '生成月报失败')
+    } finally {
+      setPosterBusy(false)
     }
   }
 
@@ -237,7 +256,8 @@ export default function ReportPage() {
     [report.daily, report.targetKcal],
   )
 
-  const waterTarget = waterTargetMl(profile?.current_weight_kg)
+  const currentWeight = latestWeight ?? profile?.current_weight_kg ?? null
+  const waterTarget = waterTargetMl(currentWeight)
   const waterBars = useMemo(
     () =>
       dates.map((d) => {
@@ -271,11 +291,8 @@ export default function ReportPage() {
     [report.weightSeries, profile?.goal, profile?.target_weight_kg],
   )
 
-  // BMI 是当前状态，不进时间窗：窗口内最新体重优先，其次档案体重
-  const bmiWeight = useMemo(() => {
-    const inWindow = report.weightSeries.length > 0 ? report.weightSeries[report.weightSeries.length - 1].weight : null
-    return inWindow ?? profile?.current_weight_kg ?? null
-  }, [report.weightSeries, profile?.current_weight_kg])
+  // 当前体重取全部称重里的最新一条。曲线仍只用所选天数。没有称重时用档案。
+  const bmiWeight = currentWeight
   const bmi = calcBmiCore(profile?.height_cm ?? null, bmiWeight)
 
   // 全部时间窗指标都为空时才给一张总引导卡；其余情况各卡独立判空
@@ -358,7 +375,9 @@ export default function ReportPage() {
     setSavingWeight(true)
     setError('')
     try {
-      await saveWeight(today, v)
+      const saved = await saveWeight(today, v)
+      setLatestWeight(v)
+      if (saved) setProfile(saved)
       setWeightDraft('')
       setWeights((current) => {
         const rest = current.filter((row) => row.log_date !== today)
@@ -375,6 +394,10 @@ export default function ReportPage() {
     // 长文本 AI 复盘（本期解读）为会员专属（对齐主工程 ReportScreen 的 pro 门控）
     if (!pro) {
       void openPaywall(INSIGHT_PAYWALL_REASON)
+      return
+    }
+    if (!hasAiConsent(profile)) {
+      setAiConsentOpen(true)
       return
     }
     setInsightBusy(true)
@@ -660,7 +683,7 @@ export default function ReportPage() {
             </Text>
           </ReportMetricCard>
 
-          {/* ⑦ 打卡日历 → 本月 vs 上月 → 月报 */}
+          {/* ⑦ 打卡日历 → 本月 vs 上月 → 月报长图 */}
           <View className='section-title'>
             <Text>打卡日历</Text>
             <Text className='hint'>按当日摄入相对预算着色</Text>
@@ -711,7 +734,9 @@ export default function ReportPage() {
               </Text>
             </View>
           ) : null}
-          <Button className='btn btn-ghost month-poster' onClick={() => void handleMonthCopy()}>复制月报</Button>
+          <Button className='btn btn-ghost month-poster' disabled={posterBusy} onClick={() => void handleMonthPoster()}>
+            {posterBusy ? '正在生成…' : '生成月报长图'}
+          </Button>
           {posterMsg ? <Text className='month-poster-msg'>{posterMsg}</Text> : null}
 
           {/* ⑧ 常吃的食物 */}
@@ -775,6 +800,18 @@ export default function ReportPage() {
 
       <View className='bottom-space' />
       <AppTabBar active='report' />
+      {aiConsentOpen ? (
+        <AiConsent
+          kind='advice'
+          onAgree={() => {
+            void grantAiConsent(profile).then(() => {
+              setAiConsentOpen(false)
+              void handleInsight()
+            })
+          }}
+          onDecline={() => setAiConsentOpen(false)}
+        />
+      ) : null}
     </View>
   )
 }

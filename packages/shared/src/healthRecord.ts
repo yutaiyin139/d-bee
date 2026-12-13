@@ -8,7 +8,25 @@
  *  - 四段锚点固定：核心指标 · 健康数据 · 饮食管理 · 运动记录。
  */
 import { roundTo } from './numfmt'
+import { fmtNum } from './numfmt'
 import { HEALTH_PLAN_BMI_DISCLAIMER } from './healthPlan'
+
+/**
+ * 当前体重相对起始体重的一句说明。变化不足 0.5 kg 不展示。
+ * 四端共用，避免小程序健康档案和主端「我的」各写一套舍入。
+ */
+export function weightChangeText(
+  startKg: number | null | undefined,
+  currentKg: number | null | undefined,
+): string | null {
+  const start = Number(startKg)
+  const cur = Number(currentKg)
+  if (!Number.isFinite(start) || !Number.isFinite(cur) || start <= 0 || cur <= 0) return null
+  const delta = roundTo(start - cur, 1)
+  if (delta >= 0.5) return `已减重 ${fmtNum(delta, 1)} kg`
+  if (delta <= -0.5) return `较起始 +${fmtNum(roundTo(-delta, 1), 1)} kg`
+  return null
+}
 
 export const HEALTH_RECORD_TITLE = '健康档案'
 export const HEALTH_RECORD_ANCHORS = ['核心指标', '健康数据', '饮食管理', '运动记录'] as const

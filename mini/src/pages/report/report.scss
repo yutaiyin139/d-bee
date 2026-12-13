@@ -237,8 +237,21 @@
   line-height: 1.5;
 }
 
-.month-poster {
+.btn.btn-ghost.month-poster {
+  display: block;
+  width: 100%;
+  margin-top: 0;
   margin-bottom: 16px;
+  font-family: $font-family;
+  font-size: 28px;
+  font-weight: 500;
+  color: $ink;
+  background: $surface;
+  border: 1px solid $line-2;
+
+  &::after {
+    border: none;
+  }
 }
 
 .month-poster-msg {
@@ -347,10 +360,14 @@
   }
 }
 
-// ── 进度预测 ──
+// ── 进度预测：与卡内 .helper 同一字号、同一字体，避免这段说明看起来像另一套字 ──
 .forecast-line {
-  font-size: 27px;
-  color: $ink;
+  display: block;
+  margin-top: 8px;
+  font-family: $font-family;
+  font-size: 24px;
+  font-weight: 400;
+  color: $ink-3;
   line-height: 1.6;
 
   &.warn {
@@ -440,7 +457,9 @@
 // ── 提示 ──
 .helper {
   display: block;
+  font-family: $font-family;
   font-size: 24px;
+  font-weight: 400;
   color: $ink-3;
   line-height: 1.6;
   margin-top: 16px;

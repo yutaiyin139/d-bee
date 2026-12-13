@@ -71,7 +71,7 @@ import {
   MY_PAGE_GRID_ITEMS, MY_PAGE_LIST_ITEMS, MY_PAGE_INVITE_LABEL, MY_PAGE_INVITE_VIEW,
   MY_PAGE_REPORT_ARIA, MY_PAGE_TODAY_TITLE, MY_PAGE_TODAY_HINT, MY_PAGE_TODAY_ARIA,
   MY_PAGE_TODAY_LABELS, MY_PAGE_TODAY_UNITS,
-  isVendorConnected, healthVendorToDb,
+  isVendorConnected, healthVendorToDb, weightChangeText,
   type MyPageGridKey, type MyPageListKey,
 } from '@dbee/shared'
 import { buildTodayTarget } from '../lib/myPage'
@@ -313,13 +313,9 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
 
   // 减重里程碑：当前体重 vs 起始体重
   const weightMilestone = useMemo(() => {
-    const start = Number(profile.start_weight_kg)
-    const cur = Number(profile.current_weight_kg)
-    if (!Number.isFinite(start) || !Number.isFinite(cur) || start <= 0 || cur <= 0) return null
-    const delta = start - cur
-    if (delta >= 0.5) return { text: `已减重 ${Math.round(delta * 10) / 10} kg`, good: true }
-    if (delta <= -0.5) return { text: `较起始 +${Math.round(-delta * 10) / 10} kg`, good: false }
-    return null
+    const text = weightChangeText(profile.start_weight_kg, profile.current_weight_kg)
+    if (!text) return null
+    return { text, good: text.startsWith('已减重') }
   }, [profile.start_weight_kg, profile.current_weight_kg])
 
   // 身体数据编辑

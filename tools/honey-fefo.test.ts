@@ -18,7 +18,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { computeHoneyBalance, HONEY_REASON_EXPIRE, type HoneyLedgerRow } from '../packages/shared/src/honeyLedger'
+import { computeHoneyBalance, HONEY_REASON_EXPIRE, honeyExpiryCaption, type HoneyLedgerRow } from '../packages/shared/src/honeyLedger'
+import { weightChangeText } from '../packages/shared/src/healthRecord'
 
 const NOW = new Date('2026-11-17T15:00:00+08:00').getTime()
 
@@ -153,5 +154,26 @@ describe('兑换与页面余额同一口径', () => {
   })
   it('0059 按扣减发生时间跳过已过期批次', () => {
     expect(spendTime.includes('v_lots_expires[v_i] <= v_spend_at')).toBe(true)
+  })
+})
+
+describe('积分到期展示与体重变化文案', () => {
+  it('正数批次写出到期日', () => {
+    expect(honeyExpiryCaption(150, '2027-11-08T00:00:00+08:00', Date.parse('2026-12-13T00:00:00+08:00'))).toContain('有效期至')
+  })
+  it('已过期批次写出到期', () => {
+    expect(honeyExpiryCaption(150, '2026-11-15T00:00:00+08:00', Date.parse('2026-12-13T00:00:00+08:00'))).toContain('已于')
+  })
+  it('扣减行不写有效期', () => {
+    expect(honeyExpiryCaption(-50, '2027-11-08T00:00:00+08:00', Date.parse('2026-12-13T00:00:00+08:00'))).toBeNull()
+  })
+  it('减重达到半公斤才出文案', () => {
+    expect(weightChangeText(70, 69.4)).toBe('已减重 0.6 kg')
+  })
+  it('不足半公斤不写变化', () => {
+    expect(weightChangeText(70, 69.8)).toBeNull()
+  })
+  it('体重回升写出较起始', () => {
+    expect(weightChangeText(70, 71)).toBe('较起始 +1 kg')
   })
 })

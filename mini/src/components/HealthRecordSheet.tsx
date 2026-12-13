@@ -9,7 +9,7 @@ import {
   HEALTH_RECORD_NOT_CONNECTED, HEALTH_RECORD_LOADING, HEALTH_RECORD_LOAD_ERROR,
   buildMealSplitCore, buildExerciseWeekCore, buildWaterCore, buildTodayKcalCore, buildMacroRatioCore,
   HEALTH_PLAN_BMI_ARIA_PREFIX, HEALTH_PLAN_BMI_ARIA_TAIL,
-  calcBmiCore, calcBmrCore, bmiBandOf, roundTo,
+  calcBmiCore, calcBmrCore, bmiBandOf, roundTo, weightChangeText,
   isVendorConnected,
 } from '@dbee/shared'
 import type { Profile, MealEntry, WaterLog, ExerciseLog, WeightLog } from '../lib/api'
@@ -78,6 +78,7 @@ export function HealthRecordSheet({ profile, onClose }: HealthRecordSheetProps) 
 
   const completion = useMemo(() => buildCompletion(profile), [profile])
   const bmi = calcBmiCore(profile.height_cm, profile.current_weight_kg)
+  const weightChange = weightChangeText(profile.start_weight_kg, profile.current_weight_kg)
   const band = bmiBandOf(bmi)
   const bmiShown = bmi == null ? null : roundTo(bmi, 1)
   const bmr = calcBmrCore(profile.gender, profile.age, profile.height_cm, profile.current_weight_kg)
@@ -136,7 +137,11 @@ export function HealthRecordSheet({ profile, onClose }: HealthRecordSheetProps) 
                 <Text className='mp-section'>{HEALTH_RECORD_ANCHORS[0]}</Text>
                 <View className='mp-card mp-stat-grid'>
                   <View className='mp-stat'><Text className='mp-stat-l'>{HEALTH_RECORD_LABELS.height}</Text><Text className='mp-stat-v'>{profile.height_cm ?? '—'}<Text className='mp-stat-unit'> {HEALTH_RECORD_UNITS.cm}</Text></Text></View>
-                  <View className='mp-stat'><Text className='mp-stat-l'>{HEALTH_RECORD_LABELS.weight}</Text><Text className='mp-stat-v'>{profile.current_weight_kg ?? '—'}<Text className='mp-stat-unit'> {HEALTH_RECORD_UNITS.kg}</Text></Text></View>
+                  <View className='mp-stat'>
+                    <Text className='mp-stat-l'>{HEALTH_RECORD_LABELS.weight}</Text>
+                    <Text className='mp-stat-v'>{profile.current_weight_kg ?? '—'}<Text className='mp-stat-unit'> {HEALTH_RECORD_UNITS.kg}</Text></Text>
+                    {weightChange ? <Text className='mp-helper'>{weightChange}</Text> : null}
+                  </View>
                   <View className='mp-stat'><Text className='mp-stat-l'>{HEALTH_RECORD_LABELS.bmi}</Text><Text className='mp-stat-v'>{bmiShown ?? '—'}</Text></View>
                   <View className='mp-stat'><Text className='mp-stat-l'>{HEALTH_RECORD_LABELS.bmr}</Text><Text className='mp-stat-v'>{bmrShown ?? '—'}<Text className='mp-stat-unit'> {HEALTH_RECORD_UNITS.kcal}</Text></Text></View>
                 </View>

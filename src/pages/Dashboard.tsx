@@ -50,7 +50,7 @@ import { shareImage } from '../lib/share'
 import { computeStreak, MILESTONES } from '../lib/streak'
 import { MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
 import { MealEditForm } from '../components/MealEditForm'
-import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, type MealEditDraft } from '@dbee/shared'
+import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft } from '@dbee/shared'
 import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
@@ -660,9 +660,11 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
 
   async function handleRestore(id?: number) {
     if (!id) return
+    const restoredDate = trashItems?.find((item) => item.id === id)?.log_date
     setError('')
     try {
       await restoreMeal(id)
+      if (restoredDate === today) setTrashNote(CHECKIN_RESTORE_NOTE)
       const list = await listMealTrash()
       setTrashItems(list)
       await load()

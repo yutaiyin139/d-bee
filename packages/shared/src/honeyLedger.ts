@@ -15,6 +15,7 @@
  *   - 积分是同质池，但「过期」按批次（每笔正流水有自己的 expires_at）。
  *   - 消费时优先冲抵最早到期的批次 → 已花掉的部分不再随整笔过期被重复作废。
  *   - 物理冲正流水 reason='expire' 一律忽略（FEFO 在查询期重算，不依赖它）。
+ *   - 0074 起，冲正只记该批尚未花掉的剩余，且同一批只记一次。旧的整笔冲正仍然忽略。
  *   - balance = Σ(未过期批次中尚未被消费的剩余)。
  *
  * 消费按流水时间摊销：一笔扣减只能打在「扣减发生时尚未过期」的批次上，
@@ -42,6 +43,32 @@ export interface HoneyBalanceResult {
 
 /** 物理过期冲正的 reason 标记：FEFO 下忽略，避免与重算结果叠加成双扣 */
 export const HONEY_REASON_EXPIRE = 'expire'
+
+/** 余额和过期行的关系。明细页展示，避免把过期行再加进余额。 */
+export const HONEY_BALANCE_NOTE =
+  '余额只算还没花掉、还没到期的部分。过期一行标出作废的剩余，不会在余额里再扣一次。'
+
+/** 连续奖励保留、当日打卡分可退且退过不再发。 */
+export const HONEY_STREAK_NOTE =
+  '连续打卡奖励达到后会保留。当天打卡积分会随记录删除退回；退回之后再恢复当天的记录，也不会再次发放。'
+
+/** 从回收站恢复当天餐次时的提示。 */
+export const CHECKIN_RESTORE_NOTE = '今日打卡积分已退回，不会再次发放。'
+
+/** 正数批次的到期说明。没有到期日的正数批次视为长期有效。 */
+export function honeyExpiryCaption(
+  amount: number,
+  expiresAt: string | null | undefined,
+  nowMs: number = Date.now(),
+): string | null {
+  if (!(amount > 0)) return null
+  if (!expiresAt) return '长期有效'
+  const t = new Date(expiresAt).getTime()
+  if (Number.isNaN(t)) return null
+  const d = new Date(t)
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return t <= nowMs ? `已于 ${date} 到期` : `有效期至 ${date}`
+}
 
 /** 流水时间。没有 created_at 时用原下标，保证无日期夹具仍按书写顺序、且早于任何真实到期日。 */
 function eventTime(row: HoneyLedgerRow, index: number): number {

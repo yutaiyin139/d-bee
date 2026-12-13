@@ -231,12 +231,14 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // 2026-11-14 四端同构：onboarding 顶部新增 1 行旗标 import → 88 → 89。
       // 2026-12-06 AI 标识：再加 1 行 AiLabel import → 89 → 90、123 → 124。
       // 手写舍入内容未变，只是行号快照。
-      'mini/src/pages/onboarding/onboarding.tsx:90',
+      // 2026-12-13 引导页 AI 同意门：顶部 2 行 import + 1 行状态，手写舍入未改 → 90 → 93。
+      'mini/src/pages/onboarding/onboarding.tsx:93',
       // 2026-12-13 报告页一期：顶部新增 shared 常量 import（17 行），
       // LineChart 默认 fmt 的 Math.round 未改，纯行号平移 62 → 79。
       // 已用 git diff | grep Math.round 确认无新增手写舍入。
       'src/components/Charts.tsx:79',
-      'src/pages/Onboarding.tsx:124',
+      // 2026-12-13 引导页 AI 同意门：顶部 2 行 import + 1 行状态，手写舍入未改 → 124 → 127。
+      'src/pages/Onboarding.tsx:127',
       // 2026-11-07 A-5 真删号整改：ProfileScreen 顶部多 1 行 import，
       // doDeleteAccount 注释/实现改写使后半段再平移 → 168,169,510 → 169,170,514。
       // 2026-11-12 P1.4/1.5/1.6：新增 TransparencyNotes 组件 import 1 行
@@ -261,8 +263,9 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // → 312,313,699 → 313,314,702。三处 Math.round 代码逐字节相同，纯行号平移。
       // 2026-12-13 意见反馈改网关直发：新增 feedbackClient import、3 个状态、
       // sendFeedback 函数与结果提示 → 313,314,702 → 320,321,733。
-      // 🔴 已用 git diff 确认本次 diff 中**没有**任何 Math.round 增删，纯行号平移。
-      'src/pages/ProfileScreen.tsx:320,321,733',
+      // 2026-12-13 体重变化文案改走 weightChangeText，两处手写舍入删除。
+      // 趋势图 fmt 仍是 Math.round，useMemo 缩短后行号 733 → 729。
+      'src/pages/ProfileScreen.tsx:729',
     ]
 
     expect(
@@ -339,12 +342,8 @@ describe('护栏 5 · AI 同意门覆盖率快照（缺口 1 的量化跟踪）'
     //   · 清单变长 → 有人又加了一个无门的 AI 入口（新违规，必须补门）
     //   · 清单变短 → 缺口 1 已修（好事，但请把下面的期望值同步改成实际值，
     //                  否则护栏会失去对「未来新增违规」的侦测力）
-    const KNOWN_WITHOUT_GATE = [
-      'mini/src/pages/onboarding/onboarding.tsx',
-      'mini/src/pages/report/report.tsx',
-      'src/pages/Onboarding.tsx',
-      'src/pages/ReportScreen.tsx',
-    ]
+    // 2026-12-13：引导页生成计划、报告页本期解读已接上 AiConsent。无门清单应保持为空。
+    const KNOWN_WITHOUT_GATE: string[] = []
 
     expect(withoutGate, '无 AiConsent 门的 AI 页面清单与基线不符（见上方注释两种情况）').toEqual(
       KNOWN_WITHOUT_GATE,

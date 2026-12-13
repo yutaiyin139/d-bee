@@ -4,12 +4,15 @@ import { BarChart, BmiBand, LineChart, RatioBar } from '../components/Charts'
 import { ReportMetricCard } from '../components/ReportMetricCard'
 import { IconLock, IconPlus, IconWeight } from '../components/Icons'
 import { AiLabel } from '../components/AiLabel'
+import { AiConsent } from '../components/AiConsent'
+import { grantAiConsent, hasAiConsent } from '../lib/aiConsent'
 import { generateReportInsight, LlmFeatureError } from '../lib/ai'
 import {
   listExerciseBetween,
   listLoggedMeals,
   listReportMeals,
   listWaterBetween,
+  listWeightLogs,
   listWeightLogsBetween,
   saveWeight,
   type ReportMealRow,
@@ -46,6 +49,8 @@ import { shareImage } from '../lib/share'
 
 interface ReportScreenProps {
   profile: Profile
+  /** 最新称重回写档案后，让今日页的饮水目标跟着同一份体重 */
+  onProfileChanged?: (profile: Profile) => void
 }
 
 const RANGES = [
@@ -104,13 +109,15 @@ function forecastText(forecast: Forecast, targetWeight: number | null): string {
   )} 达到目标体重 ${targetWeight} kg。基于现有记录的线性推算，体重波动很正常，仅供参考，不是承诺。`
 }
 
-export function ReportScreen({ profile }: ReportScreenProps) {
+export function ReportScreen({ profile, onProfileChanged }: ReportScreenProps) {
   const { pro, openPaywall } = usePlan()
   const dataVersion = useDataVersion()
   const [days, setDays] = useState(7)
   const [recentMeals, setRecentMeals] = useState<ReportMealRow[]>([])
   const [loggedMeals, setLoggedMeals] = useState<MealSlim[]>([])
   const [weights, setWeights] = useState<WeightLog[]>([])
+  /** 全部称重里的最新一条，不限于当前 7/30 天窗口 */
+  const [latestWeight, setLatestWeight] = useState<number | null>(null)
   const [waterLogs, setWaterLogs] = useState<WaterLog[]>([])
   const [exerciseLogs, setExerciseLogs] = useState<ExerciseLog[]>([])
   const [loadedSpan, setLoadedSpan] = useState(0)
@@ -128,6 +135,7 @@ export function ReportScreen({ profile }: ReportScreenProps) {
 
   const [insight, setInsight] = useState<{ summary: string; points: string[] } | null>(null)
   const [insightBusy, setInsightBusy] = useState(false)
+  const [aiConsentOpen, setAiConsentOpen] = useState(false)
   const [insightError, setInsightError] = useState('')
 
   const [weightDraft, setWeightDraft] = useState('')
@@ -289,6 +297,20 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     setFocusMetric(null)
   }, [days])
 
+  useEffect(() => {
+    let alive = true
+    void listWeightLogs(1)
+      .then((rows) => {
+        if (!alive) return
+        const kg = rows[0] ? Number(rows[0].weight_kg) : NaN
+        setLatestWeight(Number.isFinite(kg) ? kg : null)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [dataVersion])
+
   const report: ReportData = useMemo(
     () => computeReport(recentMeals, weights, profile, days),
     [recentMeals, weights, profile, days],
@@ -347,7 +369,8 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     [report.daily, report.targetKcal],
   )
 
-  const waterTarget = waterTargetMl(profile.current_weight_kg)
+  const currentWeight = latestWeight ?? profile.current_weight_kg ?? null
+  const waterTarget = waterTargetMl(currentWeight)
   const waterBars = useMemo(
     () =>
       dates.map((d) => {
@@ -381,11 +404,8 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     [report.weightSeries, profile.goal, profile.target_weight_kg],
   )
 
-  // BMI 是当前状态，不进时间窗：窗口内最新体重优先，其次档案体重
-  const bmiWeight = useMemo(() => {
-    const inWindow = report.weightSeries.length > 0 ? report.weightSeries[report.weightSeries.length - 1].weight : null
-    return inWindow ?? profile.current_weight_kg ?? null
-  }, [report.weightSeries, profile.current_weight_kg])
+  // 当前体重取全部称重里的最新一条。曲线仍只用所选天数。没有称重时用档案。
+  const bmiWeight = currentWeight
   const bmi = calcBmiCore(profile.height_cm ?? null, bmiWeight)
 
   // 全部时间窗指标都为空时才给一张总引导卡；其余情况各卡独立判空
@@ -465,7 +485,9 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     setSavingWeight(true)
     setError('')
     try {
-      await saveWeight(today, v)
+      const saved = await saveWeight(today, v)
+      setLatestWeight(v)
+      if (saved) onProfileChanged?.(saved)
       setWeightDraft('')
       setWeights((current) => {
         const merged = mergeWeights(
@@ -486,6 +508,10 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     // 长文本 AI 复盘（本期解读）为会员专属：免费用户弹付费墙，Pro/终身可无限次生成
     if (!pro) {
       openPaywall(INSIGHT_PAYWALL_REASON)
+      return
+    }
+    if (!hasAiConsent(profile)) {
+      setAiConsentOpen(true)
       return
     }
     setInsightBusy(true)
@@ -690,9 +716,7 @@ export function ReportScreen({ profile }: ReportScreenProps) {
                 {profile.target_weight_kg != null && (
                   <div className="helper" style={{ marginTop: 10 }}>
                     目标体重 {profile.target_weight_kg} kg
-                    {/* 🔴 必须用 bmiWeight（窗口内最新记录，回退档案值）而非 profile.current_weight_kg：
-                        档案值是保存档案那一刻的快照，用户后来记的体重不会回写它 → 会显示成旧体重，
-                        且与上方 BMI 卡用的是两个数，同页自相矛盾。 */}
+                    {/* 当前体重是全部称重里的最新一条。曲线只画所选天数。 */}
                     {bmiWeight != null && <> · 当前 {bmiWeight} kg</>}
                   </div>
                 )}
@@ -869,6 +893,18 @@ export function ReportScreen({ profile }: ReportScreenProps) {
             )}
           </div>
         </>
+      )}
+      {aiConsentOpen && (
+        <AiConsent
+          kind="advice"
+          onAgree={() => {
+            void grantAiConsent(profile).then(() => {
+              setAiConsentOpen(false)
+              void handleInsight()
+            })
+          }}
+          onDecline={() => setAiConsentOpen(false)}
+        />
       )}
     </div>
   )

@@ -276,14 +276,77 @@ DECLARE
   v_uid text := auth.uid();
   v_count integer := 0;
   r record;
+  v_lots_id bigint[] := ARRAY[]::bigint[];
+  v_lots_expires timestamptz[] := ARRAY[]::timestamptz[];
+  v_lots_remain numeric[] := ARRAY[]::numeric[];
+  v_debt numeric := 0;
+  v_remain numeric;
+  v_born_expired boolean;
+  v_left numeric;
+  v_spend_at timestamptz;
+  v_best integer;
+  v_i integer;
+  v_used numeric;
+  v_now timestamptz := now();
+  v_claw integer;
 BEGIN
-  IF v_uid IS NULL THEN RETURN 0; END IF;
+  IF v_uid IS NULL OR v_uid = '' THEN RETURN 0; END IF;
+  -- 与 honey_balance() 同一套先到期先花。过期行不参与摊销。
+  -- 只把该批还没花掉的剩余写成一条冲销，同一批（exp:原流水 id）只写一次。
+  -- 已有的整笔冲销不改写：余额计算忽略 reason='expire'，改写历史行会让明细对不上当时的账。
   FOR r IN
-    SELECT id, amount FROM honey_ledger
-    WHERE owner_id = v_uid AND amount > 0 AND expires_at IS NOT NULL AND expires_at <= now()
-      AND NOT EXISTS (SELECT 1 FROM honey_ledger e WHERE e.owner_id = v_uid AND e.reason = 'expire' AND e.ref_id = 'exp:' || honey_ledger.id)
+    SELECT id, amount, reason, expires_at, created_at
+    FROM honey_ledger
+    WHERE owner_id = v_uid
+    ORDER BY created_at NULLS FIRST, id
   LOOP
-    INSERT INTO honey_ledger (owner_id, amount, reason, ref_id) VALUES (v_uid, -r.amount, 'expire', 'exp:' || r.id);
+    IF r.amount > 0 THEN
+      v_remain := r.amount::numeric;
+      v_born_expired := r.expires_at IS NOT NULL
+        AND r.expires_at <= COALESCE(r.created_at, '-infinity'::timestamptz);
+      IF v_debt > 0 AND NOT v_born_expired THEN
+        v_used := LEAST(v_remain, v_debt);
+        v_remain := v_remain - v_used;
+        v_debt := v_debt - v_used;
+      END IF;
+      v_lots_id := array_append(v_lots_id, r.id);
+      v_lots_expires := array_append(v_lots_expires, r.expires_at);
+      v_lots_remain := array_append(v_lots_remain, v_remain);
+    ELSIF r.amount < 0 AND r.reason IS DISTINCT FROM 'expire' THEN
+      v_left := (-r.amount)::numeric;
+      v_spend_at := COALESCE(r.created_at, '-infinity'::timestamptz);
+      WHILE v_left > 0 LOOP
+        v_best := 0;
+        FOR v_i IN 1..coalesce(array_length(v_lots_remain, 1), 0) LOOP
+          IF v_lots_remain[v_i] <= 0 THEN CONTINUE; END IF;
+          IF v_lots_expires[v_i] IS NOT NULL AND v_lots_expires[v_i] <= v_spend_at THEN CONTINUE; END IF;
+          IF v_best = 0 THEN
+            v_best := v_i;
+          ELSIF v_lots_expires[v_best] IS NULL THEN
+            IF v_lots_expires[v_i] IS NOT NULL THEN v_best := v_i; END IF;
+          ELSIF v_lots_expires[v_i] IS NOT NULL AND v_lots_expires[v_i] < v_lots_expires[v_best] THEN
+            v_best := v_i;
+          END IF;
+        END LOOP;
+        EXIT WHEN v_best = 0;
+        v_used := LEAST(v_lots_remain[v_best], v_left);
+        v_lots_remain[v_best] := v_lots_remain[v_best] - v_used;
+        v_left := v_left - v_used;
+      END LOOP;
+      v_debt := v_debt + v_left;
+    END IF;
+  END LOOP;
+
+  FOR v_i IN 1..coalesce(array_length(v_lots_remain, 1), 0) LOOP
+    IF v_lots_expires[v_i] IS NULL OR v_lots_expires[v_i] > v_now THEN CONTINUE; END IF;
+    v_claw := round(v_lots_remain[v_i])::integer;
+    IF v_claw < 1 THEN CONTINUE; END IF;
+    IF EXISTS (
+      SELECT 1 FROM honey_ledger e
+      WHERE e.owner_id = v_uid AND e.reason = 'expire' AND e.ref_id = 'exp:' || v_lots_id[v_i]
+    ) THEN CONTINUE; END IF;
+    INSERT INTO honey_ledger (owner_id, amount, reason, ref_id)
+    VALUES (v_uid, -v_claw, 'expire', 'exp:' || v_lots_id[v_i]);
     v_count := v_count + 1;
   END LOOP;
   RETURN v_count;
@@ -832,7 +895,11 @@ DECLARE
   v_inviter_new integer := 0;
 BEGIN
   IF v_uid IS NULL OR v_uid = '' THEN RETURN false; END IF;
-  SELECT invited_by, COALESCE(invited_at::date, created_at::date) INTO v_inviter, v_bind_date FROM profiles WHERE owner_id = v_uid;
+  -- 0074：绑定日用上海日期，与邀请人月度上限的时区一致。不重算已经结算的邀请。
+  SELECT invited_by,
+         COALESCE((invited_at AT TIME ZONE 'Asia/Shanghai')::date, (created_at AT TIME ZONE 'Asia/Shanghai')::date)
+    INTO v_inviter, v_bind_date
+    FROM profiles WHERE owner_id = v_uid;
   IF v_inviter IS NULL THEN RETURN false; END IF;
   SELECT count(DISTINCT log_date) INTO v_logged_days FROM meal_entries
    WHERE owner_id = v_uid AND log_date >= v_bind_date AND log_date <= v_bind_date + interval '6 days';

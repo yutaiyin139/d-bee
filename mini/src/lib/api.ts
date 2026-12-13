@@ -569,7 +569,20 @@ export async function listWeightLogsBetween(startDate: string, endDate: string):
   return rows<WeightLog>(data)
 }
 
-export async function saveWeight(logDate: string, weightKg: number, note?: string): Promise<void> {
+/** 与主端相同：最新一天的称重回写档案当前体重，不改热量预算。 */
+async function syncCurrentWeightIfLatest(logDate: string, weightKg: number): Promise<Profile | null> {
+  const { data, error } = await db('weight_logs')
+    .select('log_date')
+    .order('log_date', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw new Error(`读取最新体重失败：${error.message ?? ''}`)
+  const latest = (data as { log_date?: string } | null)?.log_date
+  if (!latest || logDate < latest) return null
+  return saveProfile({ current_weight_kg: weightKg })
+}
+
+export async function saveWeight(logDate: string, weightKg: number, note?: string): Promise<Profile | null> {
   const { data: found, error: findErr } = await db('weight_logs')
     .select('id')
     .eq('log_date', logDate)
@@ -584,10 +597,11 @@ export async function saveWeight(logDate: string, weightKg: number, note?: strin
       .select()
     if (error) throw new Error(`更新体重失败：${error.message ?? ''}`)
     if (rows<WeightLog>(data).length === 0) throw new Error('更新失败：该记录不属于当前账号')
-    return
+    return syncCurrentWeightIfLatest(logDate, weightKg)
   }
   const { error } = await db('weight_logs').insert({ log_date: logDate, weight_kg: weightKg, note: note ?? null }).select()
   if (error) throw new Error(`保存体重失败：${error.message ?? ''}`)
+  return syncCurrentWeightIfLatest(logDate, weightKg)
 }
 
 /* ── 自定义食谱 ─────────────────────────────────────────────── */

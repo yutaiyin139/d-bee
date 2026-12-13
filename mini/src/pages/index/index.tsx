@@ -56,7 +56,7 @@ import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import { MealEditForm } from '../../components/MealEditForm'
-import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, type MealEditDraft } from '@dbee/shared'
+import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft } from '@dbee/shared'
 import './index.scss'
 
 const MEAL_LABELS = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' } as const
@@ -668,9 +668,11 @@ export default function Index() {
 
   async function handleRestore(id?: number) {
     if (!id) return
+    const restoredDate = trashItems?.find((item) => item.id === id)?.log_date
     setError('')
     try {
       await restoreMeal(id)
+      if (restoredDate === today) setTrashNote(CHECKIN_RESTORE_NOTE)
       setTrashItems(await listMealTrash())
       await load()
     } catch (e) {

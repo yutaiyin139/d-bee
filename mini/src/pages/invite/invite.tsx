@@ -18,6 +18,7 @@ import {
   type HoneyBalance, type HoneyLedger, type Badge,
 } from '../../lib/api'
 import { HONEY_PRICE, formatHoneyTime, REASON_LABEL } from '../../lib/invite'
+import { HONEY_BALANCE_NOTE, HONEY_STREAK_NOTE, honeyExpiryCaption } from '@dbee/shared'
 import { copyText } from '../../lib/clipboard'
 import './invite.scss'
 
@@ -33,6 +34,7 @@ export default function InvitePage() {
   const [shareMsg, setShareMsg] = useState('')
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
+  const [showAllLedger, setShowAllLedger] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -54,7 +56,7 @@ export default function InvitePage() {
     void (async () => {
       try {
         await expireStaleHoney()
-        const [l, g] = await Promise.all([listHoneyLedger(50), listMyBadges()])
+        const [l, g] = await Promise.all([listHoneyLedger(200), listMyBadges()])
         if (!alive) return
         setLedger(l)
         setBadges(g)
@@ -84,7 +86,7 @@ export default function InvitePage() {
       try {
         const b = await getHoneyBalance()
         setBalance(b)
-        const l = await listHoneyLedger(50)
+        const l = await listHoneyLedger(200)
         setLedger(l)
       } catch {
         /* 静默：与首屏一致的容错 */
@@ -273,16 +275,27 @@ export default function InvitePage() {
               <Text className='spend'>− 消耗</Text>
             </Text>
           </View>
+          <Text className='hint'>{HONEY_BALANCE_NOTE}</Text>
+          <Text className='hint'>{HONEY_STREAK_NOTE}</Text>
           <View className='card'>
-            {ledger.slice(0, 20).map((l) => (
-              <View className='list-line' key={l.id}>
-                <Text className='ledger-time'>{formatHoneyTime(l.created_at)}</Text>
-                <Text className='ledger-reason'>{REASON_LABEL[l.reason] ?? l.reason}</Text>
-                <Text className={`ledger-amount ${l.amount >= 0 ? 'gain' : 'spend'}`}>
-                  {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
-                </Text>
-              </View>
-            ))}
+            {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => {
+              const expiry = honeyExpiryCaption(l.amount, l.expires_at)
+              return (
+                <View className='list-line' key={l.id}>
+                  <Text className='ledger-time'>{formatHoneyTime(l.created_at)}</Text>
+                  <Text className='ledger-reason'>
+                    {REASON_LABEL[l.reason] ?? l.reason}
+                    {expiry ? ` · ${expiry}` : ''}
+                  </Text>
+                  <Text className={`ledger-amount ${l.amount >= 0 ? 'gain' : 'spend'}`}>
+                    {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
+                  </Text>
+                </View>
+              )
+            })}
+            {!showAllLedger && ledger.length > 20 ? (
+              <Button className='btn-text' onClick={() => setShowAllLedger(true)}>更早的记录</Button>
+            ) : null}
           </View>
         </>
       ) : null}

@@ -99,7 +99,7 @@ describe('体重输入框字号与卡内文字协调', () => {
   })
 })
 
-describe('体重卡「当前」取窗口内最新体重', () => {
+describe('体重卡「当前」取全部称重里的最新一条', () => {
   it('主端用 bmiWeight 渲染「当前 X kg」', () => {
     expect(/·\s*当前\s*\{bmiWeight\}\s*kg/.test(mainReport)).toBe(true)
   })
@@ -114,5 +114,16 @@ describe('体重卡「当前」取窗口内最新体重', () => {
 
   it('mini 不再用 profile.current_weight_kg 渲染「当前」', () => {
     expect(/·\s*当前\s*\$\{profile\.current_weight_kg\}/.test(miniReport)).toBe(false)
+  })
+})
+
+describe('体重预测说明与卡内辅助文字同一套字', () => {
+  it('mini .forecast-line 使用页面字体栈，字号与 .helper 同为 24px', () => {
+    const line = reportScss.match(/\.forecast-line\s*\{([^}]*)\}/)?.[1] ?? ''
+    const helper = reportScss.match(/\.helper\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(/font-family:\s*\$font-family/.test(line)).toBe(true)
+    expect(/font-size:\s*24px/.test(line)).toBe(true)
+    expect(/font-size:\s*24px/.test(helper)).toBe(true)
+    expect(/font-family:\s*\$font-family/.test(helper)).toBe(true)
   })
 })
