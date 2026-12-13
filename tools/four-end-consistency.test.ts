@@ -253,7 +253,10 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // → 305,306,692 → 312,313,699。三处 Math.round 内容未变。
       // 2026-12-06 AI 标识：顶部新增 AiLabel import 1 行 + 内部插入标识行
       // → 312,313,699 → 313,314,702。三处 Math.round 代码逐字节相同，纯行号平移。
-      'src/pages/ProfileScreen.tsx:314,315,701',
+      // 2026-12-13 意见反馈改网关直发：新增 feedbackClient import、3 个状态、
+      // sendFeedback 函数与结果提示 → 313,314,702 → 320,321,733。
+      // 🔴 已用 git diff 确认本次 diff 中**没有**任何 Math.round 增删，纯行号平移。
+      'src/pages/ProfileScreen.tsx:320,321,733',
     ]
 
     expect(

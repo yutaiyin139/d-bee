@@ -3,6 +3,7 @@ import { Sheet } from '../components/Sheet'
 import { SiteFooter } from '../components/SiteFooter'
 import { LineChart } from '../components/Charts'
 import { SITE, type DocId } from '../content/legal'
+import { submitFeedback } from '../lib/feedbackClient'
 import { IconCrown, IconDownload, IconRun, IconTrash } from '../components/Icons'
 import {
   buildMealsCsv,
@@ -148,6 +149,11 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
   // 数据与隐私
   const [exporting, setExporting] = useState(false)
   const [feedbackText, setFeedbackText] = useState('')
+  // 反馈提交：直接打网关（2026-12-13 起不再走 mailto —— WKWebView/WebView 里
+  // mailto 常无响应，用户写完还得自己找邮箱发送）
+  const [feedbackSending, setFeedbackSending] = useState(false)
+  const [feedbackMsg, setFeedbackMsg] = useState('')
+  const [feedbackErr, setFeedbackErr] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [dataMsg, setDataMsg] = useState('')
@@ -464,6 +470,32 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
       setWeightErr(errText(e, '记录失败'))
     } finally {
       setSavingWeight(false)
+    }
+  }
+
+  /**
+   * 提交意见反馈：网关落库 + 代发客服邮箱。
+   * 成功后清空输入并提示「已收到」；失败保留原文，避免用户白写一遍。
+   */
+  async function sendFeedback() {
+    const text = feedbackText.trim()
+    if (!text || feedbackSending) return
+    setFeedbackSending(true)
+    setFeedbackMsg('')
+    setFeedbackErr('')
+    try {
+      const res = await submitFeedback(text)
+      if (res.ok) {
+        setFeedbackText('')
+        // 与 FEEDBACK_SLA 的口径一致：2 个工作日内回复
+        setFeedbackMsg('已收到你的反馈，我们会在 2 个工作日内回复。')
+      } else {
+        setFeedbackErr(res.message)
+      }
+    } catch (e) {
+      setFeedbackErr(errText(e, '提交失败，请稍后重试'))
+    } finally {
+      setFeedbackSending(false)
     }
   }
 
@@ -844,23 +876,27 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
           value={feedbackText}
           maxLength={500}
           placeholder="记录、会员或使用上哪里不顺手"
-          onChange={(ev) => setFeedbackText(ev.target.value)}
+          onChange={(ev) => {
+            setFeedbackText(ev.target.value)
+            // 改动内容即视为新的一次反馈，清掉上次的结果提示
+            if (feedbackMsg) setFeedbackMsg('')
+            if (feedbackErr) setFeedbackErr('')
+          }}
           style={{ width: '100%', minHeight: 72, borderRadius: 12, border: '1px solid var(--line-2)', padding: 8, background: 'var(--surface)' }}
         />
         <div className="helper" style={{ marginTop: 8 }}>{FEEDBACK_SLA}</div>
+        {feedbackMsg && <div className="notice ok" style={{ marginTop: 10 }}>{feedbackMsg}</div>}
+        {feedbackErr && <div className="notice err" style={{ marginTop: 10 }}>{feedbackErr}</div>}
         <button
           type="button"
           className="btn"
           style={{ marginTop: 10 }}
-          disabled={!feedbackText.trim()}
-          onClick={() => {
-            const subject = encodeURIComponent('自律蜜蜂反馈')
-            const body = encodeURIComponent(feedbackText.trim())
-            window.location.href = `mailto:${SITE.contactEmail}?subject=${subject}&body=${body}`
-          }}
+          disabled={!feedbackText.trim() || feedbackSending}
+          onClick={() => void sendFeedback()}
         >
-          发给 {SITE.contactEmail}
+          {feedbackSending ? '提交中…' : '提交反馈'}
         </button>
+        <div className="helper" style={{ marginTop: 6 }}>会直接发给 {SITE.contactEmail}，你不需要自己发邮件。</div>
       </div>
 
       <div className="section-title">数据与隐私</div>

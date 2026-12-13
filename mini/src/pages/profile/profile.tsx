@@ -82,6 +82,7 @@ import {
   FEEDBACK_SLA,
 } from '@dbee/shared'
 import { SITE } from '../../content/legal'
+import { submitFeedback } from '../../lib/feedback'
 import { TransparencyNotes } from '../../components/TransparencyNotes'
 import { LegalLinks } from '../../components/LegalLinks'
 import { PhoneBindCard } from '../../components/PhoneBind'
@@ -174,6 +175,8 @@ export default function ProfilePage() {
   // 数据与隐私
   const [exporting, setExporting] = useState(false)
   const [feedbackText, setFeedbackText] = useState('')
+  // 反馈提交：直接打网关（2026-12-13 起不再「复制到剪贴板、让用户自己发邮件」）
+  const [feedbackSending, setFeedbackSending] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [dataMsg, setDataMsg] = useState('')
@@ -856,14 +859,30 @@ export default function ProfilePage() {
         <Text className='helper'>{FEEDBACK_SLA}</Text>
         <Button
           className='btn'
-          disabled={!feedbackText.trim()}
+          disabled={!feedbackText.trim() || feedbackSending}
+          loading={feedbackSending}
           onClick={() => {
-            const text = `自律蜜蜂反馈\n${feedbackText.trim()}\n请发送到 ${SITE.contactEmail}`
-            void Taro.setClipboardData({ data: text })
+            void (async () => {
+              const text = feedbackText.trim()
+              if (!text || feedbackSending) return
+              setFeedbackSending(true)
+              try {
+                const res = await submitFeedback(text)
+                if (res.ok) {
+                  setFeedbackText('')
+                  void Taro.showToast({ title: res.message, icon: 'none', duration: 2600 })
+                } else {
+                  void Taro.showToast({ title: res.message, icon: 'none', duration: 2600 })
+                }
+              } finally {
+                setFeedbackSending(false)
+              }
+            })()
           }}
         >
-          复制内容，发到 {SITE.contactEmail}
+          {feedbackSending ? '提交中…' : '提交反馈'}
         </Button>
+        <Text className='helper'>会直接发给 {SITE.contactEmail}，你不需要自己发邮件。</Text>
       </View>
 
       {/* 数据与隐私 */}

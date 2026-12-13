@@ -155,6 +155,13 @@ export function loadConfig(env = process.env) {
     emailSmtpPass: env.EMAIL_SMTP_PASS?.trim() || '',
     emailSmtpFrom: env.EMAIL_SMTP_FROM?.trim() || '',
     emailSmtpFromName: env.EMAIL_SMTP_FROM_NAME?.trim() || '自律蜜蜂',
+    // ── 意见反馈（2026-12-13）─────────────────────────────────────────
+    // 反馈邮件收件人。默认回落到 EMAIL_SMTP_USER：163 强制 From == 认证账号，
+    // 故「自己发给自己」是唯一可行路径，不需要额外配置任何键。
+    feedbackInbox: env.FEEDBACK_INBOX?.trim() || env.EMAIL_SMTP_USER?.trim() || '',
+    // 同一用户 24h 内可提交条数 / 全站每自然日最多发出的反馈邮件数
+    feedbackUserDailyCap: int(env.FEEDBACK_USER_DAILY_CAP, 5),
+    feedbackDailyCap: int(env.FEEDBACK_DAILY_CAP, 150),
     // 审核演示账户（⑦）：仅对指定手机号生效的固定验证码，与全局万能码无关。
     // 用途：App Store 审核员没有真实手机号，用演示号 + 固定码登录。
     // 安全性：与万能码不同，它只解锁这一个号，不影响其他任何账号；

@@ -361,6 +361,61 @@ export async function sendCode(p) {
 /** 可用的 provider 列表（自检/诊断用） */
 export const AVAILABLE_PROVIDERS = Object.keys(PROVIDERS)
 
+/**
+ * 发送任意正文的邮件（非验证码模板）。供「意见反馈」复用同一套零依赖 SMTP 会话。
+ *
+ * 为什么不复用 sendCode：
+ *   它的正文是写死的验证码模板，且返回值语义是「验证码是否送达」。
+ *   反馈邮件要自定义主题/正文，也不该在失败时把措辞说成「验证码发送失败」。
+ *
+ * 🔴 发件人恒为 smtp.from（= 认证账号）：163/QQ 对企业邮强制 From 与登录账号一致，
+ *    不一致直接 554 拒信。所以反馈只能「自己发给自己」，靠正文区分来源。
+ *
+ * @param {object} o
+ * @param {string} o.to        收件人（反馈场景 = 客服邮箱本身）
+ * @param {string} o.subject   主题（含中文，内部按 RFC 2047 编码）
+ * @param {string} o.html      正文 HTML
+ * @param {object} o.smtp      { host, port, secure, user, pass, from, fromName }
+ * @param {object} o.logger    { info, warn, error }
+ * @returns {Promise<{ok:boolean, error?:string}>} 不抛异常，由调用方决定如何降级
+ */
+export async function sendMail({ to, subject, html, smtp, logger }) {
+  const missing = ['host', 'port', 'from'].filter((k) => !smtp?.[k])
+  if (!to) missing.push('to')
+  if (missing.length) {
+    logger?.error?.(`[SMTP] 邮件参数缺失：${missing.join('、')}`)
+    return { ok: false, error: '邮件通道未配置完整' }
+  }
+
+  const encodeName = (v) => `=?UTF-8?B?${Buffer.from(v, 'utf8').toString('base64')}?=`
+  // Date / Message-ID 不是协议必需，但缺了容易被 163/QQ 判成低质量群发
+  const messageId = `<${Date.now()}.${Math.random().toString(36).slice(2, 10)}@dbee-gateway>`
+  const message = [
+    `From: ${smtp.fromName ? `${encodeName(smtp.fromName)} ` : ''}<${smtp.from}>`,
+    `To: <${to}>`,
+    `Subject: ${encodeName(subject)}`,
+    `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+    `Message-ID: ${messageId}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/html; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(html, 'utf8').toString('base64'),
+    '',
+    '.',
+  ].join('\r\n')
+
+  try {
+    await sendSmtp({ ...smtp, to, message, logger })
+    return { ok: true }
+  } catch (err) {
+    // 失败原因截断返回：邮件是通知通道，细节进日志，不回传给终端用户
+    const detail = String(err?.message || err).slice(0, 200)
+    logger?.error?.(`[SMTP] 反馈邮件发送失败 to=${to}: ${detail}`)
+    return { ok: false, error: detail }
+  }
+}
+
 // ── SMTP 会话（零依赖：node:net + node:tls）────────────────────────────
 // 流程：连接（secure 直接 TLS，否则明文/STARTTLS）→ EHLO → 可选 AUTH LOGIN →
 //       MAIL FROM → RCPT TO → DATA → QUIT。每条命令等一行响应（3 位码 + 文本）。

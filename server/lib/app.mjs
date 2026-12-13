@@ -19,6 +19,8 @@ import { createUserRefundHandlers } from './userRefund.mjs'
 // WX-1（2026-11-17）：微信运动步数解密端点。复用 createAuthHandlers 暴露的
 // exchangeWechatCode / authOwnerIdStrict，不重复 code2session 逻辑。
 import { createWerunHandlers } from './werun.mjs'
+// 0073：意见反馈（先落库、再发信；复用 sms.mjs 的零依赖 SMTP）
+import { createFeedbackHandlers } from './feedback.mjs'
 
 /**
  * @param {object} deps
@@ -64,6 +66,9 @@ export function createApp(deps) {
   // WX-1：werun 复用 auth 的 exchangeWechatCode（同批次 session_key）+ authOwnerIdStrict。
   // 无需条件装配：未登录/未配置 appid 时端点自身返回 401/503（同 login-wechat 范式）。
   const werun = createWerunHandlers({ cfg, logger, auth })
+  // 0073：意见反馈。走业务池（dbee_app）——feedback 表只授给它（RLS 无 authenticated policy）。
+  // 鉴权复用 authOwnerIdStrict（含 token_version），避免重复实现 JWT 校验。
+  const feedback = createFeedbackHandlers({ cfg, pool, logger, auth })
   const dbProxy = deps.enableDbProxy === false ? null : createDbProxy({ cfg, logger, gatewayPool })
   // LLM 用业务池（dbee_app）：0039 的 llm_gate 只授 dbee_app EXECUTE。
   // gatewayPool 用于 token_version 校验（安全审计①），与业务池分离。
@@ -172,6 +177,10 @@ export function createApp(deps) {
   const userRefund = createUserRefundHandlers({ cfg, pool, logger, gatewayPool, xpay, apppay })
   router.on('POST', '/.cloud/payment/refund/preview', wrap(userRefund.preview))
   router.on('POST', '/.cloud/payment/refund', wrap(userRefund.submit))
+
+  // 意见反馈（0073）：Bearer 必需 —— 「我的」页本就要求登录，天然挡匿名刷。
+  // 幂等性：不做去重，重复提交按独立反馈处理（用户可能补充说明）。
+  router.on('POST', '/.cloud/feedback', wrap(feedback.submit))
 
   // 探活：不鉴权。返回各依赖可达性，供 nginx/systemd/deploy 脚本判活
   router.on('GET', '/.cloud/healthz', async (req, res) => {
@@ -284,7 +293,7 @@ export function createApp(deps) {
   })
 
   return {
-    server, router, otp, auth, werun, llm, dbProxy, iap, xpay, apppay,
+    server, router, otp, auth, werun, llm, dbProxy, iap, xpay, apppay, feedback,
     limiters: { limiterIdent, limiterIp, limiterApi, usageLimiter },
   }
 }
