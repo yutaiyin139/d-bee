@@ -90,6 +90,9 @@ export default function PlanPage() {
   const [qty, setQty] = useState(1)
   const [unit, setUnit] = useState('份')
   const [message, setMessage] = useState('')
+  // 拦截提示（固定贴在 CTA 按钮上方）：CTA 是 fixed 悬浮，普通 message 在页面流末尾看不见
+  const [blockToast, setBlockToast] = useState('')
+  const blockToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [foods, setFoods] = useState<DietFood[]>([])
   const [templates, setTemplates] = useState<DietPlan[] | null>(null)
   const [featuredIds, setFeaturedIds] = useState<string[]>([])
@@ -159,6 +162,7 @@ export default function PlanPage() {
       : (placed?.state === 'active' ? placed.index : 0)
     setDayIndex(nextIndex)
     setMessage('')
+    setBlockToast('')
     setOpeningFocused(false)
     setView('detail')
   }
@@ -175,6 +179,7 @@ export default function PlanPage() {
       return
     }
     setMessage('')
+    setBlockToast('')
     setDraft(cloneDietPlan(plan))
     setFollowsRun(false)
     setDayIndex(0)
@@ -190,23 +195,33 @@ export default function PlanPage() {
     }
   }
 
+  useEffect(() => () => {
+    if (blockToastTimer.current) clearTimeout(blockToastTimer.current)
+  }, [])
+
+  function flashBlockToast(hint: string) {
+    setBlockToast(hint)
+    if (blockToastTimer.current) clearTimeout(blockToastTimer.current)
+    blockToastTimer.current = setTimeout(() => setBlockToast(''), 3600)
+  }
+
   function startPlan() {
     if (!draft) return
     // 🔴 同一份计划不允许同时存在两份（执行中 + 已暂停各一份）。
     //    典型误操作：计划被暂停后再次打开点「开始执行」→ 重新插一条 active，
     //    与原来的 paused 记录并存，列表出现两份一模一样的计划。
     if (run && dietPlanIsSame(run.plan, draft)) {
-      setMessage(`「${draft.title}」正在执行中，无需重复开始。`)
+      flashBlockToast(`「${draft.title}」正在执行中，无需重复开始。`)
       return
     }
     if (pausedRuns.some((row) => dietPlanIsSame(row.plan, draft))) {
-      setMessage(`「${draft.title}」已经在「已暂停」里了。返回列表点「恢复」继续，不要重复开始。`)
+      flashBlockToast(`「${draft.title}」已经在「已暂停」里了。返回列表点「恢复」继续，不要重复开始。`)
       return
     }
     // 🔴 计划数量上限：同时最多 2 份未结束计划（执行中 + 已暂停）。
     const openCount = (run ? 1 : 0) + pausedRuns.length
     if (!dietPlanCanStart(openCount, 'pause')) {
-      setMessage('同时最多保留 2 份计划。请先返回列表，结束一份（执行中或已暂停），再开始新的。')
+      flashBlockToast('同时最多保留 2 份计划。请先返回列表，结束一份（执行中或已暂停），再开始新的。')
       return
     }
     if (run) {
@@ -477,6 +492,7 @@ export default function PlanPage() {
           <View className='plan-cta' onClick={startPlan}><Text>开始执行</Text></View>
         )}
         {startConfirmSheet}
+        {blockToast ? <View className='plan-block-toast'><Text>{blockToast}</Text></View> : null}
         <AppTabBar active='plan' />
       </View>
     )
@@ -553,6 +569,7 @@ export default function PlanPage() {
       {templates != null && more.length === 0 ? <Text className='hint'>这个分类下没有计划。</Text> : null}
       {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openPlan(plan)} />)}
       {startConfirmSheet}
+      {blockToast ? <View className='plan-block-toast'><Text>{blockToast}</Text></View> : null}
       <View className='bottom-space' />
       <AppTabBar active='plan' />
     </View>

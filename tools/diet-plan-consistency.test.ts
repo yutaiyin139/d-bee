@@ -293,4 +293,16 @@ describe('不允许同时存在两份相同计划', () => {
     expect(pages.every((text) => text.includes('dietPlanIsSame') && text.includes('无需重复开始'))).toBe(true)
     expect(pages.every((text) => text.includes('已经在「已暂停」里了'))).toBe(true)
   })
+
+  // 2026-12-13 回归：CTA「开始执行」是 position:fixed 悬浮屏底，拦截提示若走流内
+  // message 会落在页面末尾（打开详情默认在顶部）→ 用户「点了没反应」。必须走固定提示条。
+  it('两端重复计划拦截提示走 flashBlockToast（共 3 处调用 + 1 处定义 ≥4 次）', () => {
+    const pages = ['src/pages/PlanScreen.tsx', 'mini/src/pages/plan/plan.tsx'].map((path) => readFileSync(path, 'utf8'))
+    expect(pages.every((text) => (text.match(/flashBlockToast\(/g) || []).length >= 4)).toBe(true)
+  })
+
+  it('两端都渲染 plan-block-toast 固定提示容器', () => {
+    const pages = ['src/pages/PlanScreen.tsx', 'mini/src/pages/plan/plan.tsx'].map((path) => readFileSync(path, 'utf8'))
+    expect(pages.every((text) => text.includes('plan-block-toast'))).toBe(true)
+  })
 })

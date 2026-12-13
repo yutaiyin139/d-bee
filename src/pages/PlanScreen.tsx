@@ -35,6 +35,11 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
   const [qty, setQty] = useState(1)
   const [unit, setUnit] = useState('份')
   const [message, setMessage] = useState('')
+  // 「开始执行」被拦截时的提示专用：CTA 按钮是 position:fixed 悬浮在屏幕底部，
+  // 而普通 message 落在页面流末尾（打开详情默认在顶部，用户根本看不见），
+  // 所以拦截反馈必须固定显示在按钮上方（2026-12-13 用户反馈「没给出提示」）。
+  const [blockToast, setBlockToast] = useState('')
+  const blockToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [foods, setFoods] = useState<DietFood[]>([])
   const [templates, setTemplates] = useState<DietPlan[] | null>(null)
   const [featuredIds, setFeaturedIds] = useState<string[]>([])
@@ -112,6 +117,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     const placed = active && run ? dietPlanDayIndex(run.startedOn, todayKey(), source.days) : null
     setDayIndex(placed?.state === 'active' ? placed.index : 0)
     setMessage('')
+    setBlockToast('')
     setView('detail')
   }
 
@@ -132,6 +138,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
       return
     }
     setMessage('')
+    setBlockToast('')
     setDraft(cloneDietPlan(plan))
     setFollowsRun(false)
     setDayIndex(0)
@@ -147,6 +154,17 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     }
   }
 
+  // 拦截提示自动消失（3.6s）；组件卸载时清计时器，避免卸载后 setState
+  useEffect(() => () => {
+    if (blockToastTimer.current) clearTimeout(blockToastTimer.current)
+  }, [])
+
+  function flashBlockToast(hint: string) {
+    setBlockToast(hint)
+    if (blockToastTimer.current) clearTimeout(blockToastTimer.current)
+    blockToastTimer.current = setTimeout(() => setBlockToast(''), 3600)
+  }
+
   function startPlan() {
     if (!draft) return
     // 🔴 同一份计划不允许同时存在两份（执行中 + 已暂停各一份）。
@@ -154,18 +172,18 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
     //    与原来的 paused 记录并存，列表里出现两份一模一样的计划。
     //    这里提前拦住并给出可操作提示，而不是让用户走到「报错/出现重复」。
     if (run && dietPlanIsSame(run.plan, draft)) {
-      setMessage(`「${draft.title}」正在执行中，无需重复开始。`)
+      flashBlockToast(`「${draft.title}」正在执行中，无需重复开始。`)
       return
     }
     if (pausedRuns.some((row) => dietPlanIsSame(row.plan, draft))) {
-      setMessage(`「${draft.title}」已经在「已暂停」里了。返回列表点「恢复」继续，不要重复开始。`)
+      flashBlockToast(`「${draft.title}」已经在「已暂停」里了。返回列表点「恢复」继续，不要重复开始。`)
       return
     }
     // 🔴 计划数量上限：同时最多 2 份未结束计划（执行中 + 已暂停）。
     //    已满时提前提示，引导先结束一份，而不是点了三选一才报错。
     const openCount = (run ? 1 : 0) + pausedRuns.length
     if (!dietPlanCanStart(openCount, 'pause')) {
-      setMessage('同时最多保留 2 份计划。请先返回列表，结束一份（执行中或已暂停），再开始新的。')
+      flashBlockToast('同时最多保留 2 份计划。请先返回列表，结束一份（执行中或已暂停），再开始新的。')
       return
     }
     if (run) {
@@ -451,6 +469,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
           <button type="button" className="plan-cta" onClick={startPlan}>开始执行</button>
         )}
         {startConfirmSheet}
+        {blockToast && <div className="plan-block-toast" role="alert">{blockToast}</div>}
       </div>
     )
   }
@@ -531,6 +550,7 @@ export function PlanScreen({ profile, focusDay = null }: { profile: Profile; foc
         {more.map((plan) => <PlanCard key={plan.id} plan={plan} foods={foods} onOpen={() => openTemplate(plan.id)} />)}
       </div>
       {startConfirmSheet}
+      {blockToast && <div className="plan-block-toast" role="alert">{blockToast}</div>}
     </div>
   )
 }
