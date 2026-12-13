@@ -16,6 +16,7 @@ import {
 } from '../lib/api'
 import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, INSIGHT_PAYWALL_REASON } from '../lib/entitlement'
 import { shiftDate, todayKey, waterTargetMl } from '../lib/nutrition'
+import { currentDataVersion, useDataVersion } from '../state/dataVersion'
 import {
   computeReport,
   exerciseByDate,
@@ -59,6 +60,8 @@ type FocusMetric = 'weight' | 'intake' | 'water' | 'exercise'
 
 interface ReportCache {
   today: string
+  /** 缓存生成时的数据版本号；版本变化说明缓存已过期 */
+  version: number
   meals: ReportMealRow[]
   mealSpan: number
   weights: WeightLog[]
@@ -103,6 +106,7 @@ function forecastText(forecast: Forecast, targetWeight: number | null): string {
 
 export function ReportScreen({ profile }: ReportScreenProps) {
   const { pro, openPaywall } = usePlan()
+  const dataVersion = useDataVersion()
   const [days, setDays] = useState(7)
   const [recentMeals, setRecentMeals] = useState<ReportMealRow[]>([])
   const [loggedMeals, setLoggedMeals] = useState<MealSlim[]>([])
@@ -137,6 +141,7 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     const sameDay = reportCache?.today === next.today
     reportCache = {
       today: next.today,
+      version: currentDataVersion(),
       meals: next.meals ?? (sameDay ? reportCache!.meals : []),
       mealSpan: next.mealSpan ?? (sameDay ? reportCache!.mealSpan : 0),
       weights: next.weights ?? (sameDay ? reportCache!.weights : []),
@@ -234,7 +239,10 @@ export function ReportScreen({ profile }: ReportScreenProps) {
   useEffect(() => {
     let alive = true
     extrasRef.current = null
-    const cached = reportCache?.today === today ? reportCache : null
+    // 缓存仅在「同一天 + 版本号未变」时有效；用户在别处写了饮水/运动/餐饮会 bump 版本，
+    // 使缓存失效，切回报告页时强制重拉，保证刚记的数据立刻体现。
+    const rawCache = reportCache?.today === today ? reportCache : null
+    const cached = rawCache && rawCache.version === dataVersion ? rawCache : null
     if (cached) {
       setRecentMeals(cached.meals)
       setWeights(cached.weights)
@@ -254,7 +262,7 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     setWaterError('')
     setExerciseError('')
     const span = cached?.mealSpan && cached.mealSpan >= FREE_REPORT_DAYS ? cached.mealSpan : FREE_REPORT_DAYS
-    // 有当日缓存时直接复用，不再发 loadSpan 重复请求（切 tab 秒开）
+    // 有当日缓存且版本未变时直接复用，不再发 loadSpan 重复请求（切 tab 秒开）
     if (cached) {
       void ensureExtras().catch(() => {})
       return
@@ -272,7 +280,7 @@ export function ReportScreen({ profile }: ReportScreenProps) {
     return () => {
       alive = false
     }
-  }, [today])
+  }, [today, dataVersion])
 
   // 切换区间后旧的解读与聚焦视图都不再对应新数据，直接清掉避免误导
   useEffect(() => {
