@@ -572,7 +572,7 @@ export default function ReportPage() {
                 {profile?.target_weight_kg != null ? (
                   <Text className='helper'>
                     目标体重 {profile.target_weight_kg} kg
-                    {profile.current_weight_kg != null ? ` · 当前 ${profile.current_weight_kg} kg` : ''}
+                    {bmiWeight != null ? ` · 当前 ${bmiWeight} kg` : ''}
                   </Text>
                 ) : null}
                 {profile?.goal !== 'keep' && profile?.target_weight_kg != null ? (

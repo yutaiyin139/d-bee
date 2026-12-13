@@ -1,0 +1,118 @@
+/**
+ * 字体一致性护栏（2026-12-13 真机反馈「报告页体重卡字体与别处不同」后补）。
+ *
+ * 覆盖三个真实回归点：
+ *  1. 两端字体栈必须逐字一致（主端 styles.css body ↔ mini tokens.scss $font-family）。
+ *  2. 小程序原生组件（input/textarea/button）不继承 page 字体 → 必须显式声明，
+ *     否则输入框/按钮回落系统默认字体，和正文不同。
+ *  3. 主端体重输入框不能退回「继承全局 input 的 16px」——它比卡内 12–15px 明显大；
+ *     同时 iOS 的 16px 防聚焦放大保护必须保留（见 styles.css 全局 input 注释）。
+ *  4. 报告页体重卡「当前 X kg」必须取窗口内最新体重（bmiWeight），
+ *     不能用 profile.current_weight_kg（档案快照，记了新体重也不会更新）。
+ *
+ * 运行：npx vitest run tools/font-consistency.test.ts
+ */
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
+
+/** 注释字符替换成等长空格，保留换行与行号；字符串内容原样保留。 */
+function stripComments(src: string): string {
+  const out = src.split('')
+  let state: 'code' | 'line' | 'block' | 'sq' | 'dq' = 'code'
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]
+    const c2 = src[i + 1]
+    if (state === 'code') {
+      if (c === '/' && c2 === '/') { state = 'line'; out[i] = ' '; out[i + 1] = ' '; i += 2; continue }
+      if (c === '/' && c2 === '*') { state = 'block'; out[i] = ' '; out[i + 1] = ' '; i += 2; continue }
+      if (c === "'") { state = 'sq'; i++; continue }
+      if (c === '"') { state = 'dq'; i++; continue }
+      i++; continue
+    }
+    if (state === 'line') {
+      if (c === '\n') { state = 'code'; i++; continue }
+      out[i] = ' '; i++; continue
+    }
+    if (state === 'block') {
+      if (c === '*' && c2 === '/') { out[i] = ' '; out[i + 1] = ' '; state = 'code'; i += 2; continue }
+      if (c !== '\n') out[i] = ' '
+      i++; continue
+    }
+    if (state === 'sq') { if (c === "'") state = 'code'; i++; continue }
+    if (state === 'dq') { if (c === '"') state = 'code'; i++; continue }
+  }
+  return out.join('')
+}
+
+/** 取出 `font-family:` 到 `;` 之间的字体栈，压成单行便于逐字比对。 */
+function fontStack(src: string, declStart: RegExp): string {
+  const m = src.match(declStart)
+  const val = m?.[1]?.trim()
+  return (val ?? '<缺失>').replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/;$/, '')
+}
+
+const mainCss = stripComments(read('src/styles.css'))
+const tokenScss = stripComments(read('mini/src/styles/tokens.scss'))
+const appScss = stripComments(read('mini/src/app.scss'))
+const reportScss = stripComments(read('mini/src/pages/report/report.scss'))
+const mainReport = stripComments(read('src/pages/ReportScreen.tsx'))
+const miniReport = stripComments(read('mini/src/pages/report/report.tsx'))
+
+describe('字体栈两端逐字一致', () => {
+  it('主端 body 与 mini $font-family 是同一串字体栈', () => {
+    const main = fontStack(mainCss, /body\s*\{[^}]*?font-family:\s*([^;]+);/)
+    const mini = fontStack(tokenScss, /\$font-family:\s*([^;]+);/)
+    expect(main).toBe(mini)
+  })
+})
+
+describe('原生控件字体显式声明（小程序不继承 page）', () => {
+  it('mini app.scss 为 input/textarea/button 声明 $font-family', () => {
+    expect(/input\s*,\s*textarea\s*,\s*button\s*\{[^}]*font-family:\s*\$font-family/.test(appScss)).toBe(true)
+  })
+
+  it('主端全局 input/textarea/select 继承 body 字体', () => {
+    expect(/input\s*,\s*textarea\s*,\s*select\s*\{[^}]*font-family:\s*inherit/.test(mainCss)).toBe(true)
+  })
+
+  it('mini 体重输入框自身也声明了字体（防全局规则被页面样式覆盖）', () => {
+    expect(/\.weight-input\s*\{[^}]*font-family:\s*\$font-family/.test(reportScss)).toBe(true)
+  })
+})
+
+describe('体重输入框字号与卡内文字协调', () => {
+  it('主端 .weight-input input 显式字号为 15px（不再继承 16px）', () => {
+    const block = mainCss.match(/\.weight-input input\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(/font-size:\s*15px/.test(block)).toBe(true)
+  })
+
+  it('iOS @supports 内仍保留 16px（防聚焦整页放大）', () => {
+    const supports = mainCss.match(/@supports\s*\(\s*-webkit-touch-callout:\s*none\s*\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+    const iosBlock = supports.match(/\.weight-input input\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(/font-size:\s*16px/.test(iosBlock)).toBe(true)
+  })
+})
+
+describe('体重卡「当前」取窗口内最新体重', () => {
+  it('主端用 bmiWeight 渲染「当前 X kg」', () => {
+    expect(/·\s*当前\s*\{bmiWeight\}\s*kg/.test(mainReport)).toBe(true)
+  })
+
+  it('主端不再用 profile.current_weight_kg 渲染「当前」', () => {
+    expect(/·\s*当前\s*\{profile\.current_weight_kg\}/.test(mainReport)).toBe(false)
+  })
+
+  it('mini 用 bmiWeight 渲染「当前 X kg」', () => {
+    expect(/·\s*当前\s*\$\{bmiWeight\}\s*kg/.test(miniReport)).toBe(true)
+  })
+
+  it('mini 不再用 profile.current_weight_kg 渲染「当前」', () => {
+    expect(/·\s*当前\s*\$\{profile\.current_weight_kg\}/.test(miniReport)).toBe(false)
+  })
+})

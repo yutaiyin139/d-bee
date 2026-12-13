@@ -318,13 +318,18 @@
   .weight-input {
     flex: 1;
     height: 60px;
-    font-size: 28px;
+    /* 对齐主端 src/styles.css：输入框与卡内标题同号（30px≈15px），
+       并显式声明字体（小程序原生 input 不继承 page 字体） */
+    font-size: 30px;
+    font-family: $font-family;
+    font-variant-numeric: tabular-nums;
     color: $ink;
     background: transparent;
   }
 
   .unit {
-    font-size: 26px;
+    /* 24px≈12px，对齐主端 .weight-input .unit 的 12px */
+    font-size: 24px;
     color: $ink-2;
   }
 

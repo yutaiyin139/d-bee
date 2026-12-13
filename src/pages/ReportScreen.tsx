@@ -690,7 +690,10 @@ export function ReportScreen({ profile }: ReportScreenProps) {
                 {profile.target_weight_kg != null && (
                   <div className="helper" style={{ marginTop: 10 }}>
                     目标体重 {profile.target_weight_kg} kg
-                    {profile.current_weight_kg != null && <> · 当前 {profile.current_weight_kg} kg</>}
+                    {/* 🔴 必须用 bmiWeight（窗口内最新记录，回退档案值）而非 profile.current_weight_kg：
+                        档案值是保存档案那一刻的快照，用户后来记的体重不会回写它 → 会显示成旧体重，
+                        且与上方 BMI 卡用的是两个数，同页自相矛盾。 */}
+                    {bmiWeight != null && <> · 当前 {bmiWeight} kg</>}
                   </div>
                 )}
                 {profile.goal !== 'keep' && profile.target_weight_kg != null && (

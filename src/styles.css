@@ -1678,6 +1678,8 @@ select {
   align-items: center;
   gap: 10px;
   margin-top: 14px;
+  /* 整行统一等宽数字：输入框、kg、按钮里的数字字形保持一致（否则同卡内数字宽窄不一） */
+  font-variant-numeric: tabular-nums;
 }
 
 .weight-input {
@@ -1701,7 +1703,19 @@ select {
   outline: none;
   background: transparent;
   color: var(--ink);
+  font-family: inherit;
+  /* 与卡内「目标体重/当前」同号感：全局 input 是 16px（iOS 防聚焦放大阈值），
+     在体重卡里显大、与周边文字不齐 → 这里降到 15px，下列 @supports 在 iOS 上
+     仍保 16px，避免重新引入「聚焦整页放大且不回退」的线上事故。 */
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+
+@supports (-webkit-touch-callout: none) {
+  /* iOS / iPadOS：input 字号 < 16px 会被 Safari 自动缩放整页（见全局 input 注释） */
+  .weight-input input {
+    font-size: 16px;
+  }
 }
 
 .weight-input .unit {

@@ -5,6 +5,15 @@ page {
   -webkit-font-smoothing: antialiased;
 }
 
+// 🔴 小程序原生组件（input/textarea/button）**不继承 page 的 font-family**，
+//    不显式声明就会回落成系统默认字体 → 输入框/按钮与正文不同字体。
+//    全站统一在这里收口，避免各页各自补、漏一个就露馅。
+input,
+textarea,
+button {
+  font-family: $font-family;
+}
+
 // ── BMI 数值轴（BmiBand 组件，报告页与健康档案共用，故放全局） ──
 .bmi-band {
   padding: 2px 0;
