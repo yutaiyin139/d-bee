@@ -27,7 +27,7 @@ import {
   type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog, type WaterLog, type ExerciseLog,
 } from '../../lib/api'
 import { shiftDate, todayKey, monthGrid, waterTargetMl } from '../../lib/nutrition'
-import { useDataVersion } from '../../state/dataVersion'
+import { currentDataVersion, useDataVersion } from '../../state/dataVersion'
 import {
   computeReport, forecastGoal, kcalByDate, monthCompareFromMeals, weightTrendTone, rangeDays, waterByDate, exerciseByDate,
   dayTone, type DayTone, type Forecast, type MonthCompare, type ReportData,
@@ -50,6 +50,37 @@ const FOCUS_CHART_HEIGHT = 220
 const WEEKS = ['一', '二', '三', '四', '五', '六', '日']
 
 type FocusMetric = 'weight' | 'intake' | 'water' | 'exercise'
+
+type MiniReportCache = {
+  today: string
+  version: number
+  meals: ReportMealRow[]
+  mealSpan: number
+  weights: WeightLog[]
+  water: WaterLog[]
+  exercise: ExerciseLog[]
+  logged: MealSlim[] | null
+  latest: number | null
+}
+
+/** 与主工程 reportCache 同一条规则：同一天且版本号没变才复用，写库 bump 之后必须重拉。 */
+let reportCache: MiniReportCache | null = null
+
+function rememberReport(patch: Partial<MiniReportCache> & { today: string }) {
+  const same = reportCache?.today === patch.today
+  const prev = same ? reportCache : null
+  reportCache = {
+    today: patch.today,
+    version: currentDataVersion(),
+    meals: patch.meals ?? prev?.meals ?? [],
+    mealSpan: patch.mealSpan ?? prev?.mealSpan ?? 0,
+    weights: patch.weights ?? prev?.weights ?? [],
+    water: patch.water ?? prev?.water ?? [],
+    exercise: patch.exercise ?? prev?.exercise ?? [],
+    logged: patch.logged !== undefined ? patch.logged : prev?.logged ?? null,
+    latest: patch.latest !== undefined ? patch.latest : prev?.latest ?? null,
+  }
+}
 
 const TONE_BG: Record<DayTone, string> = {
   empty: '#f4efe4',
@@ -129,7 +160,10 @@ export default function ReportPage() {
    * 四路区间数据并行拉取，各路独立结算：
    * 任何一路失败只让对应指标卡显示重试，不会把整页报告短路。
    */
+  const loadSeq = useRef(0)
   const loadSpan = useCallback(async (span: number) => {
+    const seq = ++loadSeq.current
+    const started = currentDataVersion()
     const start = shiftDate(today, -(span - 1))
     const [mealsRes, weightsRes, waterRes, exerciseRes, profileRes] = await Promise.allSettled([
       listReportMeals(start, today),
@@ -138,11 +172,15 @@ export default function ReportPage() {
       listExerciseBetween(start, today),
       getProfile(),
     ])
+    if (seq !== loadSeq.current) return
 
+    const patch: Partial<MiniReportCache> & { today: string } = { today }
     if (mealsRes.status === 'fulfilled') {
       setRecentMeals(mealsRes.value)
       setLoadedSpan(span)
       setMealError('')
+      patch.meals = mealsRes.value
+      patch.mealSpan = span
     } else {
       setMealError('读取饮食记录失败')
     }
@@ -150,6 +188,7 @@ export default function ReportPage() {
     if (weightsRes.status === 'fulfilled') {
       setWeights(weightsRes.value)
       setWeightError('')
+      patch.weights = weightsRes.value
     } else {
       setWeightError('读取体重记录失败')
     }
@@ -157,6 +196,7 @@ export default function ReportPage() {
     if (waterRes.status === 'fulfilled') {
       setWaterLogs(waterRes.value)
       setWaterError('')
+      patch.water = waterRes.value
     } else {
       setWaterError('读取饮水记录失败')
     }
@@ -164,14 +204,37 @@ export default function ReportPage() {
     if (exerciseRes.status === 'fulfilled') {
       setExerciseLogs(exerciseRes.value)
       setExerciseError('')
+      patch.exercise = exerciseRes.value
     } else {
       setExerciseError('读取运动记录失败')
     }
 
     if (profileRes.status === 'fulfilled' && profileRes.value) setProfile(profileRes.value)
+    if (
+      currentDataVersion() === started &&
+      (patch.meals || patch.weights || patch.water || patch.exercise)
+    ) rememberReport(patch)
   }, [today])
 
   const load = useCallback(async () => {
+    const version = currentDataVersion()
+    const cached = reportCache && reportCache.today === today && reportCache.version === version ? reportCache : null
+    if (cached) {
+      setRecentMeals(cached.meals)
+      setLoadedSpan(cached.mealSpan)
+      setWeights(cached.weights)
+      setWaterLogs(cached.water)
+      setExerciseLogs(cached.exercise)
+      if (cached.logged) setLoggedMeals(cached.logged)
+      setLatestWeight(cached.latest)
+      setLoading(false)
+      setError('')
+      setMealError('')
+      setWeightError('')
+      setWaterError('')
+      setExerciseError('')
+      return
+    }
     setLoading(true)
     setError('')
     setMealError('')
@@ -185,31 +248,36 @@ export default function ReportPage() {
     } finally {
       setLoading(false)
     }
+    const seq = loadSeq.current
+    const started = currentDataVersion()
     void listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today)
-      .then(setLoggedMeals)
+      .then((rows) => {
+        if (seq !== loadSeq.current) return
+        setLoggedMeals(rows)
+        if (currentDataVersion() === started) rememberReport({ today, logged: rows })
+      })
       .catch(() => { /* 日历失败时，近 7 天的数字仍然留下 */ })
     void listWeightLogs(1)
       .then((rows) => {
+        if (seq !== loadSeq.current) return
         const kg = rows[0] ? Number(rows[0].weight_kg) : NaN
-        setLatestWeight(Number.isFinite(kg) ? kg : null)
+        const latest = Number.isFinite(kg) ? kg : null
+        setLatestWeight(latest)
+        if (currentDataVersion() === started) rememberReport({ today, latest })
       })
       .catch(() => {})
   }, [loadSpan, today])
 
-  useEffect(() => {
-    void load()
-  }, [load, dataVersion])
-
-  // 页面被微信复用时 onShow 会再来，但上面的 effect 不会重跑。第一次交给 effect，避免双请求。
   const loadRef = useRef(load)
   loadRef.current = load
-  const skipShowReload = useRef(true)
+
+  useEffect(() => {
+    void loadRef.current()
+  }, [dataVersion, today])
+
+  // 切走再回来时页面实例还在，effect 不会重跑。每次显示都按版本号决定复用还是重拉。
   useDidShow(() => {
     void refreshEnt()
-    if (skipShowReload.current) {
-      skipShowReload.current = false
-      return
-    }
     void loadRef.current()
   })
 

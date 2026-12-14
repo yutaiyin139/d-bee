@@ -8,6 +8,11 @@
   padding: 16px 36px calc(220px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   background: $bg;
+
+  // 微信 text 不继承 page 的字体，不写在这里就会回落成系统默认字。
+  text {
+    font-family: $font-family;
+  }
 }
 
 // ── 未登录引导 ──
@@ -273,6 +278,11 @@
   border: 1px solid $line;
   padding: 36px;
   margin-bottom: 28px;
+}
+
+// 主工程 .card-tight 是 14px 16px；designWidth 750 下按 2 倍写成 rpx。
+.card-tight {
+  padding: 28px 32px;
 }
 
 .section-title {
@@ -1024,6 +1034,7 @@
   flex-direction: row;
   align-items: baseline;
   justify-content: space-between;
+  width: 100%;
   margin-bottom: 20px;
 }
 

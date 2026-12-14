@@ -938,11 +938,14 @@ export default function Index() {
       </View>
 
       <View className='card card-tight week-card' onClick={() => void Taro.reLaunch({ url: '/pages/report/report' })}>
-        <View className='mt-head'>
-          <Text className='mt-title'>{weekCard.title}</Text>
-          <Text className='mt-sub'>{weekCard.link}</Text>
+        <View
+          className='mt-head'
+          style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', width: '100%' }}
+        >
+          <Text className='mt-title' style={{ fontSize: '27rpx', fontWeight: 600, color: '#2a2723' }}>{weekCard.title}</Text>
+          <Text className='mt-sub' style={{ fontSize: '23rpx', color: '#757067' }}>{weekCard.link}</Text>
         </View>
-        <Text className='week-card-line'>{weekCard.sentence}</Text>
+        <Text className='week-card-line' style={{ display: 'block', width: '100%', fontSize: '28rpx', fontWeight: 400, lineHeight: 1.65, color: '#2a2723' }}>{weekCard.sentence}</Text>
       </View>
 
       {/* 近 7 天热量迷你趋势 */}

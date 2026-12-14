@@ -1,14 +1,13 @@
 /**
  * 轻量图表组件（小程序端，SVG → base64 data URI）。
  *
- * 小程序无内联 <svg>，这里把主工程 src/components/Charts.tsx 的同一段 SVG
- * 序列化成 data URI 交给 <Image> 渲染，视觉与主工程 100% 一致。
- * 与 Ring.tsx / Icons.tsx 采用同一策略。
+ * 小程序没有内联 svg。折线和柱状图用 View 按同一套坐标画：
+ * 微信 image 换 data URI 时经常不重绘，今日页改完饮水、运动、餐次后图会停在旧的那张。
  *
  * 颜色：主工程用 CSS 变量（var(--honey) 等），小程序无 CSS 变量运行时，
  * 这里直接落成对应十六进制色值（见 tokens.scss）。
  */
-import { Image, View, Text } from '@tarojs/components'
+import { View, Text } from '@tarojs/components'
 import { HEALTH_PLAN_BMI_ARIA_PREFIX, HEALTH_PLAN_BMI_ARIA_TAIL, HEALTH_PLAN_BMI_BANDS, bmiCursor, roundTo } from '@dbee/shared'
 
 const W = 340
@@ -24,15 +23,8 @@ const C_INK3 = '#a39c90'
 const C_SURFACE = '#ffffff'
 const C_INK = '#2a2723'
 
-function svgUri(svg: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
-
-/** 数据变了就换 key，微信 image 只改 data URI 时经常不重绘。 */
-function svgKey(svg: string): string {
-  let h = 0
-  for (let i = 0; i < svg.length; i++) h = (Math.imul(h, 31) + svg.charCodeAt(i)) | 0
-  return String(h)
+function px(n: number, total: number): string {
+  return `${(n / total) * 100}%`
 }
 
 export interface LinePoint {
@@ -84,56 +76,86 @@ export function LineChart({
   const x = (i: number) => padL + (points.length === 1 ? plotW / 2 : (i * plotW) / (points.length - 1))
   const y = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * plotH
 
-  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')
-  const area = `${line} L${x(points.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)} L${x(0).toFixed(1)},${(padT + plotH).toFixed(1)} Z`
-
   const gridVals = [hi, (hi + lo) / 2, lo]
   const last = points[points.length - 1]
   const labelIdx = points.length <= 3 ? points.map((_, i) => i) : [0, Math.floor((points.length - 1) / 2), points.length - 1]
-
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}">`
-  svg += `<defs><linearGradient id="lf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.22"/><stop offset="100%" stop-color="${color}" stop-opacity="0.02"/></linearGradient></defs>`
-
-  for (const v of gridVals) {
-    svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="${C_LINE}" stroke-width="1" stroke-dasharray="${v === (hi + lo) / 2 ? '3 4' : '0'}"/>`
-    svg += `<text x="${padL - 6}" y="${y(v) + 3.5}" text-anchor="end" font-size="9" fill="${C_INK3}">${fmt(v)}</text>`
-  }
-
-  if (target != null && Number.isFinite(target) && target >= lo && target <= hi) {
-    svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(target)}" y2="${y(target)}" stroke="${C_BLUE}" stroke-width="1.2" stroke-dasharray="5 4"/>`
-    svg += `<text x="${W - padR}" y="${y(target) - 5}" text-anchor="end" font-size="9" fill="${C_BLUE}">${targetLabel} ${fmt(target)}${unit}</text>`
-  }
-
-  svg += `<path d="${area}" fill="url(#lf)"/>`
-  svg += `<path d="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
-
-  if (points.length <= 20) {
-    for (let i = 0; i < points.length; i++) {
-      svg += `<circle cx="${x(i)}" cy="${y(points[i].value)}" r="${points.length === 1 ? 4 : 2.6}" fill="${C_SURFACE}" stroke="${color}" stroke-width="1.8"/>`
-    }
-  }
-
-  if (points.length === 1) {
-    svg += `<text x="${x(0)}" y="${y(points[0].value) - 10}" text-anchor="middle" font-size="9" fill="${C_INK3}">${fmt(points[0].value)}${unit}</text>`
-  }
-
-  if (points.length > 1) {
-    svg += `<text x="${x(points.length - 1)}" y="${y(last.value) - 9}" text-anchor="end" font-size="9" fill="${C_INK3}" font-weight="600">${fmt(last.value)}${unit}</text>`
-  }
-
-  for (const i of labelIdx) {
-    svg += `<text x="${x(i)}" y="${height - 7}" text-anchor="${i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}" font-size="9" fill="${C_INK3}">${points[i].label}</text>`
-  }
-
-  svg += `</svg>`
+  const segments = points.slice(1).map((p, i) => {
+    const x1 = x(i)
+    const y1 = y(points[i].value)
+    const x2 = x(i + 1)
+    const y2 = y(p.value)
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
+    return { i, x1, y1, len, angle }
+  })
 
   return (
-    <Image
-      key={svgKey(svg)}
-      src={svgUri(svg)}
-      style={{ width: '100%', height: `${(height / W) * 100}%`, minHeight: `${height}px` }}
-      mode='widthFix'
-    />
+    <View style={{ position: 'relative', width: '100%', height: 0, paddingBottom: `${(height / W) * 100}%` }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+        {gridVals.map((v) => (
+          <View key={`g${v}`}>
+            <View style={{ position: 'absolute', left: px(padL, W), width: px(W - padR - padL, W), top: px(y(v), height), height: '1px', background: C_LINE }} />
+            <Text style={{ position: 'absolute', left: 0, width: px(padL - 4, W), top: px(y(v) - 6, height), textAlign: 'right', fontSize: '18rpx', color: C_INK3 }}>{fmt(v)}</Text>
+          </View>
+        ))}
+        {target != null && Number.isFinite(target) && target >= lo && target <= hi ? (
+          <View>
+            <View style={{ position: 'absolute', left: px(padL, W), width: px(W - padR - padL, W), top: px(y(target), height), borderTop: `1px dashed ${C_BLUE}` }} />
+            <Text style={{ position: 'absolute', right: px(padR, W), top: px(y(target) - 14, height), fontSize: '18rpx', color: C_BLUE }}>{targetLabel} {fmt(target)}{unit}</Text>
+          </View>
+        ) : null}
+        {segments.map((s) => (
+          <View
+            key={`s${s.i}`}
+            style={{
+              position: 'absolute',
+              left: px(s.x1, W),
+              top: `calc(${px(s.y1, height)} - 1px)`,
+              width: px(s.len, W),
+              height: '2px',
+              background: color,
+              transformOrigin: 'left center',
+              transform: `rotate(${s.angle}deg)`,
+            }}
+          />
+        ))}
+        {points.length <= 20 ? points.map((p, i) => (
+          <View
+            key={`d${i}`}
+            style={{
+              position: 'absolute',
+              left: px(x(i), W),
+              top: px(y(p.value), height),
+              width: '10rpx',
+              height: '10rpx',
+              marginLeft: '-5rpx',
+              marginTop: '-5rpx',
+              borderRadius: '50%',
+              background: C_SURFACE,
+              border: `2rpx solid ${color}`,
+            }}
+          />
+        )) : null}
+        {points.length === 1 ? (
+          <Text style={{ position: 'absolute', left: px(x(0), W), top: px(y(points[0].value) - 14, height), fontSize: '18rpx', color: C_INK3, transform: 'translateX(-50%)' }}>{fmt(points[0].value)}{unit}</Text>
+        ) : (
+          <Text style={{ position: 'absolute', left: px(x(points.length - 1), W), top: px(y(last.value) - 14, height), fontSize: '18rpx', color: C_INK3, fontWeight: 600, transform: 'translateX(-100%)' }}>{fmt(last.value)}{unit}</Text>
+        )}
+        {labelIdx.map((i) => (
+          <Text
+            key={`l${i}`}
+            style={{
+              position: 'absolute',
+              left: px(x(i), W),
+              top: px(height - 16, height),
+              fontSize: '18rpx',
+              color: C_INK3,
+              transform: i === 0 ? 'none' : i === points.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)',
+            }}
+          >{points[i].label}</Text>
+        ))}
+      </View>
+    </View>
   )
 }
 
@@ -186,38 +208,65 @@ export function BarChart({
   const barW = Math.max(2, Math.min(slot * 0.66, 18))
   const labelIdx = bars.length <= 4 ? bars.map((_, i) => i) : [0, Math.floor((bars.length - 1) / 2), bars.length - 1]
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${height}" viewBox="0 0 ${W} ${height}">`
-  for (let i = 0; i < 2; i++) {
-    const v = i === 0 ? hi : hi / 2
-    svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="${C_LINE}" stroke-width="1" stroke-dasharray="${i ? '3 4' : '0'}"/>`
-    svg += `<text x="${padL - 6}" y="${y(v) + 3.5}" text-anchor="end" font-size="9" fill="${C_INK3}">${fmt(v)}</text>`
-  }
-  svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(0)}" y2="${y(0)}" stroke="${C_LINE2}" stroke-width="1"/>`
-
-  bars.forEach((b, i) => {
+  const columns = bars.map((b, i) => {
     const cx = padL + slot * i + slot / 2
     const h = Math.max(b.value > 0 ? 2 : 0, (b.value / hi) * plotH)
-    svg += `<rect x="${(cx - barW / 2).toFixed(1)}" y="${(padT + plotH - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(3, barW / 2)}" fill="${b.tone === 'over' ? C_RED : color}" opacity="${b.logged === false ? 0.12 : b.value > 0 ? 1 : 0.25}"/>`
+    return {
+      i,
+      left: cx - barW / 2,
+      top: padT + plotH - h,
+      h,
+      fill: b.tone === 'over' ? C_RED : color,
+      opacity: b.logged === false ? 0.12 : b.value > 0 ? 1 : 0.25,
+    }
   })
 
-  if (target != null && Number.isFinite(target) && target > 0 && target <= hi) {
-    svg += `<line x1="${padL}" x2="${W - padR}" y1="${y(target)}" y2="${y(target)}" stroke="${C_BLUE}" stroke-width="1.2" stroke-dasharray="5 4"/>`
-    svg += `<text x="${W - padR}" y="${y(target) - 5}" text-anchor="end" font-size="9" fill="${C_BLUE}">${targetLabel} ${fmt(target)}${unit}</text>`
-  }
-
-  for (const i of labelIdx) {
-    svg += `<text x="${padL + slot * i + slot / 2}" y="${height - 7}" text-anchor="middle" font-size="9" fill="${C_INK3}">${bars[i].label}</text>`
-  }
-
-  svg += `</svg>`
-
   return (
-    <Image
-      key={svgKey(svg)}
-      src={svgUri(svg)}
-      style={{ width: '100%', height: `${(height / W) * 100}%`, minHeight: `${height}px` }}
-      mode='widthFix'
-    />
+    <View style={{ position: 'relative', width: '100%', height: 0, paddingBottom: `${(height / W) * 100}%` }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+        {[hi, hi / 2].map((v, i) => (
+          <View key={`g${i}`}>
+            <View style={{ position: 'absolute', left: px(padL, W), width: px(plotW, W), top: px(y(v), height), height: '1px', background: C_LINE }} />
+            <Text style={{ position: 'absolute', left: 0, width: px(padL - 4, W), top: px(y(v) - 6, height), textAlign: 'right', fontSize: '18rpx', color: C_INK3 }}>{fmt(v)}</Text>
+          </View>
+        ))}
+        <View style={{ position: 'absolute', left: px(padL, W), width: px(plotW, W), top: px(y(0), height), height: '1px', background: C_LINE2 }} />
+        {columns.map((c) => (
+          <View
+            key={`b${c.i}`}
+            style={{
+              position: 'absolute',
+              left: px(c.left, W),
+              top: px(c.top, height),
+              width: px(barW, W),
+              height: px(Math.max(c.h, 0), height),
+              background: c.fill,
+              opacity: c.opacity,
+              borderRadius: '6rpx',
+            }}
+          />
+        ))}
+        {target != null && Number.isFinite(target) && target > 0 && target <= hi ? (
+          <View>
+            <View style={{ position: 'absolute', left: px(padL, W), width: px(plotW, W), top: px(y(target), height), borderTop: `1px dashed ${C_BLUE}` }} />
+            <Text style={{ position: 'absolute', right: px(padR, W), top: px(y(target) - 14, height), fontSize: '18rpx', color: C_BLUE }}>{targetLabel} {fmt(target)}{unit}</Text>
+          </View>
+        ) : null}
+        {labelIdx.map((i) => (
+          <Text
+            key={`l${i}`}
+            style={{
+              position: 'absolute',
+              left: px(padL + slot * i + slot / 2, W),
+              top: px(height - 16, height),
+              fontSize: '18rpx',
+              color: C_INK3,
+              transform: 'translateX(-50%)',
+            }}
+          >{bars[i].label}</Text>
+        ))}
+      </View>
+    </View>
   )
 }
 

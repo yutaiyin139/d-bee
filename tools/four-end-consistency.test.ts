@@ -226,8 +226,8 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
     const KNOWN = [
       // 2026-12-13 报告页一期：mini Charts 顶部新增 3 行 @dbee/shared import，
       // LineChart 默认 fmt 的 Math.round 未改，纯行号平移 47 → 50。
-      // 已用 git diff | grep Math.round 确认无新增手写舍入。
-      'mini/src/components/Charts.tsx:50',
+      // 2026-12-14 图表改为 View 绘制，文件头注释变了，手写舍入仍是这一行默认 fmt。
+      'mini/src/components/Charts.tsx:49',
       // 2026-11-14 四端同构：onboarding 顶部新增 1 行旗标 import → 88 → 89。
       // 2026-12-06 AI 标识：再加 1 行 AiLabel import → 89 → 90、123 → 124。
       // 手写舍入内容未变，只是行号快照。

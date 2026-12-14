@@ -78,11 +78,21 @@ assertWritesBump('小程序 api.ts', '../mini/src/lib/api.ts')
 
 describe('小程序报告页订阅同一套版本号', () => {
   const report = readFileSync(resolve(__dirname, '../mini/src/pages/report/report.tsx'), 'utf8')
+  const signal = readFileSync(resolve(__dirname, '../mini/src/state/dataVersion.ts'), 'utf8')
+  const charts = readFileSync(resolve(__dirname, '../mini/src/components/Charts.tsx'), 'utf8')
 
-  it('useDataVersion 变化和再次显示都会重拉', () => {
+  it('版本号放在 App.globalData，首页和报告页读到同一个数', () => {
+    expect(signal).toContain('globalData')
+    expect(signal).toContain('dataVersion')
+    expect(report).toContain('currentDataVersion()')
+    expect(report).toContain('reportCache')
+  })
+
+  it('版本变化和再次显示都会重拉，图表不用会卡住的 data URI 图片', () => {
     expect(report).toContain('useDataVersion')
-    expect(report).toMatch(/useEffect\(\(\) => \{\s*void load\(\)\s*\}, \[load, dataVersion\]\)/)
+    expect(report).toMatch(/void loadRef\.current\(\)/)
     expect(report).toContain('useDidShow')
-    expect(report).toContain('loadRef.current()')
+    expect(charts).not.toContain('<Image')
+    expect(charts).not.toContain('data:image/svg+xml')
   })
 })
