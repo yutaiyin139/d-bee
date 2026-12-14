@@ -222,6 +222,7 @@ export async function listMealTrash(): Promise<MealEntry[] | null> {
 export async function restoreMeal(id: number): Promise<void> {
   const rpc = await callRpc('restore_meal_entry', { p_id: id })
   if (rpc.error) throw new Error(zh(rpc.error.message, '恢复失败'))
+  bumpDataVersion()
 }
 
 /**
@@ -265,6 +266,7 @@ export async function updateMealGrams(id: number, grams: number): Promise<MealEn
   if (error) throw new Error(zh(error.message, '修改失败'))
   const list = rows<MealEntry>(data)
   if (list.length === 0) throw new Error('修改失败：该记录不属于当前账号')
+  bumpDataVersion()
   return list[0]
 }
 
@@ -289,7 +291,10 @@ export async function updateMealEntry(id: number, patch: MealEditPatch): Promise
   })
   if (!rpc.error) {
     const row = (Array.isArray(rpc.data) ? rpc.data[0] : rpc.data) as MealEntry | null
-    if (row?.food_name) return row
+    if (row?.food_name) {
+      bumpDataVersion()
+      return row
+    }
   } else if (!mealRpcMissing(rpc.error.message)) {
     throw new Error(zh(rpc.error.message, '修改失败'))
   }
@@ -311,6 +316,7 @@ export async function updateMealEntry(id: number, patch: MealEditPatch): Promise
   if (error) throw new Error(zh(error.message, '修改失败'))
   const list = rows<MealEntry>(data)
   if (list.length === 0) throw new Error('修改失败：该记录不属于当前账号')
+  bumpDataVersion()
   return list[0]
 }
 

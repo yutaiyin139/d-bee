@@ -1017,13 +1017,37 @@
   }
 }
 
-// ── 近 7 天热量迷你趋势 ──
+// ── 近 7 天卡片与热量迷你趋势共用标题行（对齐主工程 .mt-head / .mt-title / .mt-sub）──
+// 微信 view 默认纵向，不写 row 时标题和「查看 7 天报告」会挤成一行默认字。
+.mt-head {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.mt-title {
+  font-family: $font-family;
+  font-size: 27px;
+  font-weight: 600;
+  color: $ink;
+}
+
+.mt-sub {
+  font-family: $font-family;
+  font-size: 23px;
+  color: $ink-3;
+}
+
 .week-card {
   margin-bottom: 24px;
 
   .week-card-line {
     display: block;
+    font-family: $font-family;
     font-size: 28px;
+    font-weight: 400;
     line-height: 1.65;
     color: $ink;
   }
@@ -1031,24 +1055,6 @@
 
 .mini-trend {
   padding: 28px 32px 24px;
-
-  .mt-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin-bottom: 20px;
-
-    .mt-title {
-      font-size: 27px;
-      font-weight: 600;
-      color: $ink;
-    }
-
-    .mt-sub {
-      font-size: 23px;
-      color: $ink-3;
-    }
-  }
 
   .mt-bars {
     display: flex;

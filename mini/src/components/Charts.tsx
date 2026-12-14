@@ -28,6 +28,13 @@ function svgUri(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
+/** 数据变了就换 key，微信 image 只改 data URI 时经常不重绘。 */
+function svgKey(svg: string): string {
+  let h = 0
+  for (let i = 0; i < svg.length; i++) h = (Math.imul(h, 31) + svg.charCodeAt(i)) | 0
+  return String(h)
+}
+
 export interface LinePoint {
   label: string
   value: number
@@ -122,6 +129,7 @@ export function LineChart({
 
   return (
     <Image
+      key={svgKey(svg)}
       src={svgUri(svg)}
       style={{ width: '100%', height: `${(height / W) * 100}%`, minHeight: `${height}px` }}
       mode='widthFix'
@@ -205,6 +213,7 @@ export function BarChart({
 
   return (
     <Image
+      key={svgKey(svg)}
       src={svgUri(svg)}
       style={{ width: '100%', height: `${(height / W) * 100}%`, minHeight: `${height}px` }}
       mode='widthFix'

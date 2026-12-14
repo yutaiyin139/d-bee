@@ -12,7 +12,7 @@
  *  - 顶部统计归入摄入卡头，进度预测并入体重卡
  *  - 点 ⤢ 进入同页聚焦视图（放大图 + 每日明细表），不加路由
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { BarChart, LineChart, RatioBar, BmiBand, C_HONEY, C_BLUE, C_GREEN } from '../../components/Charts'
@@ -27,6 +27,7 @@ import {
   type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog, type WaterLog, type ExerciseLog,
 } from '../../lib/api'
 import { shiftDate, todayKey, monthGrid, waterTargetMl } from '../../lib/nutrition'
+import { useDataVersion } from '../../state/dataVersion'
 import {
   computeReport, forecastGoal, kcalByDate, monthCompareFromMeals, weightTrendTone, rangeDays, waterByDate, exerciseByDate,
   dayTone, type DayTone, type Forecast, type MonthCompare, type ReportData,
@@ -121,7 +122,8 @@ export default function ReportPage() {
     try { setPro(isPro(await getEntitlement())) } catch { /* ignore */ }
   }, [])
   useEffect(() => { void refreshEnt() }, [refreshEnt])
-  useDidShow(() => { void refreshEnt() })
+
+  const dataVersion = useDataVersion()
 
   /**
    * 四路区间数据并行拉取，各路独立结算：
@@ -196,7 +198,20 @@ export default function ReportPage() {
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, dataVersion])
+
+  // 页面被微信复用时 onShow 会再来，但上面的 effect 不会重跑。第一次交给 effect，避免双请求。
+  const loadRef = useRef(load)
+  loadRef.current = load
+  const skipShowReload = useRef(true)
+  useDidShow(() => {
+    void refreshEnt()
+    if (skipShowReload.current) {
+      skipShowReload.current = false
+      return
+    }
+    void loadRef.current()
+  })
 
   useEffect(() => {
     setInsight(null)

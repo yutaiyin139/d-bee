@@ -28,6 +28,7 @@
  * owner_id 一律不传，由数据库 DEFAULT auth.uid() 填充，RLS 负责隔离（与主工程一致）。
  */
 import { cloud } from './cloud'
+import { bumpDataVersion } from '../state/dataVersion'
 import { FREE_DAILY_AI, BONUS_TTL_DAYS, SCAN_FEATURE, roundTo, computeHoneyBalance, planPersonalWrite, type Entitlement, type MealEditPatch, type PersonalFoodItem, type UserPlan } from '@dbee/shared'
 import { zh } from './errmsg'
 
@@ -292,16 +293,21 @@ export async function insertMeals(list: Omit<MealEntry, 'id'>[]): Promise<MealEn
   if (list.length === 0) return []
   const { data, error } = await db('meal_entries').insert(list as unknown as Row[]).select()
   if (error) throw new Error(zh(error.message, '保存饮食记录失败'))
+  bumpDataVersion()
   return rows<MealEntry>(data)
 }
 
 export async function deleteMeal(id: number): Promise<'trash' | 'gone'> {
   const rpc = await callRpc('trash_meal_entry', { p_id: id })
-  if (!rpc.error) return 'trash'
+  if (!rpc.error) {
+    bumpDataVersion()
+    return 'trash'
+  }
   if (!mealRpcMissing(rpc.error.message)) throw new Error(`删除失败：${rpc.error.message ?? ''}`)
   const { data, error } = await db('meal_entries').delete().eq('id', id).select()
   if (error) throw new Error(`删除失败：${error.message ?? ''}`)
   if (rows<MealEntry>(data).length === 0) throw new Error('删除失败：该记录不属于当前账号')
+  bumpDataVersion()
   return 'gone'
 }
 
@@ -318,6 +324,7 @@ export async function listMealTrash(): Promise<MealEntry[] | null> {
 export async function restoreMeal(id: number): Promise<void> {
   const rpc = await callRpc('restore_meal_entry', { p_id: id })
   if (rpc.error) throw new Error(`恢复失败：${rpc.error.message ?? ''}`)
+  bumpDataVersion()
 }
 
 /** 全字段区间查询。走 0049 list_meals_between，服务端按会员档截断窗口。 */
@@ -423,6 +430,7 @@ export async function updateMealGrams(id: number, grams: number): Promise<MealEn
   if (error) throw new Error(`修改失败：${error.message ?? ''}`)
   const list = rows<MealEntry>(data)
   if (list.length === 0) throw new Error('修改失败：该记录不属于当前账号')
+  bumpDataVersion()
   return list[0]
 }
 
@@ -447,7 +455,10 @@ export async function updateMealEntry(id: number, patch: MealEditPatch): Promise
   })
   if (!rpc.error) {
     const row = (Array.isArray(rpc.data) ? rpc.data[0] : rpc.data) as MealEntry | null
-    if (row?.food_name) return row
+    if (row?.food_name) {
+      bumpDataVersion()
+      return row
+    }
   } else if (!mealRpcMissing(rpc.error.message)) {
     throw new Error(`修改失败：${rpc.error.message ?? ''}`)
   }
@@ -469,6 +480,7 @@ export async function updateMealEntry(id: number, patch: MealEditPatch): Promise
   if (error) throw new Error(`修改失败：${error.message ?? ''}`)
   const list = rows<MealEntry>(data)
   if (list.length === 0) throw new Error('修改失败：该记录不属于当前账号')
+  bumpDataVersion()
   return list[0]
 }
 
@@ -497,6 +509,7 @@ export async function listWaterBetween(startDate: string, endDate: string): Prom
 export async function addWater(logDate: string, amountMl: number): Promise<WaterLog[]> {
   const { error } = await db('water_logs').insert({ log_date: logDate, amount_ml: Math.round(amountMl) }).select()
   if (error) throw new Error(`记录饮水失败：${error.message ?? ''}`)
+  bumpDataVersion()
   return listWaterByDate(logDate)
 }
 
@@ -505,7 +518,10 @@ export async function undoLastWater(logDate: string): Promise<void> {
   const list = await listWaterByDate(logDate)
   const last = list[list.length - 1]
   if (!last?.id) return
-  await db('water_logs').delete().eq('id', last.id).select()
+  const { data, error } = await db('water_logs').delete().eq('id', last.id).select()
+  if (error) throw new Error(`撤销失败：${error.message ?? ''}`)
+  if (rows<WaterLog>(data).length === 0) throw new Error('撤销失败：该记录不属于当前账号')
+  bumpDataVersion()
 }
 
 /* ── 运动 ─────────────────────────────────────────────────────── */
@@ -532,6 +548,7 @@ export async function listExerciseBetween(startDate: string, endDate: string): P
 export async function addExercise(log: Omit<ExerciseLog, 'id'>): Promise<ExerciseLog[]> {
   const { error } = await db('exercise_logs').insert(log as unknown as Row).select()
   if (error) throw new Error(`记录运动失败：${error.message ?? ''}`)
+  bumpDataVersion()
   return listExerciseByDate(log.log_date)
 }
 
@@ -539,6 +556,7 @@ export async function deleteExercise(id: number, logDate: string): Promise<Exerc
   const { data, error } = await db('exercise_logs').delete().eq('id', id).select()
   if (error) throw new Error(`删除失败：${error.message ?? ''}`)
   if (rows<ExerciseLog>(data).length === 0) throw new Error('删除失败：该记录不属于当前账号')
+  bumpDataVersion()
   return listExerciseByDate(logDate)
 }
 
@@ -597,10 +615,12 @@ export async function saveWeight(logDate: string, weightKg: number, note?: strin
       .select()
     if (error) throw new Error(`更新体重失败：${error.message ?? ''}`)
     if (rows<WeightLog>(data).length === 0) throw new Error('更新失败：该记录不属于当前账号')
+    bumpDataVersion()
     return syncCurrentWeightIfLatest(logDate, weightKg)
   }
   const { error } = await db('weight_logs').insert({ log_date: logDate, weight_kg: weightKg, note: note ?? null }).select()
   if (error) throw new Error(`保存体重失败：${error.message ?? ''}`)
+  bumpDataVersion()
   return syncCurrentWeightIfLatest(logDate, weightKg)
 }
 

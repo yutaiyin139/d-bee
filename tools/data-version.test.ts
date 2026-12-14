@@ -38,39 +38,51 @@ describe('dataVersion 模块行为', () => {
   })
 })
 
-describe('api.ts 写函数必须 bump 版本', () => {
-  const apiSrc = readFileSync(
-    resolve(__dirname, '../src/lib/api.ts'),
-    'utf8',
-  )
+const writeFns = [
+  'insertMeals',
+  'deleteMeal',
+  'restoreMeal',
+  'updateMealGrams',
+  'updateMealEntry',
+  'saveWeight',
+  'addWater',
+  'undoLastWater',
+  'addExercise',
+  'deleteExercise',
+]
 
-  /** 提取某个 export async function 的函数体（到下一个 export 或文件尾） */
-  function bodyOf(fnName: string): string {
-    const start = apiSrc.indexOf(`export async function ${fnName}`)
-    if (start < 0) return ''
-    const rest = apiSrc.slice(start)
-    // 函数体：从第一个 { 到匹配的 }。这里用「下一个 export 或结尾」近似切分，
-    // 再校验 bump 是否在函数返回之前出现即可满足护栏目的。
-    const nextExport = rest.indexOf('\nexport ', rest.indexOf('{') + 1)
-    const slice = nextExport > 0 ? rest.slice(0, nextExport) : rest
-    return slice
-  }
+function assertWritesBump(label: string, file: string) {
+  describe(`${label} 写函数必须 bump 版本`, () => {
+    const apiSrc = readFileSync(resolve(__dirname, file), 'utf8')
 
-  const writeFns = [
-    'insertMeals',
-    'deleteMeal',
-    'saveWeight',
-    'addWater',
-    'undoLastWater',
-    'addExercise',
-    'deleteExercise',
-  ]
+    function bodyOf(fnName: string): string {
+      const start = apiSrc.indexOf(`export async function ${fnName}`)
+      if (start < 0) return ''
+      const rest = apiSrc.slice(start)
+      const nextExport = rest.indexOf('\nexport ', rest.indexOf('{') + 1)
+      return nextExport > 0 ? rest.slice(0, nextExport) : rest
+    }
 
-  for (const fn of writeFns) {
-    it(`${fn} 成功路径调用 bumpDataVersion`, () => {
-      const body = bodyOf(fn)
-      expect(body, `${fn} 函数体未找到`).not.toBe('')
-      expect(body, `${fn} 缺少 bumpDataVersion 调用`).toContain('bumpDataVersion()')
-    })
-  }
+    for (const fn of writeFns) {
+      it(`${fn} 成功路径调用 bumpDataVersion`, () => {
+        const body = bodyOf(fn)
+        expect(body, `${fn} 函数体未找到`).not.toBe('')
+        expect(body, `${fn} 缺少 bumpDataVersion 调用`).toContain('bumpDataVersion()')
+      })
+    }
+  })
+}
+
+assertWritesBump('主工程 api.ts', '../src/lib/api.ts')
+assertWritesBump('小程序 api.ts', '../mini/src/lib/api.ts')
+
+describe('小程序报告页订阅同一套版本号', () => {
+  const report = readFileSync(resolve(__dirname, '../mini/src/pages/report/report.tsx'), 'utf8')
+
+  it('useDataVersion 变化和再次显示都会重拉', () => {
+    expect(report).toContain('useDataVersion')
+    expect(report).toMatch(/useEffect\(\(\) => \{\s*void load\(\)\s*\}, \[load, dataVersion\]\)/)
+    expect(report).toContain('useDidShow')
+    expect(report).toContain('loadRef.current()')
+  })
 })
