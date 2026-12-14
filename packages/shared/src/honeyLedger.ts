@@ -21,6 +21,9 @@
  * 消费按流水时间摊销：一笔扣减只能打在「扣减发生时尚未过期」的批次上，
  * 先到期的优先。已经过期的剩余不能再吸收以后的兑换，否则页面余额不会下降。
  *
+ * 2026-12-14：临期提示复用同一份摊销结果（replayLots），绝不另算一套口径 ——
+ * 否则会把「已花掉但整笔到期」的批次也算进临期，正是双扣缺陷的翻版。
+ *
  * 无环境依赖：纯函数，四端（Web/iOS/Android 共用 src + 独立 mini）与服务端 SQL
  * 必须实现同一口径。服务端镜像见 db/migrations/0059-honey-balance-spend-time.sql。
  * 兑换是否够扣也读这个余额（0058 的 redeem_honey 调用 honey_balance()）。
@@ -55,6 +58,15 @@ export const HONEY_STREAK_NOTE =
 /** 从回收站恢复当天餐次时的提示。 */
 export const CHECKIN_RESTORE_NOTE = '今日打卡积分已退回，不会再次发放。'
 
+/** 积分规则显著告知（2026-12-14）：有效期、清零、临期先扣、余额与退回口径。 */
+export const HONEY_RULE_NOTE =
+  '每笔积分自获得起 365 天内有效，到期未用自动作废；兑换优先用快到期的积分。余额只算没花掉、没到期的部分；当天打卡积分随记录删除退回，连续奖励保留。'
+
+/** 临期提示窗口：到期前 7 天（用户 2026-12-14 拍板）。 */
+export const HONEY_EXPIRING_WINDOW_DAYS = 7
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
 /** 正数批次的到期说明。没有到期日的正数批次视为长期有效。 */
 export function honeyExpiryCaption(
   amount: number,
@@ -79,17 +91,21 @@ function eventTime(row: HoneyLedgerRow, index: number): number {
   return index
 }
 
+interface HoneyLot {
+  remain: number
+  expiresMs: number | null
+}
+
 /**
- * 按 FEFO 口径从流水重算积分余额。
- *
- * @param rows 该用户全部积分流水（含已过期、含 reason='expire' 冲正）
- * @param nowMs 当前时间（毫秒），注入以便测试确定性
+ * 按流水时间重放，得到每批「尚未被消费」的剩余（FEFO 摊销）。
+ * computeHoneyBalance 与 honeyExpiringSoon 共用，保证临期提示与余额同源同口径。
  */
-export function computeHoneyBalance(
-  rows: readonly HoneyLedgerRow[],
-  nowMs: number = Date.now(),
-): HoneyBalanceResult {
-  const lots: Array<{ remain: number; expiresMs: number | null }> = []
+function replayLots(rows: readonly HoneyLedgerRow[]): {
+  lots: HoneyLot[]
+  totalEarned: number
+  totalSpent: number
+} {
+  const lots: HoneyLot[] = []
   let totalEarned = 0
   let totalSpent = 0
   let debt = 0
@@ -147,6 +163,21 @@ export function computeHoneyBalance(
     }
   }
 
+  return { lots, totalEarned, totalSpent }
+}
+
+/**
+ * 按 FEFO 口径从流水重算积分余额。
+ *
+ * @param rows 该用户全部积分流水（含已过期、含 reason='expire' 冲正）
+ * @param nowMs 当前时间（毫秒），注入以便测试确定性
+ */
+export function computeHoneyBalance(
+  rows: readonly HoneyLedgerRow[],
+  nowMs: number = Date.now(),
+): HoneyBalanceResult {
+  const { lots, totalEarned, totalSpent } = replayLots(rows)
+
   // 已到期批次的剩余一律作废；未到期批次剩余计入可用余额
   let balance = 0
   for (const lot of lots) {
@@ -160,4 +191,45 @@ export function computeHoneyBalance(
     totalEarned,
     totalSpent,
   }
+}
+
+export interface HoneyExpiringSoon {
+  /** 窗口内即将到期、且尚未被消费掉的分数（FEFO 摊销后的剩余，不是原始入账额） */
+  amount: number
+  /** 窗口内最近一个到期日 YYYY-MM-DD */
+  date: string
+}
+
+/**
+ * 到期前一周的临期提示数据。
+ *
+ * 只统计「还没花掉、还没到期、且 expires_at 落在 [now, now+7d]」的批次剩余；
+ * 已过期的、长期有效的、已被兑换冲抵的都不算。与 computeHoneyBalance 同源，
+ * 不会像整笔冲正那样把已花掉的分数重复计入。
+ */
+export function honeyExpiringSoon(
+  rows: readonly HoneyLedgerRow[],
+  nowMs: number = Date.now(),
+  withinDays: number = HONEY_EXPIRING_WINDOW_DAYS,
+): HoneyExpiringSoon | null {
+  const { lots } = replayLots(rows)
+  const until = nowMs + Math.max(0, withinDays) * DAY_MS
+  let amount = 0
+  let soonest = Infinity
+  for (const lot of lots) {
+    if (lot.remain <= 0 || lot.expiresMs === null) continue
+    if (lot.expiresMs <= nowMs || lot.expiresMs > until) continue
+    amount += lot.remain
+    if (lot.expiresMs < soonest) soonest = lot.expiresMs
+  }
+  if (amount <= 0 || !Number.isFinite(soonest)) return null
+  const d = new Date(soonest)
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return { amount, date }
+}
+
+/** 临期提示文案：无临期批次时返回空串，调用方据此决定不渲染。 */
+export function honeyExpiringSoonText(info: HoneyExpiringSoon | null): string {
+  if (!info) return ''
+  return `有 ${info.amount} 分将在 ${info.date} 到期，记得先用掉。`
 }

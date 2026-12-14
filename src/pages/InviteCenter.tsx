@@ -11,7 +11,7 @@ import {
   redeemHoney,
 } from '../lib/api'
 import { HONEY_PRICE, formatHoneyTime } from '../lib/invite'
-import { HONEY_BALANCE_NOTE, HONEY_STREAK_NOTE, honeyExpiryCaption } from '@dbee/shared'
+import { HONEY_RULE_NOTE, honeyExpiringSoon, honeyExpiringSoonText } from '@dbee/shared'
 import { copyText } from '../lib/clipboard'
 import { checkStatBadges } from '../lib/badgeCheck'
 import { createShareCanvas, drawBadgeCard, drawInviteCard, canvasToBlob } from '../lib/sharecard'
@@ -65,6 +65,9 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
   const [showAllLedger, setShowAllLedger] = useState(false)
+  // 到期前 7 天提示：与余额共用 shared 的 FEFO 摊销口径，只算还没花掉的批次剩余。
+  // 明细行不再逐笔显示「有效期至」，避免长文案把列表挤乱（2026-12-14 用户拍板）。
+  const expiringText = useMemo(() => honeyExpiringSoonText(honeyExpiringSoon(ledger)), [ledger])
 
   useEffect(() => {
     let alive = true
@@ -289,7 +292,13 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
             <div className="helper" style={{ marginTop: 6 }}>
               累计获得 {balance?.totalEarned ?? 0} · 已消耗 {balance?.totalSpent ?? 0} · 积分不可提现，仅平台内兑换
             </div>
+            <div className="helper" style={{ marginTop: 6, lineHeight: 1.6 }}>{HONEY_RULE_NOTE}</div>
           </div>
+
+          {/* 临期提示：到期前 7 天，无临期批次时不渲染 */}
+          {expiringText && (
+            <div className="notice info" style={{ marginBottom: 12 }}>{expiringText}</div>
+          )}
 
           {/* 兑换商城 */}
           <div className="section-title">兑换</div>
@@ -397,19 +406,14 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                   <span style={{ color: 'var(--ink-3)', marginLeft: 8 }}>− 消耗</span>
                 </span>
               </div>
-              <div className="helper" style={{ marginBottom: 8 }}>{HONEY_BALANCE_NOTE}</div>
-              <div className="helper" style={{ marginBottom: 8 }}>{HONEY_STREAK_NOTE}</div>
               <div className="card">
-                {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => {
-                  const expiry = honeyExpiryCaption(l.amount, l.expires_at)
-                  return (
+                {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => (
                   <div className="list-line" key={l.id}>
                     <span style={{ fontSize: 12, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                       {formatHoneyTime(l.created_at)}
                     </span>
                     <span style={{ fontSize: 13, color: 'var(--ink-2)', minWidth: 0, flex: 1, textAlign: 'right' }}>
                       {REASON_LABEL[l.reason] ?? l.reason}
-                      {expiry ? ` · ${expiry}` : ''}
                     </span>
                     <span
                       className="val"
@@ -423,8 +427,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                       {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
                     </span>
                   </div>
-                  )
-                })}
+                ))}
                 {!showAllLedger && ledger.length > 20 && (
                   <button type="button" className="btn-text" onClick={() => setShowAllLedger(true)}>更早的记录</button>
                 )}

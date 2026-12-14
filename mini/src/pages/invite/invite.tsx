@@ -18,7 +18,7 @@ import {
   type HoneyBalance, type HoneyLedger, type Badge,
 } from '../../lib/api'
 import { HONEY_PRICE, formatHoneyTime, REASON_LABEL } from '../../lib/invite'
-import { HONEY_BALANCE_NOTE, HONEY_STREAK_NOTE, honeyExpiryCaption } from '@dbee/shared'
+import { HONEY_RULE_NOTE, honeyExpiringSoon, honeyExpiringSoonText } from '@dbee/shared'
 import { copyText } from '../../lib/clipboard'
 import './invite.scss'
 
@@ -35,6 +35,9 @@ export default function InvitePage() {
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
   const [showAllLedger, setShowAllLedger] = useState(false)
+  // 到期前 7 天提示：与余额共用 shared 的 FEFO 摊销口径，只算还没花掉的批次剩余。
+  // 明细行不再逐笔显示「有效期至」，避免长文案把列表挤乱（2026-12-14 用户拍板）。
+  const expiringText = useMemo(() => honeyExpiringSoonText(honeyExpiringSoon(ledger)), [ledger])
 
   useEffect(() => {
     let alive = true
@@ -200,7 +203,13 @@ export default function InvitePage() {
             <Text className='helper'>
               累计获得 {balance?.totalEarned ?? 0} · 已消耗 {balance?.totalSpent ?? 0} · 积分不可提现，仅平台内兑换
             </Text>
+            <Text className='rule-note'>{HONEY_RULE_NOTE}</Text>
           </View>
+
+          {/* 临期提示：到期前 7 天，无临期批次时不渲染 */}
+          {expiringText ? (
+            <View className='notice expiring'><Text>{expiringText}</Text></View>
+          ) : null}
 
           {/* 兑换商城 */}
           <View className='section-title'><Text>兑换</Text></View>
@@ -275,24 +284,16 @@ export default function InvitePage() {
               <Text className='spend'>− 消耗</Text>
             </Text>
           </View>
-          <Text className='hint'>{HONEY_BALANCE_NOTE}</Text>
-          <Text className='hint'>{HONEY_STREAK_NOTE}</Text>
           <View className='card'>
-            {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => {
-              const expiry = honeyExpiryCaption(l.amount, l.expires_at)
-              return (
-                <View className='list-line' key={l.id}>
-                  <Text className='ledger-time'>{formatHoneyTime(l.created_at)}</Text>
-                  <Text className='ledger-reason'>
-                    {REASON_LABEL[l.reason] ?? l.reason}
-                    {expiry ? ` · ${expiry}` : ''}
-                  </Text>
-                  <Text className={`ledger-amount ${l.amount >= 0 ? 'gain' : 'spend'}`}>
-                    {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
-                  </Text>
-                </View>
-              )
-            })}
+            {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => (
+              <View className='list-line' key={l.id}>
+                <Text className='ledger-time'>{formatHoneyTime(l.created_at)}</Text>
+                <Text className='ledger-reason'>{REASON_LABEL[l.reason] ?? l.reason}</Text>
+                <Text className={`ledger-amount ${l.amount >= 0 ? 'gain' : 'spend'}`}>
+                  {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
+                </Text>
+              </View>
+            ))}
             {!showAllLedger && ledger.length > 20 ? (
               <Button className='btn-text' onClick={() => setShowAllLedger(true)}>更早的记录</Button>
             ) : null}

@@ -260,6 +260,165 @@ export const WATCH_BIND_HC_NOTE = '安卓手表和手环不在这里逐个配对
 export const WATCH_BIND_BACK = '返回'
 export const WATCH_BIND_PROGRESS_NOTE = '该品牌健康数据的接入进度可在「健康应用」一栏查看；当前请先用手动记录运动。'
 
+/* ── 智能设备 · 两级视图（列表宫格 + 渠道详情页） ─────────────────
+ * 2026-12-14 用户拍板：改用「列表宫格 + 渠道详情页」两级结构，替换单弹层四段列表。
+ * 真实可用原则：只有 Apple 健康（available 且当前机型匹配）才有真实连接/同步动作；
+ * 其余渠道一律给进度说明与操作指引，零假「去授权」。
+ * 文案全部收敛在此（shared 单一真源），两端组件只负责渲染。
+ */
+
+export const DEVICE_LIST_TITLE = '智能设备与应用'
+export const DEVICE_SECTION_APPS = '连接健康应用'
+export const DEVICE_SECTION_READONLY = '血糖与身体数据 · 只读系统健康'
+export const DEVICE_SECTION_OTHER = WATCH_SECTION_OTHER
+export const DEVICE_BACK = '返回'
+export const DEVICE_SYNC_ACTION = '手动同步数据'
+export const DEVICE_GUIDE_LINK = '查看操作指引'
+export const DEVICE_PROGRESS_ACTION = '查看接入进度'
+export const DEVICE_CONNECT_ACTION = '连接'
+export const DEVICE_DISCONNECT_ACTION = '解除连接'
+export const DEVICE_STATUS_LINE = '连接状态'
+export const DEVICE_TODAY_LINE = '今日数据'
+export const DEVICE_PLANNED_HINT = '规划中，暂未开放连接'
+export const DEVICE_OTHER_HINT = '安卓手表与手环不在这里逐个配对，数据先进入系统健康，这里再读取。'
+/** 手动同步成功后的提示。两端共用，不得各自硬编码。 */
+export const DEVICE_SYNCED_MSG = '已同步今天的数据'
+/** 「本机型 · 」前缀：标记当前手机所属的厂商健康渠道。两端共用，不得各自硬编码。 */
+export const DEVICE_CURRENT_VENDOR_PREFIX = '本机型 · '
+/** 只读设备「记入今天」行的标题。mini 端由 smartDeviceLine 恒返回 action=null 挡住不渲染。 */
+export const DEVICE_RECORD_LINE = '记入今天'
+/** 渠道详情页左侧自家品牌标识（与右侧厂商 logo 组成「蜜蜂 — 厂商」双 logo）。 */
+export const DEVICE_BRAND_MARK = '蜜蜂'
+/** 只读设备记入成功 / 失败提示。两端共用，不得各自硬编码。 */
+export const DEVICE_SAVED_WEIGHT_MSG = '已把体重记入今天，并更新当前体重'
+export const DEVICE_SAVED_ROPE_MSG = '已按今日跳绳读数记入运动'
+export const DEVICE_RECORD_FAILED_MSG = '记入失败，请稍后重试'
+/**
+ * 只读设备记入运动时使用的运动名。🔴 必须与两端 `lib/nutrition.ts` 的 EXERCISES 表同名，
+ * 否则 `exerciseKcal()` 查不到 MET 会静默回落到默认 4.5，热量口径就错了（护栏已钉死）。
+ */
+export const DEVICE_ROPE_EXERCISE_NAME = '跳绳'
+/** 由系统健康读数写入的体重记录备注。 */
+export const DEVICE_WEIGHT_NOTE = '系统健康'
+
+/** 品牌图标文件名（官方 logo 或中性示意图），两端资源目录同名。 */
+export const DEVICE_ICON: Record<string, string> = {
+  apple: 'apple.png',
+  health_connect: 'health_connect.png',
+  huawei: 'huawei.png',
+  xiaomi: 'xiaomi.png',
+  oppo: 'oppo.png',
+  weapp: 'weapp.png',
+  'body-fat-scale': 'body-fat-scale.png',
+  'nutrition-scale': 'nutrition-scale.png',
+  'jump-rope': 'jump-rope.png',
+  band: 'band.png',
+  'third-party-scale': 'third-party-scale.png',
+  'glucose-app': 'glucose-app.png',
+}
+
+export function deviceIcon(key: string): string {
+  return DEVICE_ICON[key] ?? ''
+}
+
+/**
+ * 品牌图标官方主色（唯一真源）。色值逐字取自 simple-icons v15
+ * `data/simple-icons.json` 的官方 hex 字段，来源 apple.com / partnermarketinghub.withgoogle.com /
+ * e.huawei.com / mi.com / OPPO Media Kit / wechat.design。
+ * 🔴 禁止「按印象填色」：2026-12-14 曾把 Apple/Huawei/OPPO 填成非官方色，已按此表校正并钉进护栏。
+ * 底板统一用项目 --bg-2（#f4efe4），不另造品牌底色。
+ */
+export const DEVICE_BRAND_HEX: Record<string, string> = {
+  apple: '000000',
+  health_connect: '4285F4',
+  huawei: 'FF0000',
+  xiaomi: 'FF6900',
+  oppo: '2D683D',
+  weapp: '07C160',
+}
+
+/** 渠道详情页四段式内容：同步什么 / 权限在哪开 / 状态说明 / 特别说明。 */
+export interface DeviceChannelDetail {
+  syncText: string
+  permissionText: string
+  statusText: string
+  caution?: string
+}
+
+export const DEVICE_CHANNEL_DETAILS: Record<string, DeviceChannelDetail> = {
+  apple: {
+    syncText: '连接后，自律蜜蜂可读取「健康」中的步数与活动消耗，用于今日目标与可吃回热量。',
+    permissionText: '在 iPhone「设置 › 健康 › 数据访问与权限 › 自律蜜蜂」里打开步数、活动能量的读取权限。',
+    statusText: '已连接 · 数据会自动更新',
+  },
+  health_connect: {
+    syncText: 'Health Connect 是安卓系统的统一健康数据层，一次授权可读取多个穿戴设备写入的步数与活动消耗。',
+    permissionText: '在系统「健康连接」中为自律蜜蜂打开步数与活动能量的读取权限。',
+    statusText: '接入中 · 原生读取已实装，正在做真机读数对齐与撤权降级验收',
+    caution: '验收通过前不开放连接。安卓手表和手环不在这里逐个配对，请先在其健康 App 里开启向「健康连接」共享步数。',
+  },
+  huawei: {
+    syncText: '关联后，可同步华为运动健康里的步数与体重数据。',
+    permissionText: '需在华为运动健康「我的 › 隐私管理 › 华为运动健康服务」中开启数据服务，并勾选步数、热量数据权限。',
+    statusText: '接入中 · 资质与 SDK 逐个推进',
+    caution: '暂未开放连接，当前请先用手动记录运动。',
+  },
+  xiaomi: {
+    syncText: '关联后，可同步小米运动健康里的步数与运动数据。',
+    permissionText: '在小米运动健康「第三方数据共享」里开启步数与运动数据权限。',
+    statusText: '接入中 · 资质与 SDK 逐个推进',
+    caution: '暂未开放连接，当前请先用手动记录运动。',
+  },
+  oppo: {
+    syncText: '关联后，可同步 OPPO 健康里的步数、运动、热量消耗及睡眠数据。',
+    permissionText: '需开启「读取日常活动数据」「读取云端日常活动数据」「读取睡眠数据」，并在 OPPO 健康开启「健康云同步」。',
+    statusText: '接入中 · 合作申请暂缓',
+    caution: '暂未开放连接，当前请先用手动记录运动。',
+  },
+  weapp: {
+    syncText: '接入后可读取微信运动当日步数。',
+    permissionText: '在小程序中授权微信运动后读取；只有步数，没有活动能量。',
+    statusText: '规划中 · 代码就绪待真机验收',
+    caution: '暂未开放连接，当前请先用手动记录运动。',
+  },
+}
+
+/** 通用设备（只读系统健康）详情页说明，按 key 复用。 */
+export const DEVICE_READONLY_DETAIL: DeviceChannelDetail = {
+  syncText: '不在这里逐个配对硬件。设备数据先写入系统健康，自律蜜蜂再读取当天读数。',
+  permissionText: '在 iPhone「健康」或安卓「健康连接」中确认对应数据类型已授权读取。',
+  statusText: '只读系统健康 · 不上传、不下结论',
+  caution: '血糖读数只在本机展示，不上传、不下结论；读到体重或跳绳后可记入今天。',
+}
+
+export function deviceChannelDetail(key: string): DeviceChannelDetail {
+  return DEVICE_CHANNEL_DETAILS[key] ?? DEVICE_READONLY_DETAIL
+}
+
+/**
+ * 详情页 CTA 分级（唯一真源，零假授权）。
+ * 只有 available 且命中当前机型、且确实可连的渠道才产生真实动作。
+ */
+export type DeviceCtaKind = 'connect' | 'sync' | 'disconnect' | 'progress' | 'hint'
+export interface DeviceCta {
+  kind: DeviceCtaKind
+  label: string
+}
+
+export function deviceCta(
+  status: DeviceStatus,
+  isCurrentVendor: boolean,
+  connectable: boolean,
+  connected: boolean,
+): DeviceCta {
+  if (status !== 'available' || !isCurrentVendor) {
+    return { kind: 'progress', label: DEVICE_PROGRESS_ACTION }
+  }
+  if (!connectable) return { kind: 'hint', label: SMART_DEVICE_WEB_HINT }
+  if (connected) return { kind: 'sync', label: DEVICE_SYNC_ACTION }
+  return { kind: 'connect', label: DEVICE_CONNECT_ACTION }
+}
+
 /* ── 我的食物 ─────────────────────────────────────────────────── */
 
 export const MY_FOOD_TITLE = '我的食物'

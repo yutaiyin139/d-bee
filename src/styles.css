@@ -3501,3 +3501,44 @@ button.week-card {
 .detail-table th:last-child, .detail-table td:last-child { text-align: right; }
 .detail-table tr:last-child td { border-bottom: 0; }
 
+/* 智能设备与应用 · 列表宫格 + 渠道详情页（2026-12-14） */
+.dev-back { cursor: pointer; color: var(--ink-2); }
+.dev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* 手表宫格卡片带状态说明与按钮，2 列会把长名称截断，单独走单列 */
+.dev-grid.single { grid-template-columns: 1fr; }
+.dev-card {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 10px; cursor: pointer;
+}
+.dev-icon { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; object-fit: cover; }
+.dev-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dev-card-name { font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-card-status { font-size: 11px; color: var(--ink-3); }
+.dev-card-status.ok { color: var(--ok-ink); }
+.dev-card-note { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+.dev-arrow { color: var(--ink-3); font-size: 15px; flex-shrink: 0; }
+.dev-mini-btn {
+  flex-shrink: 0; border: 0; border-radius: 99px; background: var(--green);
+  color: #fff; font-size: 12px; padding: 7px 12px; cursor: pointer;
+}
+.dev-detail-card {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 18px 16px; margin-top: 10px;
+}
+.dev-link-logos { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 18px; }
+.dev-brand {
+  width: 48px; height: 48px; border-radius: 50%; background: var(--green);
+  color: #fff; font-size: 13px; display: flex; align-items: center; justify-content: center;
+}
+.dev-link { color: var(--ink-3); font-size: 16px; }
+/* 14px 与品牌图标 PNG 的圆角一致；50% 会切掉圆角方块的四角 */
+.dev-logo { width: 48px; height: 48px; border-radius: 14px; object-fit: cover; }
+.dev-para { font-size: 13px; line-height: 1.75; color: var(--ink-2); margin: 0 0 10px; }
+.dev-para:last-child { margin-bottom: 0; }
+.dev-cta {
+  display: block; width: 100%; margin-top: 18px; padding: 13px; border: 1px solid var(--green);
+  border-radius: 99px; background: var(--green); color: #fff; font-size: 14px; cursor: pointer;
+}
+.dev-cta.disabled { background: var(--bg-2); border-color: var(--line); color: var(--ink-3); cursor: default; }
+
