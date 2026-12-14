@@ -519,6 +519,14 @@ applicationId：wbapp_w6iIU6TqTyHvJxESPTxBTy
 - 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
 - MEMORY.md：本次注入仍被截断（系统 ACTION REQUIRED 提示清理），按 12-01/12-02/12-06~12-12 沉淀纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动，仅提示手动会话压缩归档。
 
+### 2026-12-14 10:54（第 60 次）· 自建 PG 第 39 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261214-033001.dump`，403,794 B（394.3 KB，较 12-13 weekly 394,489 B +9,305 B / +2.4%，正常区间），sha256 `9d3af619b1759c66…d4d` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-14 10:54），**移除 1 份**（11-14 daily，30.05 天，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-16~12-14，11-15/22/29 weekly、12-01 monthly、12-06/13 weekly；现存最早 11-16 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-14.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+- MEMORY.md：本次注入仍被截断（系统 ACTION REQUIRED 提示清理），按既定纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动，仅提示手动会话压缩归档。
+
 ## 经验与注意事项
 
 1. **SQL 直接用 `sql` 参数传单行字符串即可**，无需 base64（本次一次通过）。
