@@ -11,11 +11,10 @@ import { Ring } from '../../components/Ring'
 import { WeekStrip } from '../../components/WeekStrip'
 import { MonthPicker } from '../../components/MonthPicker'
 import {
-  listMealsByDate, listLoggedMeals, listWaterByDate, listExerciseByDate, listWeightLogsAsc,
+  listMealsByDate, listLoggedMeals, listWaterByDate, listExerciseByDate,
   addWater, addExercise, deleteExercise, deleteMeal, insertMeals, listMealTrash, restoreMeal,
   rememberCorrectedFood, updateMealEntry, undoLastWater,
   getProfile, grantHoney, refundCheckinHoney, refundCheckinWater, refundCheckinExercise,
-  type WeightLog,
   settleInviteCheckin, unlockBadge, grantPhotoBonus, getMyInviteCode,
   getEntitlement,
   getHoneyBalance,
@@ -56,7 +55,7 @@ import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import { MealEditForm } from '../../components/MealEditForm'
-import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft } from '@dbee/shared'
+import { correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft } from '@dbee/shared'
 import './index.scss'
 
 const MEAL_LABELS = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' } as const
@@ -87,7 +86,6 @@ export default function Index() {
   const [water, setWater] = useState<WaterLog[]>([])
   const [exercise, setExercise] = useState<ExerciseLog[]>([])
   const [recentMeals, setRecentMeals] = useState<MealSlim[]>([])
-  const [weekWeights, setWeekWeights] = useState<WeightLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [mealNote, setMealNote] = useState('')
@@ -317,13 +315,12 @@ export default function Index() {
     setLoading(true)
     setError('')
     try {
-      const [m, w, x, recent, yesterday, weights, p, catalog, active] = await Promise.all([
+      const [m, w, x, recent, yesterday, p, catalog, active] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
         listExerciseByDate(logDate),
         listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
         listMealsByDate(shiftDate(logDate, -1)),
-        listWeightLogsAsc(30).catch(() => [] as WeightLog[]),
         getProfile(),
         fetchDietCatalog().catch(() => null),
         fetchActiveDietRun().catch(() => null),
@@ -333,7 +330,6 @@ export default function Index() {
       setWater(w)
       setExercise(x)
       setRecentMeals(recent)
-      setWeekWeights(weights)
       setDietFoods(catalog?.foods ?? [])
       setDietRun(active)
       if (p) setProfile(p)
@@ -544,16 +540,6 @@ export default function Index() {
       return { date: d, kcal: Math.round(map.get(d) ?? 0), logged: map.has(d), isToday: d === today }
     })
   }, [recentMeals, today])
-
-  const weekCard = useMemo(
-    () => buildWeekCard({
-      today,
-      targetKcal: target.calories,
-      meals: recentMeals,
-      weights: weekWeights,
-    }),
-    [today, target.calories, recentMeals, weekWeights],
-  )
 
   const weekPeak = useMemo(() => Math.max(target.calories, ...weekBars.map((b) => b.kcal), 1), [target.calories, weekBars])
 
@@ -937,18 +923,7 @@ export default function Index() {
         <Text className='as-text'>{advice.text}</Text>
       </View>
 
-      <View className='card card-tight week-card' onClick={() => void Taro.reLaunch({ url: '/pages/report/report' })}>
-        <View
-          className='mt-head'
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', width: '100%' }}
-        >
-          <Text className='mt-title' style={{ fontSize: '27rpx', fontWeight: 600, color: '#2a2723' }}>{weekCard.title}</Text>
-          <Text className='mt-sub' style={{ fontSize: '23rpx', color: '#757067' }}>{weekCard.link}</Text>
-        </View>
-        <Text className='week-card-line' style={{ display: 'block', width: '100%', fontSize: '28rpx', fontWeight: 400, lineHeight: 1.65, color: '#2a2723' }}>{weekCard.sentence}</Text>
-      </View>
-
-      {/* 近 7 天热量迷你趋势 */}
+      {/* 近 7 天热量迷你趋势。近 7 天报告在报告页查看。 */}
       <View className='card card-tight mini-trend'>
         <View className='mt-head'>
           <Text className='mt-title'>近 7 天热量</Text>

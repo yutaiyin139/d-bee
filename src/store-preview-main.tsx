@@ -144,7 +144,7 @@ function Screen() {
     case 'log':
       return (
         <>
-          <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} onOpenReport={() => undefined} />
+          <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} />
           <LogScreen />
         </>
       )
@@ -167,13 +167,13 @@ function Screen() {
     case 'paywall':
       return (
         <>
-          <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} onOpenReport={() => undefined} />
+          <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} />
           <AutoOpenPaywall reason="升级 Pro，解锁全部功能" />
         </>
       )
     case 'today':
     default:
-      return <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} onOpenReport={() => undefined} />
+      return <Dashboard profile={DEMO_PROFILE} onOpenLegal={openLegal} />
   }
 }
 

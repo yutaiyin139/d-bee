@@ -93,7 +93,7 @@ const cellStyle: CSSProperties = {
 }
 
 const smallLabelStyle: CSSProperties = { fontSize: 12, color: 'var(--ink-3)', margin: 0 }
-const cellValueStyle: CSSProperties = { fontSize: 18, fontWeight: 500, color: 'var(--ink)' }
+const cellValueStyle: CSSProperties = { fontSize: 15, fontWeight: 600, color: 'var(--ink)' }
 
 const dash = (n: number | null | undefined): string => (n == null ? '—' : String(n))
 
@@ -217,11 +217,11 @@ export function HealthPlanSheet({
         <div className="plan-dual" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
           <div style={{ background: 'var(--honey-soft)', borderRadius: 12, padding: 10 }}>
             <div className="helper" style={{ fontSize: 12, color: 'var(--honey-dark)', margin: 0 }}>{goals.expectLabel}</div>
-            <div style={{ fontSize: 18, fontWeight: 500, color: 'var(--honey-dark)' }}>{goals.expectValue}</div>
+            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--honey-dark)' }}>{goals.expectValue}</div>
           </div>
           <div style={{ background: 'var(--green-soft)', borderRadius: 12, padding: 10 }}>
             <div className="helper" style={{ fontSize: 12, color: 'var(--ok-ink)', margin: 0 }}>{goals.remainLabel}</div>
-            <div style={{ fontSize: 18, fontWeight: 500, color: 'var(--ok-ink)' }}>{goals.remainValue}</div>
+            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ok-ink)' }}>{goals.remainValue}</div>
           </div>
         </div>
       </div>
@@ -230,26 +230,26 @@ export function HealthPlanSheet({
       <div className="card">
         <span style={sectionTitleStyle}>{HEALTH_PLAN_SECTION_DAILY}</span>
         <div className="helper" style={{ margin: '12px 0 2px' }}>{HEALTH_PLAN_LABEL_DAILY}</div>
-        <div style={{ fontSize: 28, fontWeight: 500, color: 'var(--ink)' }}>
-          {roundTo(view.calories, 0)}<span style={{ fontSize: 14, fontWeight: 400 }}> {HEALTH_PLAN_UNIT_KCAL}</span>
+        <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--ink)' }}>
+          {roundTo(view.calories, 0)}<span style={{ fontSize: 12, fontWeight: 400 }}> {HEALTH_PLAN_UNIT_KCAL}</span>
         </div>
 
         <div className="stat-grid" style={{ marginTop: 14 }}>
           <div className="stat">
             <div className="helper" style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_PROTEIN}</div>
-            <div style={{ fontSize: 18, fontWeight: 500, color: 'var(--ink)' }}>{roundTo(view.protein, 0)} g</div>
+            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)' }}>{roundTo(view.protein, 0)} g</div>
           </div>
           <div className="stat">
             <div className="helper" style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_CARB}</div>
-            <div style={{ fontSize: 18, fontWeight: 500, color: 'var(--ink)' }}>{roundTo(view.carb, 0)} g</div>
+            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)' }}>{roundTo(view.carb, 0)} g</div>
           </div>
           <div className="stat">
             <div className="helper" style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_FAT}</div>
-            <div style={{ fontSize: 18, fontWeight: 500, color: 'var(--ink)' }}>{roundTo(view.fat, 0)} g</div>
+            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)' }}>{roundTo(view.fat, 0)} g</div>
           </div>
           <div className="stat">
             <div className="helper" style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_WEEKLY}</div>
-            <div style={{ fontSize: 18, fontWeight: 500, color: 'var(--ink)' }}>{view.weeklyLabel}</div>
+            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--ink)' }}>{view.weeklyLabel}</div>
           </div>
         </div>
       </div>

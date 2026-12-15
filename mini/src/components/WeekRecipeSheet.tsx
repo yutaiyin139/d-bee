@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, ScrollView } from '@tarojs/components'
 import {
   WEEK_RECIPE_TITLE, WEEK_RECIPE_SUBTITLE, WEEK_RECIPE_EMPTY,
   WEEK_RECIPE_UNIT_MEAL, WEEK_RECIPE_UNIT_KCAL,
@@ -32,13 +32,13 @@ export function WeekRecipeSheet({ onClose }: { onClose: () => void }) {
   const maxKcal = Math.max(0, ...rows.map((r) => r.kcal))
 
   return (
-    <View className='mp-mask' onClick={onClose}>
-      <View className='mp-sheet' onClick={(e) => e.stopPropagation()}>
+    <View className='mp-mask' catchMove onClick={onClose}>
+      <View className='mp-sheet' catchMove onClick={(e) => e.stopPropagation()}>
         <View className='mp-head'>
           <Text className='mp-title'>{WEEK_RECIPE_TITLE}</Text>
           <View className='mp-close' onClick={onClose}><Text>×</Text></View>
         </View>
-        <View className='mp-body'>
+        <ScrollView scrollY className='mp-body'>
           <Text className='mp-helper'>{WEEK_RECIPE_SUBTITLE}</Text>
           {state === 'loading' ? <Text className='mp-helper'>{HEALTH_RECORD_LOADING}</Text> : null}
           {state === 'error' ? <Text className='mp-helper'>{HEALTH_RECORD_LOAD_ERROR}</Text> : null}
@@ -63,7 +63,7 @@ export function WeekRecipeSheet({ onClose }: { onClose: () => void }) {
               </View>
             </>
           ) : null}
-        </View>
+        </ScrollView>
       </View>
     </View>
   )

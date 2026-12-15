@@ -368,16 +368,19 @@ describe('四端 UI 结构一致', () => {
     expect(SHEET()).toContain('role="progressbar"')
   })
 
-  it('两端大数字字号一致', () => {
-    expect([SHEET(), MINI_SHEET()].every((x) => x.includes('fontSize: 28'))).toBe(true)
+  it('两端大数字用弹层标题字号', () => {
+    expect([SHEET(), MINI_SHEET()].every((x) => x.includes('fontSize: 17'))).toBe(true)
+    expect([SHEET(), MINI_SHEET()].every((x) => !x.includes('fontSize: 28'))).toBe(true)
   })
 
-  it('两端单位字号一致', () => {
-    expect([SHEET(), MINI_SHEET()].every((x) => x.includes('fontSize: 14'))).toBe(true)
+  it('两端单位用辅助字号', () => {
+    expect([SHEET(), MINI_SHEET()].every((x) => x.includes('fontSize: 12'))).toBe(true)
+    expect([SHEET(), MINI_SHEET()].every((x) => !x.includes('fontSize: 14'))).toBe(true)
   })
 
-  it('两端统计数值字号一致', () => {
-    expect([SHEET(), MINI_SHEET()].every((x) => x.includes('fontSize: 18'))).toBe(true)
+  it('两端统计数值用正文字号', () => {
+    expect([SHEET(), MINI_SHEET()].every((x) => x.includes('fontSize: 15'))).toBe(true)
+    expect([SHEET(), MINI_SHEET()].every((x) => !x.includes('fontSize: 18'))).toBe(true)
   })
 
   it('两端进度条高度一致', () => {

@@ -97,8 +97,8 @@ export function HealthRecordSheet({ profile, onClose }: HealthRecordSheetProps) 
   const recentWeights = weights.slice(-5).reverse()
 
   return (
-    <View className='mp-mask' onClick={onClose}>
-      <View className='mp-sheet' onClick={(e) => e.stopPropagation()}>
+    <View className='mp-mask' catchMove onClick={onClose}>
+      <View className='mp-sheet' catchMove onClick={(e) => e.stopPropagation()}>
         <View className='mp-head'>
           <Text className='mp-title'>{HEALTH_RECORD_TITLE}</Text>
           <View className='mp-close' onClick={onClose}><Text>×</Text></View>

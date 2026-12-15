@@ -21,7 +21,6 @@ import {
   listLoggedMeals,
   listMealsByDate,
   listWaterByDate,
-  listWeightLogsAsc,
   refundCheckinExercise,
   refundCheckinHoney,
   refundCheckinWater,
@@ -50,11 +49,11 @@ import { shareImage } from '../lib/share'
 import { computeStreak, MILESTONES } from '../lib/streak'
 import { MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
 import { MealEditForm } from '../components/MealEditForm'
-import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, HEALTH_CONNECT_FAILED_MSG, type MealEditDraft } from '@dbee/shared'
+import { correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, HEALTH_CONNECT_FAILED_MSG, type MealEditDraft } from '@dbee/shared'
 import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
-import type { ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog, WeightLog } from '../types'
+import type { ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog } from '../types'
 import { TodayPlanCard } from '../components/TodayPlanCard'
 import { fetchActiveDietRun, fetchDietCatalog } from '../lib/dietPlanRemote'
 import { CoachSheet } from './CoachSheet'
@@ -66,7 +65,6 @@ interface DashboardProps {
   profile: Profile
   onOpenLegal: (id: DocId) => void
   onOpenPlan?: (dayIndex: number) => void
-  onOpenReport?: () => void
 }
 
 // 配色对应参考稿：蛋白质绿、碳水橙、脂肪黄
@@ -117,7 +115,7 @@ function healthSyncView(
   }
 }
 
-export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: DashboardProps) {
+export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) {
   const { pro, lifetime, entitlement, aiRemaining, openPaywall, grantStreakBonus } = usePlan()
   const [logDate, setLogDate] = useState(todayKey())
   const [entries, setEntries] = useState<MealEntry[]>([])
@@ -345,7 +343,6 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
   // 0040：这里只保存窄投影（日期 + 热量），首页用不到营养素明细。
   const [loggedDates, setLoggedDates] = useState<string[]>([])
   const [recentMeals, setRecentMeals] = useState<MealSlim[]>([])
-  const [weekWeights, setWeekWeights] = useState<WeightLog[]>([])
   const today = todayKey()
 
   const target = useMemo(() => targetFromProfile(profile), [profile])
@@ -355,7 +352,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
     setLoading(true)
     setError('')
     try {
-      const [m, w, x, recent, yesterday, weights] = await Promise.all([
+      const [m, w, x, recent, yesterday] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
         listExerciseByDate(logDate),
@@ -363,14 +360,12 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
         // 仍是一次请求）。营养素明细只有报告页需要，仍走 listMealsBetween。
         listLoggedMeals(shiftDate(today, -STREAK_WINDOW_DAYS), today),
         listMealsByDate(shiftDate(logDate, -1)),
-        listWeightLogsAsc(30).catch(() => [] as WeightLog[]),
       ])
       setEntries(m)
       setYesterdayEntries(yesterday)
       setWater(w)
       setExercise(x)
       setRecentMeals(recent)
-      setWeekWeights(weights)
       setLoggedDates(Array.from(new Set(recent.map((r) => r.log_date))))
     } catch (e) {
       setError(errText(e, '加载失败'))
@@ -531,16 +526,6 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
       return { date: d, kcal: Math.round(map.get(d) ?? 0), logged: map.has(d), isToday: d === today }
     })
   }, [recentMeals, today])
-
-  const weekCard = useMemo(
-    () => buildWeekCard({
-      today,
-      targetKcal: target.calories,
-      meals: recentMeals,
-      weights: weekWeights,
-    }),
-    [today, target.calories, recentMeals, weekWeights],
-  )
 
   const weekPeak = useMemo(
     () => Math.max(target.calories, ...weekBars.map((b) => b.kcal), 1),
@@ -1021,24 +1006,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
         <span className="as-text">{advice.text}</span>
       </div>
 
-      {onOpenReport ? (
-        <button type="button" className="card card-tight week-card" onClick={onOpenReport}>
-          <div className="mt-head">
-            <span className="mt-title">{weekCard.title}</span>
-            <span className="mt-sub">{weekCard.link}</span>
-          </div>
-          <div className="week-card-line">{weekCard.sentence}</div>
-        </button>
-      ) : (
-        <div className="card card-tight week-card">
-          <div className="mt-head">
-            <span className="mt-title">{weekCard.title}</span>
-          </div>
-          <div className="week-card-line">{weekCard.sentence}</div>
-        </div>
-      )}
-
-      {/* 卡路里追踪：近 7 天热量迷你趋势 */}
+      {/* 卡路里追踪：近 7 天热量迷你趋势。近 7 天报告在报告页查看。 */}
       <div className="card card-tight mini-trend">
         <div className="mt-head">
           <span className="mt-title">近 7 天热量</span>

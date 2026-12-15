@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, ScrollView } from '@tarojs/components'
 import { roundTo } from '@dbee/shared'
 import { TransparencyNotes } from './TransparencyNotes'
 import { AiLabel } from './AiLabel'
@@ -88,7 +88,7 @@ const cellStyle: CSSProperties = {
 }
 
 const smallLabelStyle: CSSProperties = { fontSize: 12, margin: 0 }
-const cellValueStyle: CSSProperties = { fontSize: 18, fontWeight: 500 }
+const cellValueStyle: CSSProperties = { fontSize: 15, fontWeight: 600 }
 
 const dash = (n: number | null | undefined): string => (n == null ? '—' : String(n))
 
@@ -101,18 +101,18 @@ export function HealthPlanSheet({
 
   if (!view.ready) {
     return (
-      <View className='hp-mask' onClick={onClose}>
-        <View className='hp-sheet' onClick={(e) => e.stopPropagation()}>
+      <View className='hp-mask' catchMove onClick={onClose}>
+        <View className='hp-sheet' catchMove onClick={(e) => e.stopPropagation()}>
           <View className='hp-head'>
             <Text className='hp-title'>{HEALTH_PLAN_TITLE}</Text>
             <View className='hp-close' onClick={onClose}><Text>×</Text></View>
           </View>
-          <View className='hp-body'>
+          <ScrollView scrollY className='hp-body'>
             <View className='hp-card'>
               <Text className='hp-helper'>{HEALTH_PLAN_NOT_READY}</Text>
             </View>
             <View className='hp-btn' onClick={onChangeGoal ?? onClose}><Text>{HEALTH_PLAN_GO_FILL}</Text></View>
-          </View>
+          </ScrollView>
         </View>
       </View>
     )
@@ -129,13 +129,13 @@ export function HealthPlanSheet({
   const bandA11y = { 'aria-role': 'img', 'aria-label': basic.ariaLabel }
 
   return (
-    <View className='hp-mask' onClick={onClose}>
-      <View className='hp-sheet' onClick={(e) => e.stopPropagation()}>
+      <View className='hp-mask' catchMove onClick={onClose}>
+      <View className='hp-sheet' catchMove onClick={(e) => e.stopPropagation()}>
         <View className='hp-head'>
           <Text className='hp-title'>{isIntro ? HEALTH_PLAN_INTRO_TITLE : HEALTH_PLAN_TITLE}</Text>
           <View className='hp-close' onClick={onClose}><Text>×</Text></View>
         </View>
-        <View className='hp-body'>
+        <ScrollView scrollY className='hp-body'>
           {updatedLabel ? (
             <View className='hp-notice' style={{ marginBottom: 12 }}><Text>{updatedLabel}</Text></View>
           ) : null}
@@ -233,11 +233,11 @@ export function HealthPlanSheet({
             <View className='hp-dual' style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 10 }}>
               <View className='hp-dual-a' style={{ borderRadius: 12, padding: 10 }}>
                 <Text className='hp-helper' style={{ fontSize: 12, margin: 0 }}>{goals.expectLabel}</Text>
-                <Text style={{ fontSize: 18, fontWeight: 500 }}>{goals.expectValue}</Text>
+                <Text style={{ fontSize: 15, fontWeight: 500 }}>{goals.expectValue}</Text>
               </View>
               <View className='hp-dual-b' style={{ borderRadius: 12, padding: 10 }}>
                 <Text className='hp-helper' style={{ fontSize: 12, margin: 0 }}>{goals.remainLabel}</Text>
-                <Text style={{ fontSize: 18, fontWeight: 500 }}>{goals.remainValue}</Text>
+                <Text style={{ fontSize: 15, fontWeight: 500 }}>{goals.remainValue}</Text>
               </View>
             </View>
           </View>
@@ -246,27 +246,27 @@ export function HealthPlanSheet({
           <View className='hp-card'>
             <Text className='hp-section-chip' style={sectionTitleStyle}>{HEALTH_PLAN_SECTION_DAILY}</Text>
             <Text className='hp-helper' style={{ margin: '12px 0 2px' }}>{HEALTH_PLAN_LABEL_DAILY}</Text>
-            <View className='hp-num' style={{ fontSize: 28, fontWeight: 500 }}>
+            <View className='hp-num' style={{ fontSize: 17, fontWeight: 600 }}>
               <Text>{roundTo(view.calories, 0)}</Text>
-              <Text style={{ fontSize: 14, fontWeight: 400 }}> {HEALTH_PLAN_UNIT_KCAL}</Text>
+              <Text style={{ fontSize: 12, fontWeight: 400 }}> {HEALTH_PLAN_UNIT_KCAL}</Text>
             </View>
 
             <View className='hp-stat-grid' style={{ marginTop: 14 }}>
               <View className='hp-stat'>
                 <Text className='hp-helper' style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_PROTEIN}</Text>
-                <Text className='hp-stat-v' style={{ fontSize: 18, fontWeight: 500 }}>{roundTo(view.protein, 0)} g</Text>
+                <Text className='hp-stat-v' style={{ fontSize: 15, fontWeight: 500 }}>{roundTo(view.protein, 0)} g</Text>
               </View>
               <View className='hp-stat'>
                 <Text className='hp-helper' style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_CARB}</Text>
-                <Text className='hp-stat-v' style={{ fontSize: 18, fontWeight: 500 }}>{roundTo(view.carb, 0)} g</Text>
+                <Text className='hp-stat-v' style={{ fontSize: 15, fontWeight: 500 }}>{roundTo(view.carb, 0)} g</Text>
               </View>
               <View className='hp-stat'>
                 <Text className='hp-helper' style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_FAT}</Text>
-                <Text className='hp-stat-v' style={{ fontSize: 18, fontWeight: 500 }}>{roundTo(view.fat, 0)} g</Text>
+                <Text className='hp-stat-v' style={{ fontSize: 15, fontWeight: 500 }}>{roundTo(view.fat, 0)} g</Text>
               </View>
               <View className='hp-stat'>
                 <Text className='hp-helper' style={{ margin: 0 }}>{HEALTH_PLAN_LABEL_WEEKLY}</Text>
-                <Text className='hp-stat-v' style={{ fontSize: 18, fontWeight: 500 }}>{view.weeklyLabel}</Text>
+                <Text className='hp-stat-v' style={{ fontSize: 15, fontWeight: 500 }}>{view.weeklyLabel}</Text>
               </View>
             </View>
           </View>
@@ -299,7 +299,7 @@ export function HealthPlanSheet({
           ) : (
             <View className='hp-btn' style={{ marginTop: 14 }} onClick={onChangeGoal}><Text>{HEALTH_PLAN_LABEL_CHANGE}</Text></View>
           )}
-        </View>
+        </ScrollView>
       </View>
     </View>
   )

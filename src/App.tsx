@@ -255,7 +255,7 @@ function AppInner({ onOpenLegal }: { onOpenLegal: (id: DocId) => void }) {
 
   return (
     <div className="app-shell">
-      {tab === 'today' && <Dashboard profile={profile} onOpenLegal={onOpenLegal} onOpenPlan={(dayIndex) => { setPlanFocusDay(dayIndex); setTab('plan') }} onOpenReport={() => setTab('report')} />}
+      {tab === 'today' && <Dashboard profile={profile} onOpenLegal={onOpenLegal} onOpenPlan={(dayIndex) => { setPlanFocusDay(dayIndex); setTab('plan') }} />}
       {tab === 'plan' && <PlanScreen profile={profile} focusDay={planFocusDay} />}
       {tab === 'report' && <ReportScreen profile={profile} onProfileChanged={setProfile} />}
       {tab === 'me' && (

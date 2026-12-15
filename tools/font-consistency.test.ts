@@ -127,3 +127,24 @@ describe('体重预测说明与卡内辅助文字同一套字', () => {
     expect(/font-family:\s*\$font-family/.test(helper)).toBe(true)
   })
 })
+
+describe('弹层标题与正文同一套字，列表在弹层内滚动', () => {
+  const sheets = read('mini/src/components/MyPageSheets.scss')
+  const plan = read('mini/src/components/HealthPlanSheet.scss')
+
+  it('四个 sheet 与计划 sheet 的标题都是 34px/600，正文 30px', () => {
+    expect(sheets).toMatch(/\.mp-title\s*\{[^}]*font-size:\s*34px/)
+    expect(sheets).toMatch(/\.mp-title\s*\{[^}]*font-weight:\s*600/)
+    expect(plan).toMatch(/\.hp-title\s*\{[^}]*font-size:\s*34px/)
+    expect(plan).toMatch(/\.hp-title\s*\{[^}]*font-weight:\s*600/)
+    expect(sheets).toMatch(/\.mp-line\s*\{[^}]*font-size:\s*30px/)
+    expect(plan).toMatch(/\.hp-body\s*\{[^}]*font-size:\s*30px/)
+  })
+
+  it('智能设备弹层自己滚动，滑动不交给底下的页面', () => {
+    const device = read('mini/src/components/SmartDeviceSheet.tsx')
+    expect(device).toContain('catchMove')
+    expect(device).toContain('<ScrollView scrollY')
+    expect(sheets).toMatch(/\.mp-body\s*\{[^}]*height:\s*0/)
+  })
+})

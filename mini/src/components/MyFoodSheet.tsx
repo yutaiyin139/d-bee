@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Button } from '@tarojs/components'
+import { View, Text, Button, ScrollView } from '@tarojs/components'
 import {
   MY_FOOD_TITLE, MY_FOOD_HINT, MY_FOOD_EMPTY, MY_FOOD_UNIT_COUNT, MY_FOOD_UNIT_KCAL,
   MY_FOOD_ACTION_LOG, MY_FOOD_ACTION_DELETE, MY_FOOD_ACTION_DELETE_CONFIRM,
@@ -94,13 +94,13 @@ export function MyFoodSheet({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <View className='mp-mask' onClick={onClose}>
-      <View className='mp-sheet' onClick={(e) => e.stopPropagation()}>
+    <View className='mp-mask' catchMove onClick={onClose}>
+      <View className='mp-sheet' catchMove onClick={(e) => e.stopPropagation()}>
         <View className='mp-head'>
           <Text className='mp-title'>{MY_FOOD_TITLE}</Text>
           <View className='mp-close' onClick={onClose}><Text>×</Text></View>
         </View>
-        <View className='mp-body'>
+        <ScrollView scrollY className='mp-body'>
           <Text className='mp-helper'>{MY_FOOD_HINT}</Text>
           {msg ? <Text className='mp-helper'>{msg}</Text> : null}
           {state === 'loading' ? <Text className='mp-helper'>{HEALTH_RECORD_LOADING}</Text> : null}
@@ -132,7 +132,7 @@ export function MyFoodSheet({ onClose }: { onClose: () => void }) {
               })}
             </View>
           ) : null}
-        </View>
+        </ScrollView>
       </View>
     </View>
   )

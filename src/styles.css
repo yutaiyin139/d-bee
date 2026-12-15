@@ -2744,26 +2744,6 @@ select {
   min-width: 0;
 }
 
-.week-card {
-  display: block;
-  width: 100%;
-  margin-bottom: 12px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-button.week-card {
-  border: 1px solid var(--line);
-}
-
-.week-card-line {
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--ink);
-}
-
 /* ── 卡路里追踪：近 7 天迷你柱 ── */
 .mini-trend {
   padding: 14px 16px 12px;
@@ -2777,12 +2757,13 @@ button.week-card {
 }
 
 .mt-title {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .mt-sub {
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--ink-3);
 }
 
@@ -3513,7 +3494,7 @@ button.week-card {
 }
 .dev-icon { width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0; object-fit: cover; }
 .dev-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.dev-card-name { font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-card-name { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dev-card-status { font-size: 11px; color: var(--ink-3); }
 .dev-card-status.ok { color: var(--ok-ink); }
 .dev-card-note { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
@@ -3534,7 +3515,7 @@ button.week-card {
 .dev-link { color: var(--ink-3); font-size: 16px; }
 /* 14px 与品牌图标 PNG 的圆角一致；50% 会切掉圆角方块的四角 */
 .dev-logo { width: 48px; height: 48px; border-radius: 14px; object-fit: cover; }
-.dev-para { font-size: 13px; line-height: 1.75; color: var(--ink-2); margin: 0 0 10px; }
+.dev-para { font-size: 15px; line-height: 1.75; color: var(--ink-2); margin: 0 0 10px; }
 .dev-para:last-child { margin-bottom: 0; }
 .dev-cta {
   display: block; width: 100%; margin-top: 18px; padding: 13px; border: 1px solid var(--green);

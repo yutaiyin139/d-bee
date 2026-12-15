@@ -22,9 +22,16 @@
   max-width: 960px;
   background: #fbf8f1;
   border-radius: 40px 40px 0 0;
-  max-height: 92vh;
+  // 固定高度后，内部 ScrollView 才能滚；手指不再带动底下的页面。
+  height: 86vh;
+  max-height: 86vh;
   display: flex;
   flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+
+  text {
+    font-family: $font-family;
+  }
 }
 
 .mp-head {
@@ -33,11 +40,20 @@
   justify-content: space-between;
   padding: 28px 32px 20px;
   border-bottom: 1px solid rgba(42, 39, 35, 0.09);
+  flex-shrink: 0;
 }
 
-.mp-title { font-size: 32px; font-weight: 500; color: #2a2723; }
+// 标题：主端 .sheet-head h2 是 17px/600，这里 2 倍。
+.mp-title { font-family: $font-family; font-size: 34px; font-weight: 600; color: #2a2723; }
 .mp-close { font-size: 40px; color: #6b655c; padding: 0 12px; line-height: 44px; }
-.mp-body { padding: 24px 28px 40px; max-height: 76vh; }
+// ScrollView 必须有确定高度（height: 0 + flex: 1），只写 max-height 时内容溢出、页面在滚。
+.mp-body {
+  flex: 1;
+  height: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 24px 28px 40px;
+}
 
 .mp-section { font-size: 24px; color: #757067; margin: 28px 0 14px; }
 .mp-helper { font-size: 24px; color: #757067; line-height: 1.6; display: block; margin-bottom: 16px; }
@@ -55,11 +71,11 @@
   min-height: 88px;
   padding: 16px 0;
   border-bottom: 1px solid rgba(42, 39, 35, 0.09);
-  font-size: 26px;
+  font-size: 30px;
   color: #2a2723;
 }
 .mp-line:last-child { border-bottom: none; }
-.mp-val { color: #6b655c; font-size: 26px; }
+.mp-val { color: #6b655c; font-size: 30px; }
 .mp-muted { color: #757067; font-size: 22px; }
 /* 我的食物：可记一餐 / 可删除的收入行（与主端食谱能力对齐） */
 .mp-food-row {
@@ -70,7 +86,7 @@
   min-height: 88px;
   padding: 16px 0;
   border-bottom: 1px solid rgba(42, 39, 35, 0.09);
-  font-size: 26px;
+  font-size: 30px;
   color: #2a2723;
 }
 .mp-food-row:last-child { border-bottom: none; }
@@ -151,7 +167,7 @@
 }
 .mp-dev-icon { width: 64px; height: 64px; border-radius: 18px; flex-shrink: 0; }
 .mp-dev-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.mp-dev-name { font-size: 26px; color: #2a2723; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-dev-name { font-size: 30px; color: #2a2723; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mp-dev-status { font-size: 22px; color: #757067; }
 .mp-dev-status.ok { color: #2c6b48; }
 .mp-dev-note { font-size: 22px; color: #757067; line-height: 1.5; }
@@ -173,7 +189,7 @@
 .mp-dev-link { color: #757067; font-size: 30px; }
 // 28px 与主端 14px 同源（mini 数值为主端 2 倍）；50% 会切掉圆角方块的四角
 .mp-dev-logo { width: 88px; height: 88px; border-radius: 28px; }
-.mp-dev-para { display: block; font-size: 26px; line-height: 1.75; color: #6b655c; margin-bottom: 18px; }
+.mp-dev-para { display: block; font-size: 30px; line-height: 1.75; color: #6b655c; margin-bottom: 18px; }
 .mp-dev-para:last-child { margin-bottom: 0; }
 .mp-dev-banner {
   background: #fdf1da; border-radius: 20px; padding: 18px 22px; margin-top: 20px;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Button, Image } from '@tarojs/components'
+import { View, Text, Button, Image, ScrollView } from '@tarojs/components'
 import {
   SMART_DEVICE_SECTION_STATUS, SMART_DEVICE_NOT_CONNECTED,
   SMART_DEVICE_CONNECTED, SMART_DEVICE_LABEL_STEPS, SMART_DEVICE_LABEL_ACTIVITY,
@@ -86,13 +86,13 @@ export function SmartDeviceSheet({
   }
 
   return (
-    <View className='mp-mask' onClick={onClose}>
-      <View className='mp-sheet' onClick={(e) => e.stopPropagation()}>
+    <View className='mp-mask' catchMove onClick={onClose}>
+      <View className='mp-sheet' catchMove onClick={(e) => e.stopPropagation()}>
         <View className='mp-head'>
           <Text className='mp-title'>{title}</Text>
           <View className='mp-close' onClick={onClose}><Text>×</Text></View>
         </View>
-        <View className='mp-body'>
+        <ScrollView scrollY className='mp-body'>
           {watchView || detailKey ? (
             <>
               <View className='mp-line mp-dev-back' onClick={() => { setWatchView(false); setDetailKey('') }}>
@@ -239,7 +239,7 @@ export function SmartDeviceSheet({
               <Text className='mp-helper'>{DEVICE_OTHER_HINT}</Text>
             </>
           )}
-        </View>
+        </ScrollView>
       </View>
     </View>
   )
