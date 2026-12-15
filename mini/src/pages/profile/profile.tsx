@@ -30,6 +30,8 @@ import {
   MY_PAGE_REPORT_ARIA, MY_PAGE_TODAY_TITLE, MY_PAGE_TODAY_HINT, MY_PAGE_TODAY_ARIA,
   MY_PAGE_TODAY_LABELS, MY_PAGE_TODAY_UNITS,
   isVendorConnected,
+  DELETE_ACCOUNT_CONFIRM_WARNING,
+  HEALTH_DISCONNECTED_MSG, HEALTH_DISCONNECT_FAILED_MSG,
   type MyPageGridKey, type MyPageListKey,
 } from '@dbee/shared'
 import { buildTodayTarget } from '../../lib/myPage'
@@ -262,11 +264,11 @@ export default function ProfilePage() {
     try {
       await disconnectHealth()
       setProfile((p) => (p ? { ...p, health_connected: false, health_vendor: null } : p))
-      setHealthMsg('已解除连接，步数不再自动同步。')
+      setHealthMsg(HEALTH_DISCONNECTED_MSG)
       // 解除连接后清掉展示值，避免继续显示上一份步数（disconnectHealth 已清缓存）
       setHealthSteps(null)
     } catch {
-      setHealthMsg('解除连接失败，请稍后重试。')
+      setHealthMsg(HEALTH_DISCONNECT_FAILED_MSG)
     } finally {
       setHealthBusy(false)
     }
@@ -972,7 +974,7 @@ export default function ProfilePage() {
           </Text>
         </View>
         {confirmDeleteAcct ? (
-          <View className='helper danger'><Text>⚠️ 将永久删除你的账号及全部记录、身体档案与权益，并退出登录，操作不可恢复。</Text></View>
+          <View className='helper danger'><Text>{DELETE_ACCOUNT_CONFIRM_WARNING}</Text></View>
         ) : null}
         <RefundRequest onRefunded={() => { void loadEntitlement() }} />
       </View>

@@ -32,7 +32,7 @@ import {
   dayTone, type DayTone, type Forecast, type MonthCompare, type ReportData,
 } from '../../lib/report'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../../lib/validate'
-import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, buildMonthPoster, calcBmiCore, HEALTH_RECORD_DISCLAIMER, dayOverCalorieTarget, dayWithinCalorieTarget } from '@dbee/shared'
+import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, REPORT_PAYWALL_NO_EXPORT, buildMonthPoster, calcBmiCore, HEALTH_RECORD_DISCLAIMER, dayOverCalorieTarget, dayWithinCalorieTarget } from '@dbee/shared'
 import { shareMonthPoster } from '../../lib/monthPosterImage'
 import { openPaywall } from '../../lib/upsell'
 import { AppTabBar } from '../../components/AppTabBar'
@@ -350,7 +350,7 @@ export default function ReportPage() {
   function pickRange(next: number) {
     if (!pro && next > FREE_REPORT_DAYS) {
       // 对齐主端 ReportScreen.tsx：免费档点 30 天要拉起付费墙并带出原因
-      void openPaywall(`免费版可以看近 ${FREE_REPORT_DAYS} 天的报告，${PRO_REPORT_DAYS} 天趋势是 Pro 功能。`)
+      void openPaywall(REPORT_PAYWALL_NO_EXPORT)
       return
     }
     if (next === days || rangeLoading) return

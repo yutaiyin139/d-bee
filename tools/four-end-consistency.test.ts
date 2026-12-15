@@ -265,7 +265,8 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // sendFeedback 函数与结果提示 → 313,314,702 → 320,321,733。
       // 2026-12-13 体重变化文案改走 weightChangeText，两处手写舍入删除。
       // 趋势图 fmt 仍是 Math.round，useMemo 缩短后行号 733 → 729。
-      'src/pages/ProfileScreen.tsx:729',
+      // 12-15 行号 +4：uiCopy 文案常量 import 新增 4 行（债务本身未变，仍 5 项）
+      'src/pages/ProfileScreen.tsx:733',
     ]
 
     expect(
@@ -1425,6 +1426,82 @@ describe('护栏 16 · 微信运动 / 管理订阅 / 免费·订阅逻辑四端�
         /数据导出是 Pro 功能，升级后可随时打包带走全部记录/.test(mainProfile) &&
         /EXPORT_UNAVAILABLE_MESSAGE/.test(miniProfile),
       '只加 Pro 门控却删掉邮箱兜底 → 小程序导出未实装时用户的数据复制权入口被藏掉',
+    ).toBe(true)
+  })
+})
+
+/**
+ * 护栏 17 · 用户可见文案单一真源（2026-12-15 四端梳理新增）。
+ *
+ * 起因：独立比对 src/ 与 mini/src/ 的中文文案时发现四类真实漂移——
+ *  ① 主端 ReportScreen 把 Pro 回看天数写死成「30」，而 PRO_REPORT_DAYS 已是可变常量；
+ *  ② 注销二次确认警示两端信息量不同（主端列明数据类别，mini 只说「全部记录」）；
+ *  ③ 健康数据源解绑提示两端语义不同（mini 只说不再同步，主端只说可重连），
+ *     且主端解绑失败没有任何提示；
+ *  ④ 反馈成功回执两端各写一份字面量。
+ * 全部收编到 packages/shared/src/uiCopy.ts。🔴 唯一允许的分叉是 mini 无导出能力，
+ * 故付费理由保留 WITH_EXPORT / NO_EXPORT 两条，但天数都来自同一常量。
+ */
+describe('护栏 17 · 用户可见文案单一真源（uiCopy）', () => {
+  const mainReport = byPath('src/pages/ReportScreen.tsx')!.code
+  const miniReport = byPath('mini/src/pages/report/report.tsx')!.code
+  const mainProfile = byPath('src/pages/ProfileScreen.tsx')!.code
+  const miniProfile = byPath('mini/src/pages/profile/profile.tsx')!.code
+  const miniFeedback = byPath('mini/src/lib/feedback.ts')!.code
+  const uiCopy = readFileSync(join(ROOT, 'packages/shared/src/uiCopy.ts'), 'utf8')
+
+  it('🔴 shared uiCopy 必须导出全部 6 条文案常量', () => {
+    expect(
+      [
+        'REPORT_PAYWALL_WITH_EXPORT', 'REPORT_PAYWALL_NO_EXPORT',
+        'DELETE_ACCOUNT_CONFIRM_WARNING', 'HEALTH_DISCONNECTED_MSG',
+        'HEALTH_DISCONNECT_FAILED_MSG', 'FEEDBACK_SUBMITTED_MSG',
+      ].every((n) => new RegExp(`export const ${n}\\b`).test(uiCopy)),
+    ).toBe(true)
+  })
+
+  it('🔴 付费理由的天数必须由 FREE/PRO_REPORT_DAYS 插值，不得写死 30', () => {
+    expect(
+      /\$\{FREE_REPORT_DAYS\}/.test(uiCopy) && /\$\{PRO_REPORT_DAYS\}/.test(uiCopy) &&
+        !/30 天趋势/.test(uiCopy),
+      '写死天数 → 常量调整后界面仍说旧数字，与主端门槛逻辑不一致',
+    ).toBe(true)
+  })
+
+  it('🔴 两端报告页必须各用对应能力的真源常量（mini 无导出，诚实降级）', () => {
+    expect(
+      /openPaywall\(REPORT_PAYWALL_WITH_EXPORT\)/.test(mainReport) &&
+        /openPaywall\(REPORT_PAYWALL_NO_EXPORT\)/.test(miniReport),
+    ).toBe(true)
+  })
+
+  it('🔴 两端报告页不得再内联付费理由模板', () => {
+    expect(
+      [mainReport, miniReport].every((s) => !/免费版可以看近/.test(s)),
+      '回到页面内联模板 = 天数与能力差异再次脱钩',
+    ).toBe(true)
+  })
+
+  it('🔴 注销警示两端都必须走同一常量，不得各写一份', () => {
+    expect(
+      [mainProfile, miniProfile].every((s) => /DELETE_ACCOUNT_CONFIRM_WARNING/.test(s)) &&
+        [mainProfile, miniProfile].every((s) => !/永久删除你的账号/.test(s)),
+    ).toBe(true)
+  })
+
+  it('🔴 健康解绑成功/失败两端都必须走同一常量', () => {
+    expect(
+      [mainProfile, miniProfile].every((s) =>
+        /HEALTH_DISCONNECTED_MSG/.test(s) && /HEALTH_DISCONNECT_FAILED_MSG/.test(s) &&
+        !/已解除连接，可随时重新连接|已解除连接，步数不再自动同步|解除连接失败，请稍后重试/.test(s)),
+      '任一端回退到裸文案 → 解绑语义及失败提示再次分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 反馈成功回执两端都必须来自 shared', () => {
+    expect(
+      /FEEDBACK_SUBMITTED_MSG/.test(mainProfile) && /FEEDBACK_SUBMITTED_MSG/.test(miniFeedback) &&
+        !/已收到你的反馈/.test(mainProfile) && !/已收到你的反馈/.test(miniFeedback),
     ).toBe(true)
   })
 })

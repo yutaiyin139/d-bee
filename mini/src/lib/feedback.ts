@@ -11,6 +11,7 @@
  *   200 { ok: true, id }
  *   注意：邮件发送失败不会变成错误码 —— 反馈已入库即算收到。
  */
+import { FEEDBACK_SUBMITTED_MSG } from '@dbee/shared'
 import { gatewayPost, GatewayError } from './gateway'
 
 export interface FeedbackResult {
@@ -24,7 +25,7 @@ export async function submitFeedback(text: string): Promise<FeedbackResult> {
   if (!body) return { ok: false, message: '请先写下你的反馈内容' }
   try {
     await gatewayPost<{ ok: boolean; id: number }>('/.cloud/feedback', { text: body, client: 'mini' })
-    return { ok: true, message: '已收到你的反馈，我们会在 2 个工作日内回复。' }
+    return { ok: true, message: FEEDBACK_SUBMITTED_MSG }
   } catch (e) {
     if (e instanceof GatewayError) {
       // 429 = 当天条数用尽，服务端 message 已写清楚，直接透传
