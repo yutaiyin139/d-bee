@@ -515,7 +515,7 @@ export default function PlanPage() {
         <View className='card plan-running'>
           <View className='plan-running-main' onClick={() => openPlan(run.plan)}>
             <Text className='plan-kicker'>正在执行</Text>
-            <Text className='plan-food-name'>{run.plan.title}</Text>
+            <Text className='plan-card-title'>{run.plan.title}</Text>
             <Text className='hint'>从 {run.startedOn} 开始 · 查看这一份</Text>
             {runBudgetNote ? <Text className='hint'>{runBudgetNote}</Text> : null}
           </View>
@@ -532,7 +532,7 @@ export default function PlanPage() {
               <View className='card plan-paused' key={paused.id}>
                 <View className='plan-paused-main'>
                   <Text className='plan-kicker'>已暂停</Text>
-                  <Text className='plan-food-name'>{paused.plan.title}</Text>
+                  <Text className='plan-card-title'>{paused.plan.title}</Text>
                   <Text className='hint'>已到第 {dayLabel} / {paused.plan.days} 天 · 恢复后从这天继续</Text>
                 </View>
                 <View className='plan-action' onClick={() => resumePlan(paused.id)}><Text>恢复</Text></View>
@@ -543,7 +543,7 @@ export default function PlanPage() {
       ) : null}
       <View className='card plan-custom'>
         <Text className='plan-kicker'>按你的热量预算</Text>
-        <Text className='plan-title'>生成参考食谱</Text>
+        <Text className='plan-card-title'>生成参考食谱</Text>
         <Text className='hint'>食材按三天轮换，每一天的份量调到档案里的 {profile?.daily_calorie_target ?? '—'} 千卡附近。周期只决定执行几天，到期后自动结束。</Text>
         <View className='plan-duration'>
           <Text>计划周期</Text>
@@ -708,7 +708,7 @@ function PlanCard({ plan, foods, onOpen }: { plan: DietPlan; foods: DietFood[]; 
     <View className='card plan-card' onClick={onOpen}>
       {cover ? <Image className='plan-cover' src={cover} mode='aspectFill' /> : null}
       <Text className='plan-kicker'>{plan.cat}</Text>
-      <Text className='plan-food-name'>{plan.title}</Text>
+      <Text className='plan-card-title'>{plan.title}</Text>
       <Text className='hint'>{plan.desc}</Text>
       <Text className='plan-source'>依据 {plan.evidence}</Text>
       <View className='plan-badges'>

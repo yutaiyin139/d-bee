@@ -187,7 +187,7 @@ export function SmartDeviceSheet({
               </div>
 
               {channel && (
-                <div className={connected && currentCatalogKey === detailKey ? 'notice ok' : 'notice info'} style={{ marginTop: 12 }}>
+                <div className="notice info" style={{ marginTop: 12 }}>
                   {connected && currentCatalogKey === detailKey ? detail.statusText : `${DEVICE_STATUS_LABEL[channel.status]} · ${channel.note}`}
                 </div>
               )}
@@ -240,7 +240,7 @@ export function SmartDeviceSheet({
                   </>
                 )
               })()}
-              {deviceMsg && <div className="notice ok" style={{ marginTop: 8 }}>{deviceMsg}</div>}
+              {deviceMsg && <div className="notice info" style={{ marginTop: 8 }}>{deviceMsg}</div>}
               {error && <div className="notice err" style={{ marginTop: 8 }}>{HEALTH_RECORD_LOAD_ERROR}</div>}
             </>
           )}

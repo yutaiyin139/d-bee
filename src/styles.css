@@ -3280,7 +3280,7 @@ select {
 .plan-hero .plan-cover { width: 100%; height: 196px; margin: 0 0 12px; border-radius: 16px; }
 .plan-source { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
 .plan-source span { margin-right: 6px; color: var(--honey-deep, #8a5a12); font-weight: 650; }
-.plan-custom h2, .plan-card strong, .plan-running strong, .plan-hero h2 { display: block; margin: 0 0 6px; font-size: 18px; line-height: 1.35; }
+.plan-custom h2, .plan-card strong, .plan-running strong, .plan-hero h2 { display: block; margin: 0 0 6px; font-size: 17px; font-weight: 600; line-height: 1.35; }
 .plan-custom p, .plan-card p, .plan-hero p { margin: 0 0 10px; color: var(--ink-3); font-size: 13px; line-height: 1.6; }
 .plan-duration { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .plan-duration button { width: 32px; height: 32px; border-radius: 10px; background: var(--honey-soft, #faeeda); color: var(--honey-dark); font-size: 18px; }
@@ -3496,12 +3496,12 @@ select {
 .dev-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .dev-card-name { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dev-card-status { font-size: 11px; color: var(--ink-3); }
-.dev-card-status.ok { color: var(--ok-ink); }
+.dev-card-status.ok { color: var(--honey-dark); }
 .dev-card-note { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
 .dev-arrow { color: var(--ink-3); font-size: 15px; flex-shrink: 0; }
 .dev-mini-btn {
-  flex-shrink: 0; border: 0; border-radius: 99px; background: var(--green);
-  color: #fff; font-size: 12px; padding: 7px 12px; cursor: pointer;
+  flex-shrink: 0; border: 0; border-radius: 99px; background: var(--honey);
+  color: var(--honey-btn-ink); font-size: 12px; padding: 7px 12px; cursor: pointer;
 }
 .dev-detail-card {
   background: var(--surface); border: 1px solid var(--line);
@@ -3509,8 +3509,8 @@ select {
 }
 .dev-link-logos { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 18px; }
 .dev-brand {
-  width: 48px; height: 48px; border-radius: 50%; background: var(--green);
-  color: #fff; font-size: 13px; display: flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; border-radius: 50%; background: var(--honey);
+  color: var(--honey-btn-ink); font-size: 13px; display: flex; align-items: center; justify-content: center;
 }
 .dev-link { color: var(--ink-3); font-size: 16px; }
 /* 14px 与品牌图标 PNG 的圆角一致；50% 会切掉圆角方块的四角 */
@@ -3518,8 +3518,8 @@ select {
 .dev-para { font-size: 15px; line-height: 1.75; color: var(--ink-2); margin: 0 0 10px; }
 .dev-para:last-child { margin-bottom: 0; }
 .dev-cta {
-  display: block; width: 100%; margin-top: 18px; padding: 13px; border: 1px solid var(--green);
-  border-radius: 99px; background: var(--green); color: #fff; font-size: 14px; cursor: pointer;
+  display: block; width: 100%; margin-top: 18px; padding: 13px; border: 1px solid var(--honey);
+  border-radius: 99px; background: var(--honey); color: var(--honey-btn-ink); font-size: 14px; cursor: pointer;
 }
 .dev-cta.disabled { background: var(--bg-2); border-color: var(--line); color: var(--ink-3); cursor: default; }
 

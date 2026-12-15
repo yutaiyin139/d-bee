@@ -148,3 +148,32 @@ describe('弹层标题与正文同一套字，列表在弹层内滚动', () => {
     expect(sheets).toMatch(/\.mp-body\s*\{[^}]*height:\s*0/)
   })
 })
+
+describe('计划卡片标题与设备页主色跟弹层同一套', () => {
+  it('计划页卡片标题与弹层标题同为 17px/600', () => {
+    const css = read('src/styles.css')
+    const rule = css.match(/\.plan-custom h2, \.plan-card strong, \.plan-running strong, \.plan-hero h2 \{[^}]+\}/)?.[0] ?? ''
+    expect(rule).toContain('font-size: 17px')
+    expect(rule).toContain('font-weight: 600')
+    const mini = read('mini/src/pages/plan/plan.scss')
+    expect(mini).toMatch(/\.plan-card-title\s*\{[^}]*font-size:\s*34px/)
+    expect(mini).toMatch(/\.plan-card-title\s*\{[^}]*font-weight:\s*600/)
+    const page = read('mini/src/pages/plan/plan.tsx')
+    expect(page).toContain("className='plan-card-title'>生成参考食谱")
+  })
+
+  it('智能设备页的蜜蜂标和主按钮用蜂蜜黄', () => {
+    const css = read('src/styles.css')
+    const brand = css.match(/\.dev-brand \{[^}]+\}/)?.[0] ?? ''
+    const cta = css.match(/\.dev-cta \{[^}]+\}/)?.[0] ?? ''
+    expect(brand).toContain('background: var(--honey)')
+    expect(brand).toContain('color: var(--honey-btn-ink)')
+    expect(cta).toContain('background: var(--honey)')
+    expect(cta).toContain('color: var(--honey-btn-ink)')
+    const sheets = read('mini/src/components/MyPageSheets.scss')
+    expect(sheets).toMatch(/\.mp-dev-brand\s*\{[^}]*background:\s*\$honey/)
+    expect(sheets).toMatch(/\.mp-dev-cta\s*\{[^}]*background:\s*\$honey/)
+    expect(sheets).not.toMatch(/\.mp-dev-brand\s*\{[^}]*#3f9463/)
+    expect(sheets).not.toMatch(/\.mp-dev-cta\s*\{[^}]*#3f9463/)
+  })
+})
