@@ -5,6 +5,7 @@ import {
   REFUND_APPLE_BODY,
   REFUND_BUTTON,
   REFUND_DONE,
+  REFUND_FAILED,
   REFUND_HONEY_BUTTON,
   REFUND_PENDING,
   REFUND_RULE_SUMMARY,
@@ -45,11 +46,14 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
     setNote('')
     try {
       const data = await submitRefund()
-      setNote(data.pending ? REFUND_PENDING : data.message || REFUND_DONE)
+      // 与主端同一口径：消息优先，pending/refunded 次之，兜底不得谎报「退款已处理」
+      const message = data.message
+        || (data.pending ? REFUND_PENDING : data.refunded ? REFUND_DONE : REFUND_FAILED)
+      setNote(message)
       setView((prev) => prev ? { ...prev, refundable: false } : prev)
       onRefunded()
     } catch (e) {
-      const message = e instanceof GatewayError ? e.message : '退款没有完成，请稍后重试'
+      const message = e instanceof GatewayError ? e.message : REFUND_FAILED
       setNote(message)
     } finally {
       setBusy(false)

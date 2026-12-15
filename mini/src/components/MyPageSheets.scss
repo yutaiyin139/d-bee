@@ -136,3 +136,59 @@
 }
 .mp-progress-track { height: 16px; border-radius: 99px; background: #f4efe4; overflow: hidden; }
 .mp-progress-fill { height: 16px; border-radius: 99px; background: #f2a93b; }
+
+// 智能设备与应用 · 列表宫格 + 渠道详情页（与主端 dev-* 同构，数值为主端 2 倍）
+.mp-dev-back { color: #6b655c; }
+.mp-dev-grid { display: flex; flex-wrap: wrap; gap: 16px; }
+// 手表宫格卡片带状态说明与按钮，2 列会把长名称截断，单独走单列（与主端 .dev-grid.single 同构）
+.mp-dev-grid.single .mp-dev-card { width: 100%; }
+.mp-dev-card {
+  width: calc((100% - 16px) / 2);
+  box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px;
+  background: #ffffff; border: 1px solid rgba(42, 39, 35, 0.09);
+  border-radius: 28px; padding: 20px 16px; min-width: 0;
+}
+.mp-dev-icon { width: 64px; height: 64px; border-radius: 18px; flex-shrink: 0; }
+.mp-dev-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.mp-dev-name { font-size: 26px; color: #2a2723; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-dev-status { font-size: 22px; color: #757067; }
+.mp-dev-status.ok { color: #2c6b48; }
+.mp-dev-note { font-size: 22px; color: #757067; line-height: 1.5; }
+.mp-dev-arrow { font-size: 30px; color: #757067; flex-shrink: 0; }
+.mp-dev-mini-btn {
+  flex-shrink: 0; border: 0; border-radius: 99px; background: #3f9463;
+  color: #ffffff; font-size: 22px; padding: 10px 20px; line-height: 1.4;
+}
+.mp-dev-detail {
+  background: #ffffff; border: 1px solid rgba(42, 39, 35, 0.09);
+  border-radius: 40px; padding: 32px 28px; margin-top: 16px;
+}
+.mp-dev-logos { display: flex; align-items: center; justify-content: center; gap: 28px; margin-bottom: 32px; }
+.mp-dev-brand {
+  width: 88px; height: 88px; border-radius: 50%; background: #3f9463;
+  display: flex; align-items: center; justify-content: center;
+}
+.mp-dev-brand Text { color: #ffffff; font-size: 24px; }
+.mp-dev-link { color: #757067; font-size: 30px; }
+// 28px 与主端 14px 同源（mini 数值为主端 2 倍）；50% 会切掉圆角方块的四角
+.mp-dev-logo { width: 88px; height: 88px; border-radius: 28px; }
+.mp-dev-para { display: block; font-size: 26px; line-height: 1.75; color: #6b655c; margin-bottom: 18px; }
+.mp-dev-para:last-child { margin-bottom: 0; }
+.mp-dev-banner {
+  background: #fdf1da; border-radius: 20px; padding: 18px 22px; margin-top: 20px;
+}
+.mp-dev-banner Text { font-size: 22px; line-height: 1.6; color: #6b4a08; }
+.mp-dev-banner.ok { background: #e7f4ec; }
+.mp-dev-banner.ok Text { color: #2c6b48; }
+.mp-dev-banner.warn { background: #fbeae7; }
+.mp-dev-banner.warn Text { color: #8f382d; }
+.mp-dev-cta {
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 32px; padding: 24px; border: 1px solid #3f9463;
+  border-radius: 99px; background: #3f9463;
+}
+.mp-dev-cta Text { color: #ffffff; font-size: 28px; }
+.mp-dev-cta.disabled { background: #f4efe4; border-color: rgba(42, 39, 35, 0.09); }
+.mp-dev-cta.disabled Text { color: #757067; }
+.mp-helper.center { text-align: center; }

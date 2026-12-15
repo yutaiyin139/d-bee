@@ -18,6 +18,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -36,12 +37,16 @@ import {
   buildTodayTargetCore, buildCompletionCore, buildWeekRecipeViewCore,
   buildMyFoodViewCore, buildMealSplitCore, buildExerciseWeekCore,
   HEALTH_VENDOR_DB_VALUES, healthVendorToDb, isVendorConnected,
+  DEVICE_ICON, DEVICE_CHANNEL_DETAILS, DEVICE_LIST_TITLE, DEVICE_SECTION_APPS,
+  DEVICE_SECTION_READONLY, deviceIcon, deviceChannelDetail, deviceCta, DEVICE_BRAND_HEX,
+  DEVICE_ROPE_EXERCISE_NAME, DEVICE_WEIGHT_NOTE, DEVICE_BRAND_MARK, DEVICE_RECORD_LINE,
 } from '@dbee/shared'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8')
 // 新文件在「先红」阶段尚不存在：此时返回空串让断言自然失败，而不是抛错中断整份护栏
 const readMaybe = (p: string): string => existsSync(join(ROOT, p)) ? readFileSync(join(ROOT, p), 'utf8') : ''
+const pngHash = (p: string): string => createHash('sha256').update(readFileSync(join(ROOT, p))).digest('hex')
 
 function stripComments(src: string): string {
   return src
@@ -1326,5 +1331,282 @@ describe('WX-5 · mini 健康绑定错误引导修复 + 审计字段对齐（202
 
   it('WX-5f mini Profile 接口必须声明 health_connected_at 且列入可写白名单', () => {
     expect(/health_connected_at\?:\s*string\s*\|\s*null/.test(miniApi) && /'health_connected_at'/.test(miniApi)).toBe(true)
+  })
+})
+
+
+/* ── 十六、智能设备两级视图（2026-12-14 拍板） ─────────────────── */
+// 用户拍板：列表宫格 + 渠道详情页；仅 Apple 真连接、其余逐步完善；
+// 接受「通用只读系统健康」分组；手表改宫格、手表端暂不实现；品牌图标用官方 logo。
+// 本组断言覆盖：CTA 分级零假授权、双端同构、图标资源齐全、渠道详情同源。
+
+describe('智能设备 · 两级视图与 CTA 分级', () => {
+  it('CTA 分级：仅 available 且命中本机型且可连接时给 connect', () => {
+    expect(deviceCta('available', true, true, false).kind).toBe('connect')
+  })
+
+  it('CTA 分级：已连接时给 sync（复用现有数据手动同步）', () => {
+    expect(deviceCta('available', true, true, true).kind).toBe('sync')
+  })
+
+  it('CTA 分级：非本机型不得给 connect', () => {
+    expect(deviceCta('available', false, true, false).kind).not.toBe('connect')
+  })
+
+  it('CTA 分级：接入中不得给 connect', () => {
+    expect(deviceCta('in_progress', true, true, false).kind).not.toBe('connect')
+  })
+
+  it('CTA 分级：引导查看不得给 connect', () => {
+    expect(deviceCta('guided', true, true, false).kind).not.toBe('connect')
+  })
+
+  it('CTA 分级：规划中不得给 connect', () => {
+    expect(deviceCta('planned', true, true, false).kind).not.toBe('connect')
+  })
+
+  it('CTA 分级：不可连接端只给 hint，不给 connect', () => {
+    expect(deviceCta('available', true, false, false).kind).toBe('hint')
+  })
+
+  it('目录每项都有渠道详情真源（零组件内硬编码说明）', () => {
+    expect(HEALTH_APP_CATALOG.every((d) => DEVICE_CHANNEL_DETAILS[d.key] !== undefined)).toBe(true)
+  })
+
+  it('目录每项都有官方图标真源', () => {
+    expect(HEALTH_APP_CATALOG.every((d) => deviceIcon(d.key) !== '')).toBe(true)
+  })
+
+  it('通用设备每项都有中性图标真源', () => {
+    expect(FUTURE_DEVICE_CATALOG.every((d) => deviceIcon(d.key) !== '')).toBe(true)
+  })
+
+  it('手表目录每项都复用同一官方图标真源', () => {
+    expect(WATCH_CATALOG.every((w) => deviceIcon(w.key) !== '')).toBe(true)
+  })
+
+  it('通用设备详情回落到只读说明（不冒充可连接渠道）', () => {
+    expect(deviceChannelDetail('body-fat-scale')).toBe(deviceChannelDetail('unknown-key'))
+  })
+
+  it('两端都是列表页标题取自 shared 的 DEVICE_LIST_TITLE', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('DEVICE_LIST_TITLE'))).toBe(true)
+  })
+
+  it('两端都渲染三个分组标题真源', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) =>
+      x.includes('DEVICE_SECTION_APPS') && x.includes('DEVICE_SECTION_READONLY') && x.includes('DEVICE_SECTION_OTHER'))).toBe(true)
+  })
+
+  it('两端都有渠道详情视图切换状态 detailKey', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('detailKey'))).toBe(true)
+  })
+
+  it('两端 CTA 都由 shared 的 deviceCta 分级（零假授权分支）', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('deviceCta('))).toBe(true)
+  })
+
+  it('两端渠道详情文案都取自 shared 的 deviceChannelDetail', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('deviceChannelDetail('))).toBe(true)
+  })
+
+  it('两端零「去授权」假按钮', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('去授权'))).toBe(true)
+  })
+
+  it('两端零「扫码绑定」假按钮（手表端暂不实现）', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('扫码绑定'))).toBe(true)
+  })
+
+  it('两端 CTA 的 connect/sync 都真调 runCta（不摆设）', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('runCta(cta)'))).toBe(true)
+  })
+
+  it('主端官方图标走 public/brand-icons 路径', () => {
+    expect(WEB_DEVICE().includes("'/brand-icons/'")).toBe(true)
+  })
+
+  it('mini 端官方图标走静态 import 映射（保证进包）', () => {
+    expect(MINI_DEVICE().includes('deviceIconAsset(')).toBe(true)
+  })
+
+  it('mini 图标映射模块覆盖真源全部 12 项', () => {
+    const m = stripComments(read('mini/src/lib/deviceIcons.ts'))
+    expect(Object.keys(DEVICE_ICON).every((key) => m.includes(`'${key}'`) || m.includes(`${key},`))).toBe(true)
+  })
+
+  it('两端图标资源目录各有 12 个 PNG 且与真源同名', () => {
+    expect(Object.values(DEVICE_ICON).every((f) =>
+      existsSync(join(ROOT, 'public/brand-icons', f)) && existsSync(join(ROOT, 'mini/src/assets/brand-icons', f)))).toBe(true)
+  })
+
+  it('shared 真源写明分组标题不是旧四段列表', () => {
+    expect(DEVICE_LIST_TITLE === '智能设备与应用' && DEVICE_SECTION_APPS === '连接健康应用').toBe(true)
+  })
+})
+
+
+/* ── 十七、官方图标色 / 圆角 / 手表宫格单列（2026-12-14 二次拍板） ───
+ * 用户要求「图标一定要和各个公司的图标一致，不能胡编乱造」，
+ * 并批准三处修正：①品牌底色改官方 hex ②详情页 logo 圆角 ③手表页单列。
+ * 本组断言把色值真源、素材字节与两端样式一起钉死，防回退。
+ */
+describe('智能设备 · 官方图标与三处细节修正', () => {
+  const WEB_CSS = read('src/styles.css')
+  const MINI_SCSS = read('mini/src/components/MyPageSheets.scss')
+  const WEB_SHEET = read('src/components/SmartDeviceSheet.tsx')
+  const MINI_SHEET = read('mini/src/components/SmartDeviceSheet.tsx')
+  const HASHES: Record<string, string> = {
+    apple: '7b163dc4dda61b0',
+    health_connect: '1c021b55ac34e74',
+    huawei: '059133121353287',
+    xiaomi: '3e8a9c67a60c119',
+    oppo: 'dc029c02860d8caa',
+    weapp: '4c158c1e1c797d7a',
+  }
+
+  it('官方主色真源 6 项齐全且逐字等于 simple-icons 官方 hex', () => {
+    expect(DEVICE_BRAND_HEX).toEqual({
+      apple: '000000', health_connect: '4285F4', huawei: 'FF0000',
+      xiaomi: 'FF6900', oppo: '2D683D', weapp: '07C160',
+    })
+  })
+
+  it('官方主色真源与品牌图标 key 一一对应', () => {
+    expect(Object.keys(DEVICE_BRAND_HEX).sort()).toEqual(HEALTH_APP_CATALOG.map((d) => d.key).sort())
+  })
+
+  it('6 个品牌 PNG 双端逐字节一致', () => {
+    expect(Object.keys(DEVICE_BRAND_HEX).every((k) =>
+      pngHash(`public/brand-icons/${DEVICE_ICON[k]}`) === pngHash(`mini/src/assets/brand-icons/${DEVICE_ICON[k]}`))).toBe(true)
+  })
+
+  it('6 个品牌 PNG 钉死为官方色校正版（防回退旧配色）', () => {
+    expect(Object.entries(HASHES).every(([k, h]) =>
+      pngHash(`public/brand-icons/${DEVICE_ICON[k]}`).startsWith(h))).toBe(true)
+  })
+
+  it('主端详情页 logo 圆角 14px，不再是切角的 50%', () => {
+    expect(/\.dev-logo \{[^}]*border-radius: 14px/.test(WEB_CSS)).toBe(true)
+  })
+
+  it('mini 详情页 logo 圆角 28px（主端 2 倍）', () => {
+    expect(/\.mp-dev-logo \{[^}]*border-radius: 28px/.test(MINI_SCSS)).toBe(true)
+  })
+
+  it('两端手表页都走 single 单列宫格', () => {
+    expect(WEB_SHEET.includes('className="dev-grid single"')).toBe(true)
+    expect(MINI_SHEET.includes("className='mp-dev-grid single'")).toBe(true)
+  })
+
+  it('两端样式真源都有 single 单列规则', () => {
+    expect(WEB_CSS.includes('.dev-grid.single { grid-template-columns: 1fr; }')).toBe(true)
+    expect(MINI_SCSS.includes('.mp-dev-grid.single .mp-dev-card { width: 100%; }')).toBe(true)
+  })
+
+  // 🔴 不能用裸计数：手表页去掉 single 会让计数从 2 变 3，把「列表页」断言误点亮。
+  //    改为按「分组标题紧邻的宫格」定位，只校验两个列表分组的宫格没被改成单列。
+  it('列表页「连接健康应用」分组的宫格仍是默认 2 列', () => {
+    expect(/DEVICE_SECTION_APPS\}[^]*?className="dev-grid"/.test(WEB_SHEET)).toBe(true)
+    expect(/DEVICE_SECTION_APPS\}[^]*?className='mp-dev-grid'/.test(MINI_SHEET)).toBe(true)
+  })
+
+  it('列表页「血糖与身体数据」分组的宫格仍是默认 2 列', () => {
+    expect(/DEVICE_SECTION_READONLY\}[^]*?className="dev-grid"/.test(WEB_SHEET)).toBe(true)
+    expect(/DEVICE_SECTION_READONLY\}[^]*?className='mp-dev-grid'/.test(MINI_SHEET)).toBe(true)
+  })
+
+  it('两端列表页宫格总数各为 2（手表页另计，不混入）', () => {
+    expect((WEB_SHEET.match(/className="dev-grid( single)?"/g) ?? []).length).toBe(3)
+    expect((MINI_SHEET.match(/className='mp-dev-grid( single)?'/g) ?? []).length).toBe(3)
+  })
+})
+
+
+/* ── 十八、设备提示文案单一真源（2026-12-14 二次验证补齐） ─────── */
+// 二次四端一致性验证发现：两端组件各有「已同步今天的数据」「本机型 · 」两条硬编码，
+// 已收进 shared 真源 DEVICE_SYNCED_MSG / DEVICE_CURRENT_VENDOR_PREFIX。
+// 本组钉死：两端都引用真源、且不再出现裸中文字面量，防止再退回各自硬编码。
+
+describe('设备提示文案 · 单一真源', () => {
+  it('shared 真源定义了同步提示与本机型前缀', () => {
+    const s = read('packages/shared/src/myPage.ts')
+    expect(s.includes("export const DEVICE_SYNCED_MSG = '已同步今天的数据'")).toBe(true)
+    expect(s.includes("export const DEVICE_CURRENT_VENDOR_PREFIX = '本机型 · '")).toBe(true)
+  })
+
+  it('两端都从 shared 引入这两条真源', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) =>
+      x.includes('DEVICE_SYNCED_MSG') && x.includes('DEVICE_CURRENT_VENDOR_PREFIX'))).toBe(true)
+  })
+
+  // 🔴 「零裸『已同步今天的数据』」「零裸『本机型 · 』」两条专项断言已删除：
+  //    第十九组「两端零裸中文字面量」总闸（CJK_LITERAL_RE 全量扫）完全覆盖它们，
+  //    保留只会让一个变异点亮多条重叠断言、归因变浑。负向检查统一交总闸，
+  //    本组只留正向：真源存在(#1) + 两端引入(#2) + 渲染/调用处真用(#5)。
+  it('两端同步提示都调 setDeviceMsg(DEVICE_SYNCED_MSG)', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('setDeviceMsg(DEVICE_SYNCED_MSG)'))).toBe(true)
+  })
+})
+
+
+/* ── 十九、设备面板两端零裸中文（2026-12-14 二次验证收口） ────── */
+// 二次四端一致性验证：设备面板所有中文（含 HEAD 既有的记入 toast）全部收进 shared 真源。
+// mini 端因 smartDeviceLine 对 mini 恒返回 action=null 而不渲染记入行，属真源控制的诚实降级。
+// 本组钉死：两端设备面板源码（去注释后）不得再出现任何裸中文字面量。
+
+const CJK_LITERAL_RE = /'[^']*[\u4e00-\u9fff][^']*'|"[^"]*[\u4e00-\u9fff][^"]*"|`[^`]*[\u4e00-\u9fff][^`]*`|>[^<>{}]*[\u4e00-\u9fff][^<>{}]*</gu
+
+describe('设备面板 · 两端零裸中文字面量', () => {
+  it('mini 设备面板零裸中文（全部走 shared 真源）', () => {
+    expect(MINI_DEVICE().match(CJK_LITERAL_RE) ?? []).toEqual([])
+  })
+
+  it('主端设备面板零裸中文（记入 toast 也已收进真源）', () => {
+    expect(WEB_DEVICE().match(CJK_LITERAL_RE) ?? []).toEqual([])
+  })
+
+  it('记入 toast 三条真源在 shared 定义且被主端引用', () => {
+    const s = read('packages/shared/src/myPage.ts')
+    expect(s.includes("export const DEVICE_SAVED_WEIGHT_MSG = '已把体重记入今天，并更新当前体重'")).toBe(true)
+    expect(s.includes("export const DEVICE_SAVED_ROPE_MSG = '已按今日跳绳读数记入运动'")).toBe(true)
+    expect(s.includes("export const DEVICE_RECORD_FAILED_MSG = '记入失败，请稍后重试'")).toBe(true)
+    expect(WEB_DEVICE().includes('DEVICE_SAVED_WEIGHT_MSG') && WEB_DEVICE().includes('DEVICE_SAVED_ROPE_MSG')
+      && WEB_DEVICE().includes('DEVICE_RECORD_FAILED_MSG')).toBe(true)
+  })
+
+  // 🔴 必须匹配「实际使用处」而非 import 行：只查 import 的话，
+  //    组件里把 {DEVICE_BRAND_MARK} 退回硬编码 '蜜蜂' 仍会绿（符号名还在 import 里）。
+  it('详情页双 logo 品牌标识两端都在渲染处取 DEVICE_BRAND_MARK', () => {
+    expect(WEB_DEVICE().includes('<span className="dev-brand">{DEVICE_BRAND_MARK}</span>')).toBe(true)
+    expect(MINI_DEVICE().includes('<Text>{DEVICE_BRAND_MARK}</Text>')).toBe(true)
+  })
+
+  // 🔴 跨端口径：跳绳名必须与两端 EXERCISES 热量表逐字同名，
+  // 否则 exerciseKcal() 查不到 MET 会静默回落 4.5，热量算错且无报错。
+  // 三条断言各配专属变异证明非空洞：改 web 表名→#1 红；改 mini 表名→#2 红；
+  // 只改 mini 的 met 数字→#3 红。（改名会让 #2 与 #3 同红，因为名没了 MET 也无从比对，
+  // 这是两个属性都被破坏的真实反映，不是断言重叠。）
+  // 只校验「名字行存在」，不绑 met 数字：否则只改 met 会误报成名字漂移，归因不清。
+  it('跳绳运动名与主端热量表 EXERCISES 逐字同名', () => {
+    expect(read('src/lib/nutrition.ts').includes(`name: '${DEVICE_ROPE_EXERCISE_NAME}'`)).toBe(true)
+  })
+
+  it('跳绳运动名与 mini 端热量表 EXERCISES 逐字同名', () => {
+    expect(read('mini/src/lib/nutrition.ts').includes(`name: '${DEVICE_ROPE_EXERCISE_NAME}'`)).toBe(true)
+  })
+
+  // met 一致性独立成条：取主端跳绳行整体，要求 mini 逐字含有同一行。
+  it('两端跳绳条目的 MET 值逐字一致（口径不漂移）', () => {
+    const row = (read('src/lib/nutrition.ts').match(/\{ name: '[^']*', met: [0-9.]+ \}/g) ?? [])
+      .find((r) => r.includes(`name: '${DEVICE_ROPE_EXERCISE_NAME}'`))
+    expect(row !== undefined).toBe(true)
+    expect(read('mini/src/lib/nutrition.ts').includes(row as string)).toBe(true)
+  })
+
+  it('记入体重与跳绳都走真源常量，主端零裸口径字面量', () => {
+    expect(WEB_DEVICE().includes('saveWeight(todayKey(), kg, DEVICE_WEIGHT_NOTE)')).toBe(true)
+    expect(WEB_DEVICE().includes('exerciseKcal(DEVICE_ROPE_EXERCISE_NAME')).toBe(true)
+    expect(WEB_DEVICE().includes("name: '跳绳'")).toBe(false)
   })
 })

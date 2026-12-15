@@ -3,6 +3,7 @@ import {
   REFUND_APPLE_BODY,
   REFUND_BUTTON,
   REFUND_DONE,
+  REFUND_FAILED,
   REFUND_HONEY_BUTTON,
   REFUND_PENDING,
   REFUND_RULE_SUMMARY,
@@ -41,14 +42,14 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
     try {
       const res = await submitRefund()
       const message = res.data?.message
-        || (res.data?.pending ? REFUND_PENDING : res.data?.refunded ? REFUND_DONE : '退款没有完成，请稍后重试')
+        || (res.data?.pending ? REFUND_PENDING : res.data?.refunded ? REFUND_DONE : REFUND_FAILED)
       setNote(message)
       if (res.ok) {
         setView((prev) => prev ? { ...prev, refundable: false } : prev)
         onRefunded()
       }
     } catch {
-      setNote('退款没有完成，请稍后重试')
+      setNote(REFUND_FAILED)
     } finally {
       setBusy(false)
     }

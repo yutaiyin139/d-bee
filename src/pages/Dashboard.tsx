@@ -50,7 +50,7 @@ import { shareImage } from '../lib/share'
 import { computeStreak, MILESTONES } from '../lib/streak'
 import { MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
 import { MealEditForm } from '../components/MealEditForm'
-import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft } from '@dbee/shared'
+import { buildWeekCard, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, HEALTH_CONNECT_FAILED_MSG, type MealEditDraft } from '@dbee/shared'
 import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
@@ -751,6 +751,8 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
         }
         setHealthSyncHint(v.hint)
       }
+    } catch {
+      setHealthTip(HEALTH_CONNECT_FAILED_MSG)
     } finally {
       setHealthConnecting(false)
     }

@@ -11,7 +11,7 @@ import {
   redeemHoney,
 } from '../lib/api'
 import { HONEY_PRICE, formatHoneyTime } from '../lib/invite'
-import { HONEY_BALANCE_NOTE, HONEY_STREAK_NOTE, honeyExpiryCaption } from '@dbee/shared'
+import { HONEY_RULE_NOTE, honeyExpiringSoon, honeyExpiringSoonText, LIFETIME_NO_REDEEM, LIFETIME_MEMBER_LABEL } from '@dbee/shared'
 import { copyText } from '../lib/clipboard'
 import { checkStatBadges } from '../lib/badgeCheck'
 import { createShareCanvas, drawBadgeCard, drawInviteCard, canvasToBlob } from '../lib/sharecard'
@@ -65,6 +65,9 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
   const [showAllLedger, setShowAllLedger] = useState(false)
+  // 到期前 7 天提示：与余额共用 shared 的 FEFO 摊销口径，只算还没花掉的批次剩余。
+  // 明细行不再逐笔显示「有效期至」，避免长文案把列表挤乱（2026-12-14 用户拍板）。
+  const expiringText = useMemo(() => honeyExpiringSoonText(honeyExpiringSoon(ledger)), [ledger])
 
   useEffect(() => {
     let alive = true
@@ -119,7 +122,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
     try {
       // 终身会员不能兑换 Pro（ai1Scan 兑换不受会员档位限制）
       if (kind !== 'ai1Scan' && lifetime) {
-        setRedeemMsg('已是终身会员，无需兑换')
+        setRedeemMsg(LIFETIME_NO_REDEEM)
         return
       }
       // 实时读余额，精确判断「积分不足」（不依赖后端模糊的 false）
@@ -289,7 +292,13 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
             <div className="helper" style={{ marginTop: 6 }}>
               累计获得 {balance?.totalEarned ?? 0} · 已消耗 {balance?.totalSpent ?? 0} · 积分不可提现，仅平台内兑换
             </div>
+            <div className="helper" style={{ marginTop: 6, lineHeight: 1.6 }}>{HONEY_RULE_NOTE}</div>
           </div>
+
+          {/* 临期提示：到期前 7 天，无临期批次时不渲染 */}
+          {expiringText && (
+            <div className="notice info" style={{ marginBottom: 12 }}>{expiringText}</div>
+          )}
 
           {/* 兑换商城 */}
           <div className="section-title">兑换</div>
@@ -302,7 +311,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                 disabled={redeeming === 'pro1Day' || lifetime}
                 onClick={() => void handleRedeem('pro1Day', HONEY_PRICE.pro1Day)}
               >
-                {lifetime ? '已是终身会员' : redeeming === 'pro1Day' ? '兑换中…' : `${HONEY_PRICE.pro1Day} 积分`}
+                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro1Day' ? '兑换中…' : `${HONEY_PRICE.pro1Day} 积分`}
               </button>
             </div>
             <div className="list-line">
@@ -313,7 +322,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                 disabled={redeeming === 'pro30Day' || lifetime}
                 onClick={() => void handleRedeem('pro30Day', HONEY_PRICE.pro30Day)}
               >
-                {lifetime ? '已是终身会员' : redeeming === 'pro30Day' ? '兑换中…' : `${HONEY_PRICE.pro30Day} 积分`}
+                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro30Day' ? '兑换中…' : `${HONEY_PRICE.pro30Day} 积分`}
               </button>
             </div>
             <div className="list-line">
@@ -397,19 +406,14 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                   <span style={{ color: 'var(--ink-3)', marginLeft: 8 }}>− 消耗</span>
                 </span>
               </div>
-              <div className="helper" style={{ marginBottom: 8 }}>{HONEY_BALANCE_NOTE}</div>
-              <div className="helper" style={{ marginBottom: 8 }}>{HONEY_STREAK_NOTE}</div>
               <div className="card">
-                {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => {
-                  const expiry = honeyExpiryCaption(l.amount, l.expires_at)
-                  return (
+                {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => (
                   <div className="list-line" key={l.id}>
                     <span style={{ fontSize: 12, color: 'var(--ink-3)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                       {formatHoneyTime(l.created_at)}
                     </span>
                     <span style={{ fontSize: 13, color: 'var(--ink-2)', minWidth: 0, flex: 1, textAlign: 'right' }}>
                       {REASON_LABEL[l.reason] ?? l.reason}
-                      {expiry ? ` · ${expiry}` : ''}
                     </span>
                     <span
                       className="val"
@@ -423,8 +427,7 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
                       {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
                     </span>
                   </div>
-                  )
-                })}
+                ))}
                 {!showAllLedger && ledger.length > 20 && (
                   <button type="button" className="btn-text" onClick={() => setShowAllLedger(true)}>更早的记录</button>
                 )}

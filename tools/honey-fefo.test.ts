@@ -18,7 +18,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { computeHoneyBalance, HONEY_REASON_EXPIRE, honeyExpiryCaption, type HoneyLedgerRow } from '../packages/shared/src/honeyLedger'
+import {
+  computeHoneyBalance, HONEY_REASON_EXPIRE, honeyExpiryCaption, type HoneyLedgerRow,
+  HONEY_RULE_NOTE, HONEY_EXPIRING_WINDOW_DAYS, honeyExpiringSoon, honeyExpiringSoonText,
+} from '../packages/shared/src/honeyLedger'
 import { weightChangeText } from '../packages/shared/src/healthRecord'
 
 const NOW = new Date('2026-11-17T15:00:00+08:00').getTime()
@@ -175,5 +178,158 @@ describe('积分到期展示与体重变化文案', () => {
   })
   it('体重回升写出较起始', () => {
     expect(weightChangeText(70, 71)).toBe('较起始 +1 kg')
+  })
+})
+
+
+/* ── 2026-12-14：明细回退简洁格式 + 到期前 7 天提示 ───────────────── */
+// 用户拍板：第二张截图「· 有效期至 YYYY-MM-DD」逐行堆叠太乱，恢复第一张的三段式；
+// 逻辑不变（FEFO / 365 天 / 兑换口径全不动），新增到期前一周提示与规则显著告知。
+// 本组断言覆盖：临期窗口 = 7 天、临期只算 FEFO 摊销后剩余、双端同构、法律条款同源。
+
+describe('临期提示：7 天窗口与 FEFO 同源', () => {
+  const N = Date.parse('2026-12-14T12:00:00+08:00')
+  const D = 24 * 60 * 60 * 1000
+  const iso = (ms: number) => new Date(ms).toISOString()
+  const row = (amount: number, daysFromNow: number, reason = 'checkin_meal', createdAt = iso(N)): HoneyLedgerRow => ({
+    amount, reason, expires_at: iso(N + daysFromNow * D), created_at: createdAt,
+  })
+
+  it('临期窗口真源固定为 7 天', () => {
+    expect(HONEY_EXPIRING_WINDOW_DAYS).toBe(7)
+  })
+
+  it('窗口内的批次给出分数与最近到期日', () => {
+    expect(honeyExpiringSoon([row(50, 3)], N)).toEqual({ amount: 50, date: '2026-12-17' })
+  })
+
+  it('窗口外（第 8 天）不提示', () => {
+    expect(honeyExpiringSoon([row(50, 8)], N)).toBeNull()
+  })
+
+  it('已过期批次不提示', () => {
+    expect(honeyExpiringSoon([row(50, -1)], N)).toBeNull()
+  })
+
+  it('长期有效批次不提示', () => {
+    expect(honeyExpiringSoon([{ amount: 50, reason: 'checkin_meal', expires_at: null }], N)).toBeNull()
+  })
+
+  it('临期只算 FEFO 摊销后的剩余（已兑换 100 不算进 150）', () => {
+    const rows = [row(150, 3), { amount: -100, reason: 'redeem', expires_at: null, created_at: iso(N + D) }]
+    expect(honeyExpiringSoon(rows, N)).toEqual({ amount: 50, date: '2026-12-17' })
+  })
+
+  it('expire 物理冲正流水不参与临期（防双扣翻版）', () => {
+    const rows = [row(150, 3), { amount: -150, reason: 'expire', expires_at: null, created_at: iso(N + D) }]
+    expect(honeyExpiringSoon(rows, N)).toEqual({ amount: 150, date: '2026-12-17' })
+  })
+
+  it('窗口内多批累加剩余并取最近到期日', () => {
+    expect(honeyExpiringSoon([row(20, 5), row(30, 2)], N)).toEqual({ amount: 50, date: '2026-12-16' })
+  })
+
+  it('无临期批次时文案为空串', () => {
+    expect(honeyExpiringSoonText(null)).toBe('')
+  })
+
+  it('临期文案点明分数与到期日', () => {
+    expect(honeyExpiringSoonText({ amount: 34, date: '2026-12-21' })).toBe('有 34 分将在 2026-12-21 到期，记得先用掉。')
+  })
+
+  it('真实账户流水余额 34 且无临期批次', () => {
+    expect(honeyExpiringSoon(REAL_ROWS, NOW)).toBeNull()
+  })
+
+  it('规则告知写明 365 天与到期作废', () => {
+    expect(HONEY_RULE_NOTE.includes('365 天内有效') && HONEY_RULE_NOTE.includes('自动作废')).toBe(true)
+  })
+
+  it('余额与临期共用 replayLots 同一摊销真源', () => {
+    const src = stripComments(read('packages/shared/src/honeyLedger.ts'))
+    expect((src.match(/replayLots\(rows\)/g) ?? []).length).toBe(2)
+  })
+})
+
+describe('双端积分明细简洁格式与临期提示同构', () => {
+  const WEB = () => stripComments(read('src/pages/InviteCenter.tsx'))
+  const MINI = () => stripComments(read('mini/src/pages/invite/invite.tsx'))
+
+  it('两端明细行零「有效期至」逐笔后缀（恢复第一张格式）', () => {
+    expect([WEB(), MINI()].every((s) => !s.includes('honeyExpiryCaption('))).toBe(true)
+  })
+
+  it('两端明细区不再堆 HONEY_BALANCE_NOTE / HONEY_STREAK_NOTE', () => {
+    expect([WEB(), MINI()].every((s) => !s.includes('HONEY_BALANCE_NOTE') && !s.includes('HONEY_STREAK_NOTE'))).toBe(true)
+  })
+
+  it('两端都渲染 shared 的 HONEY_RULE_NOTE 规则告知', () => {
+    expect([WEB(), MINI()].every((s) => s.includes('{HONEY_RULE_NOTE}'))).toBe(true)
+  })
+
+  it('两端都调用 shared 的 honeyExpiringSoon', () => {
+    expect([WEB(), MINI()].every((s) => s.includes('honeyExpiringSoon(ledger)'))).toBe(true)
+  })
+
+  it('两端都调用 shared 的 honeyExpiringSoonText', () => {
+    expect([WEB(), MINI()].every((s) => s.includes('honeyExpiringSoonText('))).toBe(true)
+  })
+
+  it('两端都按 expiringText 条件渲染提示条', () => {
+    expect([WEB(), MINI()].every((s) => s.includes('expiringText') && s.includes('notice'))).toBe(true)
+  })
+
+  it('两端明细仍保留三段式（时间 / 原因 / 分值）', () => {
+    expect([WEB(), MINI()].every((s) => s.includes('formatHoneyTime(l.created_at)') && s.includes('REASON_LABEL[l.reason]'))).toBe(true)
+  })
+
+  // 🔴 三段式第二段的「内容」真源：主端 REASON_LABEL 在组件内、mini 在 lib 内，
+  //   是两份手工副本（shared 未收编）。任一端改标签文案都会静默漂移成两端不同的
+  //   明细文案，而上面那条「调用存在」断言完全抓不到 —— 必须逐项逐字比对。
+  it('两端 REASON_LABEL 标签表逐项逐字一致（三段式第二段不漂移）', () => {
+    const pick = (p: string) => {
+      const s = stripComments(read(p)).replace(/\r\n/g, '\n')
+      const anchor = 'REASON_LABEL: Record<string, string> = {'
+      const i = s.indexOf(anchor)
+      expect(i).toBeGreaterThan(-1)
+      const body = s.slice(i, s.indexOf('\n}', i))
+      return (body.match(/^\s*\w+:\s*'[^']*',?$/gm) ?? []).map((l) => l.trim()).join('\n')
+    }
+    expect(pick('src/pages/InviteCenter.tsx')).toBe(pick('mini/src/lib/invite.ts'))
+  })
+
+  // 第一段（时间格式）同样是两份副本：ISO → `YYYY-MM-DD HH:mm`。
+  it('两端 formatHoneyTime 实现逐字一致（三段式第一段不漂移）', () => {
+    const pick = (p: string) => {
+      const s = stripComments(read(p)).replace(/\r\n/g, '\n')
+      const anchor = 'export function formatHoneyTime('
+      const i = s.indexOf(anchor)
+      expect(i).toBeGreaterThan(-1)
+      return s.slice(i, s.indexOf('\n}', i)).trim()
+    }
+    expect(pick('src/lib/invite.ts')).toBe(pick('mini/src/lib/invite.ts'))
+  })
+
+  it('mini 样式含临期提示专用类', () => {
+    expect(read('mini/src/pages/invite/invite.scss').includes('.notice.expiring')).toBe(true)
+  })
+
+  it('两端法律条款都写明 365 天与到期前 7 天', () => {
+    expect([read('src/content/legal.ts'), read('mini/src/content/legal.ts')].every((s) =>
+      s.includes('365 天内有效') && s.includes('到期前 7 天'))).toBe(true)
+  })
+
+  it('两端法律条款都写明先到期先使用与不可提现', () => {
+    expect([read('src/content/legal.ts'), read('mini/src/content/legal.ts')].every((s) =>
+      s.includes('先到期先使用') && s.includes('不可提现'))).toBe(true)
+  })
+
+  it('两端法律条款逐字一致（单一口径）', () => {
+    const pick = (p: string) => (read(p).match(/'蜜糖积分规则：[^']*'/u) ?? [''])[0]
+    expect(pick('src/content/legal.ts')).toBe(pick('mini/src/content/legal.ts'))
+  })
+
+  it('未刷 LEGAL_UPDATED（不让老用户重弹隐私同意窗）', () => {
+    expect(read('src/content/legal.ts').includes("const UPDATED = '2026 年 11 月 2 日'")).toBe(true)
   })
 })

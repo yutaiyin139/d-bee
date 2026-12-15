@@ -72,6 +72,8 @@ import {
   MY_PAGE_REPORT_ARIA, MY_PAGE_TODAY_TITLE, MY_PAGE_TODAY_HINT, MY_PAGE_TODAY_ARIA,
   MY_PAGE_TODAY_LABELS, MY_PAGE_TODAY_UNITS,
   isVendorConnected, healthVendorToDb, weightChangeText,
+  DELETE_ACCOUNT_CONFIRM_WARNING, FEEDBACK_SUBMITTED_MSG,
+  HEALTH_CONNECT_FAILED_MSG, HEALTH_DISCONNECTED_MSG, HEALTH_DISCONNECT_FAILED_MSG,
   type MyPageGridKey, type MyPageListKey,
 } from '@dbee/shared'
 import { buildTodayTarget } from '../lib/myPage'
@@ -257,6 +259,8 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
           health_vendor: healthVendorToDb(healthVendor.vendor),
         })
       }
+    } catch {
+      setHealthTip(HEALTH_CONNECT_FAILED_MSG)
     } finally {
       setHealthBusy(false)
     }
@@ -267,7 +271,9 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
     try {
       await disconnectHealth()
       onProfileChanged({ ...profile, health_connected: false, health_connected_at: null, health_vendor: null })
-      setHealthTip('已解除连接，可随时重新连接。')
+      setHealthTip(HEALTH_DISCONNECTED_MSG)
+    } catch {
+      setHealthTip(HEALTH_DISCONNECT_FAILED_MSG)
     } finally {
       setHealthBusy(false)
     }
@@ -484,7 +490,7 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
       if (res.ok) {
         setFeedbackText('')
         // 与 FEEDBACK_SLA 的口径一致：2 个工作日内回复
-        setFeedbackMsg('已收到你的反馈，我们会在 2 个工作日内回复。')
+        setFeedbackMsg(FEEDBACK_SUBMITTED_MSG)
       } else {
         setFeedbackErr(res.message)
       }
@@ -1004,7 +1010,7 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
         </div>
         {confirmDeleteAcct && (
           <div className="helper" style={{ color: 'var(--red)', marginBottom: 4 }}>
-            ⚠️ 将永久删除你的账号及全部数据（含饮食、体重、饮水、运动记录，身体档案、徽章、蜂蜜与会员权益），并退出登录。此操作不可恢复。
+            {DELETE_ACCOUNT_CONFIRM_WARNING}
           </div>
         )}
         <RefundRequest onRefunded={() => { void refresh() }} />

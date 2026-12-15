@@ -43,6 +43,7 @@ import {
   dayOverCalorieTarget,
   dayWithinCalorieTarget,
   HEALTH_RECORD_DISCLAIMER,
+  REPORT_PAYWALL_WITH_EXPORT,
 } from '@dbee/shared'
 import { canvasToBlob, createShareCanvas, drawMonthPoster } from '../lib/sharecard'
 import { shareImage } from '../lib/share'
@@ -460,7 +461,7 @@ export function ReportScreen({ profile, onProfileChanged }: ReportScreenProps) {
 
   function pickRange(next: number) {
     if (!pro && next > FREE_REPORT_DAYS) {
-      openPaywall(`免费版可以看近 ${FREE_REPORT_DAYS} 天的报告，30 天趋势与导出是 Pro 功能。`)
+      openPaywall(REPORT_PAYWALL_WITH_EXPORT)
       return
     }
     if (next === days || rangeLoading) return

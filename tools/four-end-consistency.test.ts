@@ -265,7 +265,9 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // sendFeedback 函数与结果提示 → 313,314,702 → 320,321,733。
       // 2026-12-13 体重变化文案改走 weightChangeText，两处手写舍入删除。
       // 趋势图 fmt 仍是 Math.round，useMemo 缩短后行号 733 → 729。
-      'src/pages/ProfileScreen.tsx:729',
+      // 12-15 行号 +4：uiCopy 文案常量 import 新增 4 行（债务本身未变，仍 5 项）
+      // 12-15 行号 +2：handleConnectHealth 补 catch（连接失败提示，不吞异常）→ 733 → 735
+      'src/pages/ProfileScreen.tsx:735',
     ]
 
     expect(
@@ -1425,6 +1427,207 @@ describe('护栏 16 · 微信运动 / 管理订阅 / 免费·订阅逻辑四端�
         /数据导出是 Pro 功能，升级后可随时打包带走全部记录/.test(mainProfile) &&
         /EXPORT_UNAVAILABLE_MESSAGE/.test(miniProfile),
       '只加 Pro 门控却删掉邮箱兜底 → 小程序导出未实装时用户的数据复制权入口被藏掉',
+    ).toBe(true)
+  })
+})
+
+/**
+ * 护栏 17 · 用户可见文案单一真源（2026-12-15 四端梳理新增）。
+ *
+ * 起因：独立比对 src/ 与 mini/src/ 的中文文案时发现四类真实漂移——
+ *  ① 主端 ReportScreen 把 Pro 回看天数写死成「30」，而 PRO_REPORT_DAYS 已是可变常量；
+ *  ② 注销二次确认警示两端信息量不同（主端列明数据类别，mini 只说「全部记录」）；
+ *  ③ 健康数据源解绑提示两端语义不同（mini 只说不再同步，主端只说可重连），
+ *     且主端解绑失败没有任何提示；
+ *  ④ 反馈成功回执两端各写一份字面量。
+ * 全部收编到 packages/shared/src/uiCopy.ts。🔴 唯一允许的分叉是 mini 无导出能力，
+ * 故付费理由保留 WITH_EXPORT / NO_EXPORT 两条，但天数都来自同一常量。
+ */
+describe('护栏 17 · 用户可见文案单一真源（uiCopy）', () => {
+  const mainReport = byPath('src/pages/ReportScreen.tsx')!.code
+  const miniReport = byPath('mini/src/pages/report/report.tsx')!.code
+  const mainProfile = byPath('src/pages/ProfileScreen.tsx')!.code
+  const miniProfile = byPath('mini/src/pages/profile/profile.tsx')!.code
+  const miniFeedback = byPath('mini/src/lib/feedback.ts')!.code
+  const uiCopy = readFileSync(join(ROOT, 'packages/shared/src/uiCopy.ts'), 'utf8')
+
+  it('🔴 shared uiCopy 必须导出全部 8 条文案常量', () => {
+    expect(
+      [
+        'REPORT_PAYWALL_WITH_EXPORT', 'REPORT_PAYWALL_NO_EXPORT',
+        'DELETE_ACCOUNT_CONFIRM_WARNING', 'HEALTH_DISCONNECTED_MSG',
+        'HEALTH_DISCONNECT_FAILED_MSG', 'FEEDBACK_SUBMITTED_MSG',
+        'LIFETIME_NO_REDEEM', 'LIFETIME_MEMBER_LABEL',
+      ].every((n) => new RegExp(`export const ${n}\\b`).test(uiCopy)),
+    ).toBe(true)
+  })
+
+  it('🔴 付费理由的天数必须由 FREE/PRO_REPORT_DAYS 插值，不得写死 30', () => {
+    expect(
+      /\$\{FREE_REPORT_DAYS\}/.test(uiCopy) && /\$\{PRO_REPORT_DAYS\}/.test(uiCopy) &&
+        !/30 天趋势/.test(uiCopy),
+      '写死天数 → 常量调整后界面仍说旧数字，与主端门槛逻辑不一致',
+    ).toBe(true)
+  })
+
+  it('🔴 两端报告页必须各用对应能力的真源常量（mini 无导出，诚实降级）', () => {
+    expect(
+      /openPaywall\(REPORT_PAYWALL_WITH_EXPORT\)/.test(mainReport) &&
+        /openPaywall\(REPORT_PAYWALL_NO_EXPORT\)/.test(miniReport),
+    ).toBe(true)
+  })
+
+  it('🔴 两端报告页不得再内联付费理由模板', () => {
+    expect(
+      [mainReport, miniReport].every((s) => !/免费版可以看近/.test(s)),
+      '回到页面内联模板 = 天数与能力差异再次脱钩',
+    ).toBe(true)
+  })
+
+  it('🔴 注销警示两端都必须走同一常量，不得各写一份', () => {
+    expect(
+      [mainProfile, miniProfile].every((s) => /DELETE_ACCOUNT_CONFIRM_WARNING/.test(s)) &&
+        [mainProfile, miniProfile].every((s) => !/永久删除你的账号/.test(s)),
+    ).toBe(true)
+  })
+
+  it('🔴 健康解绑成功/失败两端都必须走同一常量', () => {
+    expect(
+      [mainProfile, miniProfile].every((s) =>
+        /HEALTH_DISCONNECTED_MSG/.test(s) && /HEALTH_DISCONNECT_FAILED_MSG/.test(s) &&
+        !/已解除连接，可随时重新连接|已解除连接，步数不再自动同步|解除连接失败，请稍后重试/.test(s)),
+      '任一端回退到裸文案 → 解绑语义及失败提示再次分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 反馈成功回执两端都必须来自 shared', () => {
+    expect(
+      /FEEDBACK_SUBMITTED_MSG/.test(mainProfile) && /FEEDBACK_SUBMITTED_MSG/.test(miniFeedback) &&
+        !/已收到你的反馈/.test(mainProfile) && !/已收到你的反馈/.test(miniFeedback),
+    ).toBe(true)
+  })
+})
+
+/**
+ * 护栏 18 · 终身会员不得兑换 Pro 天数（2026-12-15 四端梳理新增）。
+ *
+ * 起因：逻辑骨架审计发现 mini 邀请页完全没有 lifetime 守卫——主端三重防护
+ * （按钮 disabled + 「已是终身会员」文案 + handler 拦截），mini 三项全无，
+ * 终身会员仍可点 pro1Day/pro30Day 白花积分。mini 本有 getEntitlement + isLifetime
+ * 能力（paywall 页在用），属遗漏而非端能力限制。ai1Scan 不受档位限制，两端均可兑。
+ */
+describe('护栏 18 · 终身会员兑换 Pro 两端一致', () => {
+  const mainInvite = byPath('src/pages/InviteCenter.tsx')!.code
+  const miniInvite = byPath('mini/src/pages/invite/invite.tsx')!.code
+
+  it('🔴 两端 handler 都必须拦截终身会员兑换 Pro（ai1Scan 除外）', () => {
+    expect(
+      /kind !== 'ai1Scan' && lifetime/.test(mainInvite) &&
+        /kind !== 'ai1Scan' && lifetime/.test(miniInvite) &&
+        /setRedeemMsg\(LIFETIME_NO_REDEEM\)/.test(mainInvite) &&
+        /setRedeemMsg\(LIFETIME_NO_REDEEM\)/.test(miniInvite),
+      '任一端缺守卫 → 终身会员白花积分兑 Pro，或两端提示不一致',
+    ).toBe(true)
+  })
+
+  it('🔴 两端 Pro 兑换按钮都必须 lifetime 时 disabled + 文案走真源', () => {
+    expect(
+      /redeeming === 'pro1Day' \|\| lifetime/.test(mainInvite) &&
+        /redeeming === 'pro30Day' \|\| lifetime/.test(mainInvite) &&
+        /redeeming === 'pro1Day' \|\| lifetime/.test(miniInvite) &&
+        /redeeming === 'pro30Day' \|\| lifetime/.test(miniInvite) &&
+        /LIFETIME_MEMBER_LABEL/.test(mainInvite) && /LIFETIME_MEMBER_LABEL/.test(miniInvite),
+    ).toBe(true)
+  })
+
+  it('🔴 两端邀请页不得再内联终身会员文案', () => {
+    expect(
+      [mainInvite, miniInvite].every((s) => !/已是终身会员/.test(s)),
+      '回到裸文案 = 两端措辞再次分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 mini 必须加载 entitlement 并派生 lifetime（否则守卫恒 false 形同虚设）', () => {
+    expect(
+      /getEntitlement\(\)/.test(miniInvite) &&
+        /setEntitlement\(ent\)/.test(miniInvite) &&
+        /isLifetime\(entitlement\)/.test(miniInvite),
+      '只加守卫不加载权益 → lifetime 恒 false，终身会员仍可兑换',
+    ).toBe(true)
+  })
+})
+
+/**
+ * 护栏 19 · 失败路径一致（2026-12-15 两处低风险债务收敛）。
+ *
+ * ① 主端 ProfileScreen / Dashboard 的 handleConnectHealth 过去只有 try/finally 没有 catch：
+ *    connectHealth() 一抛错，异常逃逸成 unhandledrejection，用户点「连接」毫无反馈；
+ *    mini 有 catch 却写死裸中文。三端统一走 uiCopy.HEALTH_CONNECT_FAILED_MSG。
+ * ② mini 退款判定是 pending ? PENDING : message || DONE —— 既无 message 又非 pending 时
+ *    谎报「退款已处理」；主端口径是 message 优先 → pending → refunded → 兜底失败。
+ *    两端统一走 refund.REFUND_FAILED，兜底绝不默认成功。
+ */
+describe('护栏 19 · 失败路径一致：健康连接 catch + 退款兜底不谎报成功', () => {
+  const mainProfile = byPath('src/pages/ProfileScreen.tsx')!.code
+  const mainDashboard = byPath('src/pages/Dashboard.tsx')!.code
+  const miniProfile = byPath('mini/src/pages/profile/profile.tsx')!.code
+  const mainRefund = byPath('src/components/RefundRequest.tsx')!.code
+  const miniRefund = byPath('mini/src/components/RefundRequest.tsx')!.code
+  const uiCopy = readFileSync(join(ROOT, 'packages/shared/src/uiCopy.ts'), 'utf8')
+  const refundCopy = readFileSync(join(ROOT, 'packages/shared/src/content/refund.ts'), 'utf8')
+
+  /** 剥离注释后按花括号配对取函数体（字符串字面量内无花括号，三处 handler 已核对）。 */
+  const fnBody = (code: string, name: string): string => {
+    const at = code.indexOf(`function ${name}(`)
+    if (at < 0) return ''
+    const open = code.indexOf('{', at)
+    if (open < 0) return ''
+    let depth = 0
+    for (let i = open; i < code.length; i++) {
+      if (code[i] === '{') depth++
+      else if (code[i] === '}') {
+        depth--
+        if (depth === 0) return code.slice(open, i + 1)
+      }
+    }
+    return ''
+  }
+
+  it('🔴 三条健康连接路径的 handleConnectHealth 都必须 catch 并走同一真源常量', () => {
+    expect(
+      [
+        { body: fnBody(mainProfile, 'handleConnectHealth'), setter: 'setHealthTip' },
+        { body: fnBody(mainDashboard, 'handleConnectHealth'), setter: 'setHealthTip' },
+        { body: fnBody(miniProfile, 'handleConnectHealth'), setter: 'setHealthMsg' },
+      ].every(({ body, setter }) =>
+        body.length > 0 && /catch\s*\{/.test(body) &&
+        new RegExp(`${setter}\\(HEALTH_CONNECT_FAILED_MSG\\)`).test(body)),
+      '连接抛错时无 catch = 用户点连接毫无反馈；或绕过真源 = 三端措辞分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 健康连接失败文案必须由 shared uiCopy 导出，两端不得内联', () => {
+    expect(
+      /export const HEALTH_CONNECT_FAILED_MSG\s*=/.test(uiCopy) &&
+        [mainProfile, mainDashboard, miniProfile].every((s) => !/连接失败，请稍后重试/.test(s)),
+      '回到裸文案 = 连接失败提示再次分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 退款兜底必须由 shared refund 导出，两端都引用且不得内联', () => {
+    expect(
+      /export const REFUND_FAILED\s*=/.test(refundCopy) &&
+        [mainRefund, miniRefund].every((s) =>
+          /REFUND_FAILED/.test(s) && !/退款没有完成，请稍后重试/.test(s)),
+      '任一端回到裸中文兜底 = 失败文案与真源脱钩',
+    ).toBe(true)
+  })
+
+  it('🔴 两端退款结果判定必须 message 优先、pending/refunded 次之、兜底失败', () => {
+    expect(
+      /res\.data\?\.message\s*\|\|\s*\(res\.data\?\.pending \? REFUND_PENDING : res\.data\?\.refunded \? REFUND_DONE : REFUND_FAILED\)/.test(mainRefund) &&
+        /data\.message\s*\|\|\s*\(data\.pending \? REFUND_PENDING : data\.refunded \? REFUND_DONE : REFUND_FAILED\)/.test(miniRefund),
+      'mini 旧式 pending ? PENDING : message || DONE 会在无 message 时谎报「退款已处理」',
     ).toBe(true)
   })
 })

@@ -13,12 +13,16 @@ import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/
 import { BADGES } from '../../lib/badge'
 import { checkStatBadges } from '../../lib/badgeCheck'
 import {
-  expireStaleHoney, getHoneyBalance, getMyInviteCode,
+  expireStaleHoney, getHoneyBalance, getMyInviteCode, getEntitlement,
   listHoneyLedger, listInvitees, listMyBadges, redeemHoney,
   type HoneyBalance, type HoneyLedger, type Badge,
 } from '../../lib/api'
 import { HONEY_PRICE, formatHoneyTime, REASON_LABEL } from '../../lib/invite'
-import { HONEY_BALANCE_NOTE, HONEY_STREAK_NOTE, honeyExpiryCaption } from '@dbee/shared'
+import {
+  HONEY_RULE_NOTE, honeyExpiringSoon, honeyExpiringSoonText,
+  isLifetime, LIFETIME_NO_REDEEM, LIFETIME_MEMBER_LABEL,
+  type Entitlement,
+} from '@dbee/shared'
 import { copyText } from '../../lib/clipboard'
 import './invite.scss'
 
@@ -35,16 +39,27 @@ export default function InvitePage() {
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
   const [showAllLedger, setShowAllLedger] = useState(false)
+  // 🔴 2026-12-15 四端一致性：终身会员已永久解锁 Pro，兑换 pro1Day/pro30Day 是白花积分。
+  //   主端 InviteCenter 用 usePlan().lifetime 三重防护（按钮禁用+文案+handler 拦截）；
+  //   mini 无全局 usePlan，页内自拉 entitlement（与 paywall 页同款），行为必须与主端一致。
+  const [entitlement, setEntitlement] = useState<Entitlement | null>(null)
+  const lifetime = useMemo(() => isLifetime(entitlement), [entitlement])
+  // 到期前 7 天提示：与余额共用 shared 的 FEFO 摊销口径，只算还没花掉的批次剩余。
+  // 明细行不再逐笔显示「有效期至」，避免长文案把列表挤乱（2026-12-14 用户拍板）。
+  const expiringText = useMemo(() => honeyExpiringSoonText(honeyExpiringSoon(ledger)), [ledger])
 
   useEffect(() => {
     let alive = true
     void (async () => {
       try {
-        const [c, inv] = await Promise.all([getMyInviteCode(), listInvitees(), expireStaleHoney()])
+        const [c, inv, , ent] = await Promise.all([
+          getMyInviteCode(), listInvitees(), expireStaleHoney(), getEntitlement().catch(() => null),
+        ])
         const b = await getHoneyBalance()
         if (!alive) return
         setCode(c)
         setBalance(b)
+        setEntitlement(ent)
         setInvitees(inv.invitees)
         setSettled(inv.settled)
       } catch {
@@ -84,8 +99,11 @@ export default function InvitePage() {
   useDidShow(() => {
     void (async () => {
       try {
-        const b = await getHoneyBalance()
+        const [b, ent] = await Promise.all([
+          getHoneyBalance(), getEntitlement().catch(() => null),
+        ])
         setBalance(b)
+        setEntitlement(ent)
         const l = await listHoneyLedger(200)
         setLedger(l)
       } catch {
@@ -98,6 +116,12 @@ export default function InvitePage() {
     setRedeeming(kind)
     setRedeemMsg('')
     try {
+      // 🔴 对齐主端 InviteCenter：终身会员已永久解锁 Pro，兑换 pro1Day/pro30Day
+      //    是白花积分；ai1Scan 不受档位限制仍可兑换。UI 已禁用按钮，这里是防御二次拦截。
+      if (kind !== 'ai1Scan' && lifetime) {
+        setRedeemMsg(LIFETIME_NO_REDEEM)
+        return
+      }
       const bal = await getHoneyBalance().catch(() => null)
       if (bal && bal.balance < cost) {
         setRedeemMsg('积分不足')
@@ -200,7 +224,13 @@ export default function InvitePage() {
             <Text className='helper'>
               累计获得 {balance?.totalEarned ?? 0} · 已消耗 {balance?.totalSpent ?? 0} · 积分不可提现，仅平台内兑换
             </Text>
+            <Text className='rule-note'>{HONEY_RULE_NOTE}</Text>
           </View>
+
+          {/* 临期提示：到期前 7 天，无临期批次时不渲染 */}
+          {expiringText ? (
+            <View className='notice expiring'><Text>{expiringText}</Text></View>
+          ) : null}
 
           {/* 兑换商城 */}
           <View className='section-title'><Text>兑换</Text></View>
@@ -208,21 +238,21 @@ export default function InvitePage() {
             <View className='list-line'>
               <Text className='line-label'>Pro 会员 1 天</Text>
               <Button
-                className='btn-text'
-                disabled={redeeming === 'pro1Day'}
+                className={`btn-text ${lifetime ? 'btn-lifetime' : ''}`}
+                disabled={redeeming === 'pro1Day' || lifetime}
                 onClick={() => void handleRedeem('pro1Day', HONEY_PRICE.pro1Day)}
               >
-                {redeeming === 'pro1Day' ? '兑换中…' : `${HONEY_PRICE.pro1Day} 积分`}
+                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro1Day' ? '兑换中…' : `${HONEY_PRICE.pro1Day} 积分`}
               </Button>
             </View>
             <View className='list-line'>
               <Text className='line-label'>Pro 会员 30 天</Text>
               <Button
-                className='btn-text'
-                disabled={redeeming === 'pro30Day'}
+                className={`btn-text ${lifetime ? 'btn-lifetime' : ''}`}
+                disabled={redeeming === 'pro30Day' || lifetime}
                 onClick={() => void handleRedeem('pro30Day', HONEY_PRICE.pro30Day)}
               >
-                {redeeming === 'pro30Day' ? '兑换中…' : `${HONEY_PRICE.pro30Day} 积分`}
+                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro30Day' ? '兑换中…' : `${HONEY_PRICE.pro30Day} 积分`}
               </Button>
             </View>
             <View className='list-line'>
@@ -275,24 +305,16 @@ export default function InvitePage() {
               <Text className='spend'>− 消耗</Text>
             </Text>
           </View>
-          <Text className='hint'>{HONEY_BALANCE_NOTE}</Text>
-          <Text className='hint'>{HONEY_STREAK_NOTE}</Text>
           <View className='card'>
-            {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => {
-              const expiry = honeyExpiryCaption(l.amount, l.expires_at)
-              return (
-                <View className='list-line' key={l.id}>
-                  <Text className='ledger-time'>{formatHoneyTime(l.created_at)}</Text>
-                  <Text className='ledger-reason'>
-                    {REASON_LABEL[l.reason] ?? l.reason}
-                    {expiry ? ` · ${expiry}` : ''}
-                  </Text>
-                  <Text className={`ledger-amount ${l.amount >= 0 ? 'gain' : 'spend'}`}>
-                    {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
-                  </Text>
-                </View>
-              )
-            })}
+            {(showAllLedger ? ledger : ledger.slice(0, 20)).map((l) => (
+              <View className='list-line' key={l.id}>
+                <Text className='ledger-time'>{formatHoneyTime(l.created_at)}</Text>
+                <Text className='ledger-reason'>{REASON_LABEL[l.reason] ?? l.reason}</Text>
+                <Text className={`ledger-amount ${l.amount >= 0 ? 'gain' : 'spend'}`}>
+                  {l.amount >= 0 ? `+${l.amount}` : `${l.amount}`}
+                </Text>
+              </View>
+            ))}
             {!showAllLedger && ledger.length > 20 ? (
               <Button className='btn-text' onClick={() => setShowAllLedger(true)}>更早的记录</Button>
             ) : null}
