@@ -31,7 +31,7 @@ import {
   MY_PAGE_TODAY_LABELS, MY_PAGE_TODAY_UNITS,
   isVendorConnected,
   DELETE_ACCOUNT_CONFIRM_WARNING,
-  HEALTH_DISCONNECTED_MSG, HEALTH_DISCONNECT_FAILED_MSG,
+  HEALTH_CONNECT_FAILED_MSG, HEALTH_DISCONNECTED_MSG, HEALTH_DISCONNECT_FAILED_MSG,
   type MyPageGridKey, type MyPageListKey,
 } from '@dbee/shared'
 import { buildTodayTarget } from '../../lib/myPage'
@@ -252,7 +252,7 @@ export default function ProfilePage() {
         setHealthSteps(typeof r.steps === 'number' ? r.steps : null)
       }
     } catch {
-      setHealthMsg('连接失败，请稍后重试。')
+      setHealthMsg(HEALTH_CONNECT_FAILED_MSG)
     } finally {
       setHealthBusy(false)
     }

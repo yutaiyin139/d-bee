@@ -73,7 +73,7 @@ import {
   MY_PAGE_TODAY_LABELS, MY_PAGE_TODAY_UNITS,
   isVendorConnected, healthVendorToDb, weightChangeText,
   DELETE_ACCOUNT_CONFIRM_WARNING, FEEDBACK_SUBMITTED_MSG,
-  HEALTH_DISCONNECTED_MSG, HEALTH_DISCONNECT_FAILED_MSG,
+  HEALTH_CONNECT_FAILED_MSG, HEALTH_DISCONNECTED_MSG, HEALTH_DISCONNECT_FAILED_MSG,
   type MyPageGridKey, type MyPageListKey,
 } from '@dbee/shared'
 import { buildTodayTarget } from '../lib/myPage'
@@ -259,6 +259,8 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
           health_vendor: healthVendorToDb(healthVendor.vendor),
         })
       }
+    } catch {
+      setHealthTip(HEALTH_CONNECT_FAILED_MSG)
     } finally {
       setHealthBusy(false)
     }

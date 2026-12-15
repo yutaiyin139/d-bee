@@ -24,6 +24,9 @@ export const REPORT_PAYWALL_NO_EXPORT =
 export const DELETE_ACCOUNT_CONFIRM_WARNING =
   '⚠️ 将永久删除你的账号及全部数据（含饮食、体重、饮水、运动记录，身体档案、徽章、蜂蜜与会员权益），并退出登录。此操作不可恢复。'
 
+/** 健康数据源连接动作抛错提示（连接失败时给用户明确出口，不能静默吞掉） */
+export const HEALTH_CONNECT_FAILED_MSG = '连接失败，请稍后重试。'
+
 /** 健康数据源解绑成功提示（既说清后果，也说明可重连） */
 export const HEALTH_DISCONNECTED_MSG = '已解除连接，步数不再自动同步，可随时重新连接。'
 

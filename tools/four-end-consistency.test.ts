@@ -266,7 +266,8 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // 2026-12-13 体重变化文案改走 weightChangeText，两处手写舍入删除。
       // 趋势图 fmt 仍是 Math.round，useMemo 缩短后行号 733 → 729。
       // 12-15 行号 +4：uiCopy 文案常量 import 新增 4 行（债务本身未变，仍 5 项）
-      'src/pages/ProfileScreen.tsx:733',
+      // 12-15 行号 +2：handleConnectHealth 补 catch（连接失败提示，不吞异常）→ 733 → 735
+      'src/pages/ProfileScreen.tsx:735',
     ]
 
     expect(
@@ -1552,6 +1553,81 @@ describe('护栏 18 · 终身会员兑换 Pro 两端一致', () => {
         /setEntitlement\(ent\)/.test(miniInvite) &&
         /isLifetime\(entitlement\)/.test(miniInvite),
       '只加守卫不加载权益 → lifetime 恒 false，终身会员仍可兑换',
+    ).toBe(true)
+  })
+})
+
+/**
+ * 护栏 19 · 失败路径一致（2026-12-15 两处低风险债务收敛）。
+ *
+ * ① 主端 ProfileScreen / Dashboard 的 handleConnectHealth 过去只有 try/finally 没有 catch：
+ *    connectHealth() 一抛错，异常逃逸成 unhandledrejection，用户点「连接」毫无反馈；
+ *    mini 有 catch 却写死裸中文。三端统一走 uiCopy.HEALTH_CONNECT_FAILED_MSG。
+ * ② mini 退款判定是 pending ? PENDING : message || DONE —— 既无 message 又非 pending 时
+ *    谎报「退款已处理」；主端口径是 message 优先 → pending → refunded → 兜底失败。
+ *    两端统一走 refund.REFUND_FAILED，兜底绝不默认成功。
+ */
+describe('护栏 19 · 失败路径一致：健康连接 catch + 退款兜底不谎报成功', () => {
+  const mainProfile = byPath('src/pages/ProfileScreen.tsx')!.code
+  const mainDashboard = byPath('src/pages/Dashboard.tsx')!.code
+  const miniProfile = byPath('mini/src/pages/profile/profile.tsx')!.code
+  const mainRefund = byPath('src/components/RefundRequest.tsx')!.code
+  const miniRefund = byPath('mini/src/components/RefundRequest.tsx')!.code
+  const uiCopy = readFileSync(join(ROOT, 'packages/shared/src/uiCopy.ts'), 'utf8')
+  const refundCopy = readFileSync(join(ROOT, 'packages/shared/src/content/refund.ts'), 'utf8')
+
+  /** 剥离注释后按花括号配对取函数体（字符串字面量内无花括号，三处 handler 已核对）。 */
+  const fnBody = (code: string, name: string): string => {
+    const at = code.indexOf(`function ${name}(`)
+    if (at < 0) return ''
+    const open = code.indexOf('{', at)
+    if (open < 0) return ''
+    let depth = 0
+    for (let i = open; i < code.length; i++) {
+      if (code[i] === '{') depth++
+      else if (code[i] === '}') {
+        depth--
+        if (depth === 0) return code.slice(open, i + 1)
+      }
+    }
+    return ''
+  }
+
+  it('🔴 三条健康连接路径的 handleConnectHealth 都必须 catch 并走同一真源常量', () => {
+    expect(
+      [
+        { body: fnBody(mainProfile, 'handleConnectHealth'), setter: 'setHealthTip' },
+        { body: fnBody(mainDashboard, 'handleConnectHealth'), setter: 'setHealthTip' },
+        { body: fnBody(miniProfile, 'handleConnectHealth'), setter: 'setHealthMsg' },
+      ].every(({ body, setter }) =>
+        body.length > 0 && /catch\s*\{/.test(body) &&
+        new RegExp(`${setter}\\(HEALTH_CONNECT_FAILED_MSG\\)`).test(body)),
+      '连接抛错时无 catch = 用户点连接毫无反馈；或绕过真源 = 三端措辞分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 健康连接失败文案必须由 shared uiCopy 导出，两端不得内联', () => {
+    expect(
+      /export const HEALTH_CONNECT_FAILED_MSG\s*=/.test(uiCopy) &&
+        [mainProfile, mainDashboard, miniProfile].every((s) => !/连接失败，请稍后重试/.test(s)),
+      '回到裸文案 = 连接失败提示再次分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 退款兜底必须由 shared refund 导出，两端都引用且不得内联', () => {
+    expect(
+      /export const REFUND_FAILED\s*=/.test(refundCopy) &&
+        [mainRefund, miniRefund].every((s) =>
+          /REFUND_FAILED/.test(s) && !/退款没有完成，请稍后重试/.test(s)),
+      '任一端回到裸中文兜底 = 失败文案与真源脱钩',
+    ).toBe(true)
+  })
+
+  it('🔴 两端退款结果判定必须 message 优先、pending/refunded 次之、兜底失败', () => {
+    expect(
+      /res\.data\?\.message\s*\|\|\s*\(res\.data\?\.pending \? REFUND_PENDING : res\.data\?\.refunded \? REFUND_DONE : REFUND_FAILED\)/.test(mainRefund) &&
+        /data\.message\s*\|\|\s*\(data\.pending \? REFUND_PENDING : data\.refunded \? REFUND_DONE : REFUND_FAILED\)/.test(miniRefund),
+      'mini 旧式 pending ? PENDING : message || DONE 会在无 message 时谎报「退款已处理」',
     ).toBe(true)
   })
 })
