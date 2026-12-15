@@ -1450,12 +1450,13 @@ describe('护栏 17 · 用户可见文案单一真源（uiCopy）', () => {
   const miniFeedback = byPath('mini/src/lib/feedback.ts')!.code
   const uiCopy = readFileSync(join(ROOT, 'packages/shared/src/uiCopy.ts'), 'utf8')
 
-  it('🔴 shared uiCopy 必须导出全部 6 条文案常量', () => {
+  it('🔴 shared uiCopy 必须导出全部 8 条文案常量', () => {
     expect(
       [
         'REPORT_PAYWALL_WITH_EXPORT', 'REPORT_PAYWALL_NO_EXPORT',
         'DELETE_ACCOUNT_CONFIRM_WARNING', 'HEALTH_DISCONNECTED_MSG',
         'HEALTH_DISCONNECT_FAILED_MSG', 'FEEDBACK_SUBMITTED_MSG',
+        'LIFETIME_NO_REDEEM', 'LIFETIME_MEMBER_LABEL',
       ].every((n) => new RegExp(`export const ${n}\\b`).test(uiCopy)),
     ).toBe(true)
   })
@@ -1502,6 +1503,55 @@ describe('护栏 17 · 用户可见文案单一真源（uiCopy）', () => {
     expect(
       /FEEDBACK_SUBMITTED_MSG/.test(mainProfile) && /FEEDBACK_SUBMITTED_MSG/.test(miniFeedback) &&
         !/已收到你的反馈/.test(mainProfile) && !/已收到你的反馈/.test(miniFeedback),
+    ).toBe(true)
+  })
+})
+
+/**
+ * 护栏 18 · 终身会员不得兑换 Pro 天数（2026-12-15 四端梳理新增）。
+ *
+ * 起因：逻辑骨架审计发现 mini 邀请页完全没有 lifetime 守卫——主端三重防护
+ * （按钮 disabled + 「已是终身会员」文案 + handler 拦截），mini 三项全无，
+ * 终身会员仍可点 pro1Day/pro30Day 白花积分。mini 本有 getEntitlement + isLifetime
+ * 能力（paywall 页在用），属遗漏而非端能力限制。ai1Scan 不受档位限制，两端均可兑。
+ */
+describe('护栏 18 · 终身会员兑换 Pro 两端一致', () => {
+  const mainInvite = byPath('src/pages/InviteCenter.tsx')!.code
+  const miniInvite = byPath('mini/src/pages/invite/invite.tsx')!.code
+
+  it('🔴 两端 handler 都必须拦截终身会员兑换 Pro（ai1Scan 除外）', () => {
+    expect(
+      /kind !== 'ai1Scan' && lifetime/.test(mainInvite) &&
+        /kind !== 'ai1Scan' && lifetime/.test(miniInvite) &&
+        /setRedeemMsg\(LIFETIME_NO_REDEEM\)/.test(mainInvite) &&
+        /setRedeemMsg\(LIFETIME_NO_REDEEM\)/.test(miniInvite),
+      '任一端缺守卫 → 终身会员白花积分兑 Pro，或两端提示不一致',
+    ).toBe(true)
+  })
+
+  it('🔴 两端 Pro 兑换按钮都必须 lifetime 时 disabled + 文案走真源', () => {
+    expect(
+      /redeeming === 'pro1Day' \|\| lifetime/.test(mainInvite) &&
+        /redeeming === 'pro30Day' \|\| lifetime/.test(mainInvite) &&
+        /redeeming === 'pro1Day' \|\| lifetime/.test(miniInvite) &&
+        /redeeming === 'pro30Day' \|\| lifetime/.test(miniInvite) &&
+        /LIFETIME_MEMBER_LABEL/.test(mainInvite) && /LIFETIME_MEMBER_LABEL/.test(miniInvite),
+    ).toBe(true)
+  })
+
+  it('🔴 两端邀请页不得再内联终身会员文案', () => {
+    expect(
+      [mainInvite, miniInvite].every((s) => !/已是终身会员/.test(s)),
+      '回到裸文案 = 两端措辞再次分叉',
+    ).toBe(true)
+  })
+
+  it('🔴 mini 必须加载 entitlement 并派生 lifetime（否则守卫恒 false 形同虚设）', () => {
+    expect(
+      /getEntitlement\(\)/.test(miniInvite) &&
+        /setEntitlement\(ent\)/.test(miniInvite) &&
+        /isLifetime\(entitlement\)/.test(miniInvite),
+      '只加守卫不加载权益 → lifetime 恒 false，终身会员仍可兑换',
     ).toBe(true)
   })
 })

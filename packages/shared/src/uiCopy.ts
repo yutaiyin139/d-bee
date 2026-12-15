@@ -32,3 +32,13 @@ export const HEALTH_DISCONNECT_FAILED_MSG = '解除连接失败，请稍后重�
 
 /** 意见反馈提交成功回执（与 FEEDBACK_SLA 的「2 个工作日」口径一致） */
 export const FEEDBACK_SUBMITTED_MSG = '已收到你的反馈，我们会在 2 个工作日内回复。'
+
+/**
+ * 终身会员兑换 Pro 的拦截提示（2026-12-15 四端梳理）。
+ * 终身会员已永久解锁 Pro，兑换 pro1Day/pro30Day 是白花积分；两端必须在
+ * handler 里拦截并给出同一句话。（ai1Scan 不受档位限制，仍可兑换。）
+ */
+export const LIFETIME_NO_REDEEM = '已是终身会员，无需兑换'
+
+/** 终身会员在 Pro 兑换按钮上的标签（按钮同时 disabled） */
+export const LIFETIME_MEMBER_LABEL = '已是终身会员'

@@ -162,6 +162,11 @@
   flex-shrink: 0;
 }
 
+// 终身会员：Pro 兑换按钮置灰（对齐主端 color: var(--ink-3) + disabled）
+.btn-lifetime {
+  color: $ink-3;
+}
+
 .btn {
   height: 88px;
   line-height: 88px;
