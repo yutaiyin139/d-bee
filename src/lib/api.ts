@@ -5,7 +5,7 @@ import { publicConfig } from '../cloudConfig'
 //   与实际运营方不一致）。见 buildAigcLabeling()。
 import { SITE } from '../content/legal'
 import type { Badge, Entitlement, ExerciseLog, HoneyBalance, HoneyLedger, InviteLink, MealEntry, MealSlim, Profile, Recipe, WaterLog, WeightLog } from '../types'
-import { planPersonalWrite, type PersonalFoodItem } from '@dbee/shared'
+import { planPersonalWrite, normalizeMyFoodRow, type PersonalFoodItem, type MyFoodKind, type MyFoodRecord } from '@dbee/shared'
 import { BONUS_TTL_DAYS, FREE_DAILY_AI, SCAN_FEATURE, type MealEditPatch } from './entitlement'
 import { zh } from './errmsg'
 import { computeHoneyBalance } from './honeyLedger'
@@ -47,7 +47,7 @@ interface QueryBuilder extends PromiseLike<QueryResult> {
 }
 
 function db(
-  table: 'profiles' | 'meal_entries' | 'meal_trash' | 'weight_logs' | 'water_logs' | 'exercise_logs' | 'entitlements' | 'ai_usage' | 'recipes' | 'invite_links' | 'honey_ledger' | 'badges',
+  table: 'profiles' | 'meal_entries' | 'meal_trash' | 'weight_logs' | 'water_logs' | 'exercise_logs' | 'entitlements' | 'ai_usage' | 'recipes' | 'my_foods' | 'invite_links' | 'honey_ledger' | 'badges',
 ): QueryBuilder {
   return cloud.database.from(table) as unknown as QueryBuilder
 }
@@ -475,14 +475,43 @@ export async function listRecipes(): Promise<Recipe[]> {
   return rows<Recipe>(data).map((r) => ({ ...r, items: normalizeRecipeItems(r.items) }))
 }
 
-export async function saveRecipe(name: string, items: Recipe['items']): Promise<Recipe> {
+/** extra：0075 起套餐的说明 / 封面 / 公开意向（旧调用不传，沿用默认值） */
+export async function saveRecipe(name: string, items: Recipe['items'], extra?: { note?: string; cover?: string; is_public?: boolean }): Promise<Recipe> {
   const { data, error } = await db('recipes')
-    .insert({ name, items: items as unknown as Row })
+    .insert({ name, items: items as unknown as Row, ...(extra ?? {}) })
     .select()
   if (error) throw new Error(zh(error.message, '保存食谱失败'))
   const created = rows<Recipe>(data)
   if (created.length === 0) throw new Error('保存食谱失败：服务器没有返回记录')
   return { ...created[0], items: normalizeRecipeItems(created[0].items) }
+}
+
+/* ── 我的食物：收藏 / 自定义食物 / 包装食品 / 菜肴（my_foods，0075）── */
+
+export async function listMyFoods(kind?: MyFoodKind): Promise<MyFoodRecord[]> {
+  let q = db('my_foods').select('*')
+  if (kind) q = q.eq('kind', kind)
+  const { data, error } = await q.order('created_at', { ascending: false })
+  if (error) throw new Error(zh(error.message, '读取我的食物失败'))
+  return rows<unknown>(data).map(normalizeMyFoodRow).filter((r): r is MyFoodRecord => r !== null)
+}
+
+export async function saveMyFood(kind: MyFoodKind, name: string, payload: Record<string, unknown>): Promise<MyFoodRecord> {
+  const { data, error } = await db('my_foods')
+    .insert({ kind, name: name.trim(), payload: payload as unknown as Row })
+    .select()
+  if (error) throw new Error(zh(error.message, '保存我的食物失败'))
+  const created = rows<unknown>(data).map(normalizeMyFoodRow).filter((r): r is MyFoodRecord => r !== null)
+  if (created.length === 0) throw new Error('保存我的食物失败：服务器没有返回记录')
+  bumpDataVersion()
+  return created[0]
+}
+
+export async function deleteMyFood(id: number): Promise<void> {
+  const { data, error } = await db('my_foods').delete().eq('id', id).select()
+  if (error) throw new Error(zh(error.message, '删除失败'))
+  if (rows<unknown>(data).length === 0) throw new Error('删除失败：该记录不属于当前账号')
+  bumpDataVersion()
 }
 
 /** 把改正后的一份食物写入我的食物。同名的单食物食谱会被更新，多食物食谱不动。 */

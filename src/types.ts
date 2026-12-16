@@ -148,11 +148,14 @@ export interface RecipeItem {
   added_sugar_g?: number | null
 }
 
-/** 用户自定义食谱模板（一餐 = 若干食物条目） */
+/** 用户自定义食谱模板（一餐 = 若干食物条目）。0075 起兼作「我的套餐」：note 说明 / cover 封面 dataURL / is_public 公开意向 */
 export interface Recipe {
   id?: number
   name: string
   items: RecipeItem[]
+  note?: string
+  cover?: string
+  is_public?: boolean
   created_at?: string
   updated_at?: string
 }
