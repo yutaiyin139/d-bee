@@ -663,3 +663,62 @@
 .bottom-space {
   height: 40px;
 }
+
+.week-kcal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.wk-line {
+  font-size: 28px;
+  line-height: 1.6;
+  color: $ink;
+  font-family: $font-family;
+}
+
+.wk-num {
+  font-size: 52px;
+  font-weight: 700;
+  color: $honey-dark;
+  font-family: $font-family;
+}
+
+.wk-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.wk-btn {
+  height: 64px;
+  padding: 0 28px;
+  border-radius: 99px;
+  background: $honey;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wk-btn-text {
+  color: $honey-btn-ink;
+  font-size: 26px;
+  font-weight: 700;
+  font-family: $font-family;
+}
+
+.wk-ghost {
+  height: 64px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+}
+
+.wk-ghost-text {
+  color: $honey-dark;
+  font-size: 26px;
+  font-weight: 600;
+  font-family: $font-family;
+}

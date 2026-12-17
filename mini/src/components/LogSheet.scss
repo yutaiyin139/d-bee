@@ -168,6 +168,11 @@
   border-radius: $radius;
   border: none;
   margin-bottom: 16px;
+  font-family: inherit;
+
+  &::after {
+    border: none;
+  }
 
   &.ghost {
     background: $surface;

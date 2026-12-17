@@ -11,15 +11,15 @@ import { Ring } from '../../components/Ring'
 import { WeekStrip } from '../../components/WeekStrip'
 import { MonthPicker } from '../../components/MonthPicker'
 import {
-  listMealsByDate, listLoggedMeals, listWaterByDate, listExerciseByDate,
-  addWater, addExercise, deleteExercise, deleteMeal, insertMeals, listMealTrash, restoreMeal,
+  listMealsByDate, listLoggedMeals, listRecentMeals, listRecipes, listReportMeals, listWaterByDate, listExerciseByDate,
+  deleteExercise, deleteMeal, listMealTrash, restoreMeal,
   rememberCorrectedFood, updateMealEntry, undoLastWater,
   getProfile, grantHoney, refundCheckinHoney, refundCheckinWater, refundCheckinExercise,
   settleInviteCheckin, unlockBadge, grantPhotoBonus, getMyInviteCode,
   getEntitlement,
   getHoneyBalance,
   getPhotoQuota,
-  type MealEntry, type MealSlim, type WaterLog, type ExerciseLog, type Profile,
+  type MealEntry, type MealSlim, type WaterLog, type ExerciseLog, type Profile, type Recipe,
 } from '../../lib/api'
 import { LogSheet } from '../../components/LogSheet'
 import { HealthPlanSheet } from '../../components/HealthPlanSheet'
@@ -49,13 +49,14 @@ import {
   consumePendingInvite, getPendingInvite, readInviteFromEnterOptions,
   readInviteFromParams, setPendingInvite,
 } from '../../lib/inviteLink'
-import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, freePhotoQuotaLine, proDaysLeft, streakHoneyDue, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
-import { explainMeal, LlmFeatureError } from '../../lib/ai'
+import { STREAK_BONUS_AMOUNT, fmtNum, isPro, isLifetime, ACTIVITY_EATBACK_RATIO, DEFAULT_STEP_GOAL, MEAL_PAYWALL_REASON, HONEY_PRICE, freePhotoQuotaLine, proDaysLeft, streakHoneyDue, dayMineralLine, memberExpiryNote, personalFoodsFromRecipes, rankDinnerFoods, suggestDinner, DINNER_CONFIRM, DINNER_TITLE, type DinnerFood, type DietFood, type DietPlanRun, type Entitlement } from '@dbee/shared'
+import { explainMeal, LlmFeatureError, type DetectedFood } from '../../lib/ai'
 import { openPaywall } from '../../lib/upsell'
 import { AiConsent } from '../../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import { MealEditForm } from '../../components/MealEditForm'
-import { correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft } from '@dbee/shared'
+import { calendarWeekKind, calendarWeekRange, calendarWeekSentence, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, mealSourceLabel, mealSourceNote, personalItemFromMeal, sameAsYesterdayRows, summarizeCalendarWeek, pendingExercise, pendingMeals, pendingWaterMl, markOutboxReminded, staleOutboxNote, OUTBOX_PENDING_LABEL, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, type MealEditDraft, type OutboxItem } from '@dbee/shared'
+import { flushOutbox, readOutbox, removeOutbox, replaceOutbox, saveExerciseOrKeep, saveMealsOrKeep, saveWaterOrKeep } from '../../lib/outboxQueue'
 import './index.scss'
 
 const MEAL_LABELS = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' } as const
@@ -78,6 +79,8 @@ export default function Index() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [logDate, setLogDate] = useState(todayKey())
   const [entries, setEntries] = useState<MealEntry[]>([])
+  const [outbox, setOutbox] = useState<OutboxItem[]>([])
+  const [staleNote, setStaleNote] = useState<string | null>(null)
   const [yesterdayEntries, setYesterdayEntries] = useState<MealEntry[]>([])
   const [trashNote, setTrashNote] = useState('')
   const [trashOpen, setTrashOpen] = useState(false)
@@ -122,6 +125,7 @@ export default function Index() {
   // 旧实现把入口拆成「原生 ActionSheet 二选一 + 跳 scan 独立页 + 首页内嵌手录 Sheet」
   // 三块割裂容器，是移植时走平台原生捷径造成的走样，并非平台能力限制。
   const [logSheetMeal, setLogSheetMeal] = useState<MealType | null>(null)
+  const [dinnerSeed, setDinnerSeed] = useState<DetectedFood[] | null>(null)
   // 首次完成引导后落地首页自动展示一次方案 Sheet（老用户不写旗标，天然不弹）
   const [introPlan, setIntroPlan] = useState(false)
   const [dietRun, setDietRun] = useState<DietPlanRun | null>(null)
@@ -315,6 +319,7 @@ export default function Index() {
     setLoading(true)
     setError('')
     try {
+      await flushOutbox()
       const [m, w, x, recent, yesterday, p, catalog, active] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
@@ -341,6 +346,7 @@ export default function Index() {
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败')
     } finally {
+      setOutbox(await readOutbox())
       setLoading(false)
     }
   }
@@ -362,7 +368,28 @@ export default function Index() {
     [recentMeals],
   )
 
-  const totals = useMemo(() => entries.reduce(
+  const shownMeals = useMemo(() => {
+    const pending = pendingMeals(outbox, logDate).map((item) => ({
+      pendingKey: item.clientKey,
+      log_date: item.logDate,
+      meal_type: item.mealType as MealEntry['meal_type'],
+      food_name: item.foodName,
+      quantity_text: item.quantityText,
+      grams: item.grams,
+      calories: item.calories,
+      protein_g: item.proteinG,
+      carb_g: item.carbG,
+      fat_g: item.fatG,
+      sodium_mg: item.sodiumMg,
+      fiber_g: item.fiberG,
+      added_sugar_g: item.addedSugarG,
+      source: (item.source || 'manual') as MealEntry['source'],
+      ai_note: item.aiNote,
+    }))
+    return [...entries, ...pending]
+  }, [entries, outbox, logDate])
+
+  const totals = useMemo(() => shownMeals.reduce(
     (acc, e) => {
       acc.kcal += Number(e.calories) || 0
       acc.p += Number(e.protein_g) || 0
@@ -374,10 +401,22 @@ export default function Index() {
       return acc
     },
     { kcal: 0, p: 0, c: 0, f: 0, na: 0, fb: 0, as: 0 },
-  ), [entries])
+  ), [shownMeals])
 
-  const waterMl = useMemo(() => water.reduce((s, w) => s + (Number(w.amount_ml) || 0), 0), [water])
-  const burnKcal = useMemo(() => exercise.reduce((s, x) => s + (Number(x.calories) || 0), 0), [exercise])
+  const serverWaterMl = useMemo(() => water.reduce((s, w) => s + (Number(w.amount_ml) || 0), 0), [water])
+  const waterMl = serverWaterMl + pendingWaterMl(outbox, logDate)
+  const shownExercise = useMemo(() => [
+    ...exercise.map((item) => ({ ...item, pendingKey: undefined as string | undefined })),
+    ...pendingExercise(outbox, logDate).map((item) => ({
+      id: undefined as number | undefined,
+      pendingKey: item.clientKey,
+      log_date: item.logDate,
+      name: item.name,
+      minutes: item.minutes,
+      calories: item.calories,
+    })),
+  ], [exercise, outbox, logDate])
+  const burnKcal = useMemo(() => shownExercise.reduce((s, x) => s + (Number(x.calories) || 0), 0), [shownExercise])
   // 对齐主端 Dashboard:108-109 / 265-267：健康数据源是手动运动的有效补充，不是替代。
   // 活动能量已含全天活动（含手动运动），若叠加会重复计 → 二者取较大者，保守不虚高。
   const stepGoal = profile?.step_goal && profile.step_goal > 0 ? profile.step_goal : DEFAULT_STEP_GOAL
@@ -390,6 +429,82 @@ export default function Index() {
   const remain = Math.round(target.calories - netKcal)
   const over = remain < 0
   const isToday = logDate === today
+  const lunchLogged = isToday && shownMeals.some((meal) => meal.meal_type === 'lunch')
+  const dinnerLogged = isToday && shownMeals.some((meal) => meal.meal_type === 'dinner')
+  const [dinnerFoods, setDinnerFoods] = useState<DinnerFood[]>([])
+  useEffect(() => {
+    if (!loggedIn || !lunchLogged || dinnerLogged) return
+    let alive = true
+    void Promise.all([
+      listRecentMeals(30, 200).catch(() => [] as MealEntry[]),
+      listRecipes().catch(() => [] as Recipe[]),
+    ]).then(([meals, recipes]) => {
+      if (!alive) return
+      const personal = personalFoodsFromRecipes(recipes).map((item) => ({
+        name: item.food_name,
+        grams: item.grams,
+        calories: item.calories,
+        protein_g: item.protein_g,
+        carb_g: item.carb_g,
+        fat_g: item.fat_g,
+        sodium_mg: item.sodium_mg,
+        fiber_g: item.fiber_g,
+      }))
+      const recent = meals.map((item) => ({
+        name: item.food_name,
+        grams: Number(item.grams) || 0,
+        calories: Number(item.calories) || 0,
+        protein_g: Number(item.protein_g) || 0,
+        carb_g: Number(item.carb_g) || 0,
+        fat_g: Number(item.fat_g) || 0,
+        sodium_mg: item.sodium_mg,
+        fiber_g: item.fiber_g,
+      }))
+      setDinnerFoods(rankDinnerFoods(personal, recent))
+    })
+    return () => { alive = false }
+  }, [loggedIn, lunchLogged, dinnerLogged])
+  const dinner = useMemo(
+    () => suggestDinner(remain, lunchLogged, dinnerLogged, dinnerFoods),
+    [remain, lunchLogged, dinnerLogged, dinnerFoods],
+  )
+  const mineralLine = isToday
+    ? dayMineralLine(shownMeals.map((meal) => ({
+      calories: Number(meal.calories) || 0,
+      sodium_mg: meal.sodium_mg,
+      fiber_g: meal.fiber_g,
+    })))
+    : null
+  const nextAction = !isToday || loading
+    ? null
+    : shownMeals.length === 0
+      ? { label: '记一餐', run: () => openLogSheet() }
+      : waterMl < waterTarget
+        ? { label: waterMl > 0 ? '再记一杯' : '记一杯水', run: () => { void handleWater(250) } }
+        : null
+  const [sourceNoteId, setSourceNoteId] = useState<number | null>(null)
+  const [weekSentence, setWeekSentence] = useState<string | null>(null)
+  const weekKind = isToday ? calendarWeekKind(logDate) : null
+  useEffect(() => {
+    if (!weekKind) {
+      setWeekSentence(null)
+      return
+    }
+    const range = calendarWeekRange(logDate, weekKind)
+    let alive = true
+    void listReportMeals(range.start, range.end)
+      .then((meals) => {
+        if (!alive) return
+        const summary = summarizeCalendarWeek(meals, range.start, range.end)
+        setWeekSentence(summary ? calendarWeekSentence(range.title, summary) : null)
+      })
+      .catch(() => {
+        if (alive) setWeekSentence(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [logDate, weekKind])
 
   const streak = useMemo(() => computeStreak(loggedDates, today), [loggedDates, today])
 
@@ -462,7 +577,7 @@ export default function Index() {
     if (!isToday || loading) return
     const d = dailyCheckinHoney({
       mealCount: entries.length,
-      waterMl,
+      waterMl: serverWaterMl,
       waterTargetMl: waterTarget,
       exerciseCount: exercise.length,
     })
@@ -470,7 +585,7 @@ export default function Index() {
     if (d.meal > 0) void grantHoney('checkin_meal', date, CHECKIN_MEAL)
     if (d.water > 0) void grantHoney('checkin_water', date, CHECKIN_WATER)
     if (d.exercise > 0) void grantHoney('checkin_exercise', date, CHECKIN_EXERCISE)
-  }, [isToday, loading, entries.length, waterMl, waterTarget, exercise.length, today])
+  }, [isToday, loading, entries.length, serverWaterMl, waterTarget, exercise.length, today])
 
   // 当前连续段里每一档都发一次。键是「档位 + 该档那天」，补记跳档时把漏掉的档补上。
   useEffect(() => {
@@ -489,16 +604,25 @@ export default function Index() {
   }, [isToday, loading, profile?.invited_by, entries.length])
 
 
+  useEffect(() => {
+    const note = staleOutboxNote(outbox, Date.now())
+    setStaleNote(note)
+    if (!note) return
+    const next = markOutboxReminded(outbox, Date.now())
+    setOutbox(next)
+    void replaceOutbox(next)
+  }, [outbox])
+
   const byMeal = useMemo(() => {
-    const map: Record<MealType, MealEntry[]> = { breakfast: [], lunch: [], dinner: [], snack: [] }
-    for (const e of entries) {
+    const map: Record<MealType, Array<MealEntry & { pendingKey?: string }>> = { breakfast: [], lunch: [], dinner: [], snack: [] }
+    for (const e of shownMeals) {
       const k = (e.meal_type in map ? e.meal_type : 'snack') as MealType
       map[k].push(e)
     }
     return map
-  }, [entries])
+  }, [shownMeals])
 
-  const dayInsight = useMemo(() => summarizeEntries(entries, categoryOf), [entries])
+  const dayInsight = useMemo(() => summarizeEntries(shownMeals, categoryOf), [shownMeals])
 
   async function explainThisMeal() {
     const ent = await getEntitlement().catch(() => null)
@@ -628,7 +752,7 @@ export default function Index() {
     setCopyingMeal(meal)
     setError('')
     try {
-      await insertMeals(rows.map((row) => manualCopyFrom(row, logDate, meal)))
+      await saveMealsOrKeep(rows.map((row) => manualCopyFrom(row, logDate, meal)))
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : '复记失败')
@@ -668,7 +792,14 @@ export default function Index() {
 
   async function handleWater(ml: number) {
     setError('')
-    try { setWater(await addWater(logDate, ml)) } catch (e) { setError(e instanceof Error ? e.message : '记录饮水失败') }
+    try {
+      const kept = await saveWaterOrKeep(logDate, ml)
+      if (kept === 'kept') {
+        setOutbox(await readOutbox())
+        return
+      }
+      setWater(await listWaterByDate(logDate))
+    } catch (e) { setError(e instanceof Error ? e.message : '记录饮水失败') }
   }
 
   /* ── 手动记一餐（P0-D）── */
@@ -678,6 +809,11 @@ export default function Index() {
   async function handleWaterUndo() {
     setError('')
     try {
+      const pending = outbox.filter((row) => row.kind === 'water' && row.logDate === logDate)
+      if (pending.length > 0) {
+        setOutbox(await removeOutbox(pending[pending.length - 1].clientKey))
+        return
+      }
       await undoLastWater(logDate)
       // 撤销饮水后收回当日 checkin_water 积分（若总量不再达标，幂等）
       if (logDate === today) void refundCheckinWater(logDate)
@@ -690,16 +826,25 @@ export default function Index() {
     const minutes = Math.max(1, Math.round(Number(exMinutes) || 0))
     const kcal = exerciseKcal(exName, minutes, profile?.current_weight_kg)
     try {
-      setExercise(await addExercise({ log_date: logDate, name: exName, minutes, calories: kcal }))
+      const kept = await saveExerciseOrKeep({ log_date: logDate, name: exName, minutes, calories: kcal })
+      if (kept === 'kept') {
+        setOutbox(await readOutbox())
+        return
+      }
+      setExercise(await listExerciseByDate(logDate))
     } catch (e) {
       setError(e instanceof Error ? e.message : '记录运动失败')
     }
   }
 
-  async function handleDelExercise(id?: number) {
-    if (!id) return
+  async function handleDelExercise(id?: number, pendingKey?: string) {
     setError('')
     try {
+      if (pendingKey) {
+        setOutbox(await removeOutbox(pendingKey))
+        return
+      }
+      if (!id) return
       setExercise(await deleteExercise(id, logDate))
       // 删除运动后收回当日 checkin_exercise 积分（若当日已无运动，幂等）
       if (logDate === today) void refundCheckinExercise(logDate)
@@ -713,7 +858,19 @@ export default function Index() {
    * 打开同一个 LogSheet 弹层并传入餐次与日期，弹层内 4 模式共用草稿与保存链路。
    * 不再使用 Taro.showActionSheet + navigateTo，餐次 chip 在弹层内可再切换。
    */
-  function openLogSheet(meal?: MealType) {
+  function openLogSheet(meal?: MealType, seed?: DinnerFood[]) {
+    setDinnerSeed(seed && seed.length ? seed.map((food) => ({
+      food_name: food.name,
+      quantity_text: `${Math.round(food.grams)} 克`,
+      grams: Math.round(food.grams),
+      calories: Math.round(food.calories),
+      protein_g: food.protein_g,
+      carb_g: food.carb_g,
+      fat_g: food.fat_g,
+      sodium_mg: food.sodium_mg == null ? undefined : food.sodium_mg,
+      fiber_g: food.fiber_g == null ? undefined : food.fiber_g,
+      note: '按今天剩下的热量',
+    })) : null)
     setLogSheetMeal(meal ?? guessMealType())
   }
   function goInvite() { Taro.navigateTo({ url: '/pages/invite/invite' }) }
@@ -781,6 +938,8 @@ export default function Index() {
       )}
 
       {error ? <View className='notice err'><Text>{error}</Text></View> : null}
+      {outbox.length > 0 ? <View className='notice'><Text>有 {outbox.length} 条待上传，联网后会自动再试。</Text></View> : null}
+      {staleNote ? <View className='notice'><Text>{staleNote}</Text></View> : null}
 
       {/* 热量卡 */}
       <View className='ring-card'>
@@ -922,6 +1081,22 @@ export default function Index() {
         <Text className='as-tag'>卡路里追踪</Text>
         <Text className='as-text'>{advice.text}</Text>
       </View>
+      {mineralLine ? <Text className='helper mineral-line'>{mineralLine}</Text> : null}
+      {dinner.status === 'note' ? (
+        <View className='card dinner-card'>
+          <Text className='wk-title'>{DINNER_TITLE}</Text>
+          <Text className='wk-line'>{dinner.message}</Text>
+        </View>
+      ) : null}
+      {dinner.status === 'plate' ? (
+        <View className='card dinner-card'>
+          <Text className='wk-title'>{dinner.title}</Text>
+          <Text className='wk-line'>{dinner.items.map((food) => `${food.name} ${Math.round(food.grams)} 克`).join('、')}</Text>
+          <View className='wk-btn' onClick={() => openLogSheet('dinner', dinner.items)}>
+            <Text className='wk-btn-text'>{DINNER_CONFIRM}</Text>
+          </View>
+        </View>
+      ) : null}
 
       {/* 近 7 天热量迷你趋势。近 7 天报告在报告页查看。 */}
       <View className='card card-tight mini-trend'>
@@ -966,11 +1141,22 @@ export default function Index() {
           {streak.current > 0 && MILESTONES.includes(streak.current) ? (
             <Text className='streak-hit'>🎉 达成 {streak.current} 天里程碑！</Text>
           ) : null}
+          {nextAction ? (
+            <View className='streak-next' onClick={nextAction.run}>
+              <Text className='streak-next-text'>{nextAction.label}</Text>
+            </View>
+          ) : null}
         </View>
       </View>
+      {weekSentence ? (
+        <View className='week-summary' onClick={() => { void Taro.navigateTo({ url: '/pages/report/report' }) }}>
+          <Text className='week-summary-text'>{weekSentence}</Text>
+          <Text className='week-summary-link'>查看 7 天报告</Text>
+        </View>
+      ) : null}
 
       {/* 饮水 */}
-      <View className='card'>
+      <View className='card' id='dash-water'>
         <View className='water-head'>
           <View className='water-title'>
             <IconWater color='#3d7bb8' size={18} />
@@ -984,7 +1170,7 @@ export default function Index() {
         <View className='chip-row'>
           <Button className='chip water-chip' onClick={() => void handleWater(250)}>+250 ml</Button>
           <Button className='chip water-chip' onClick={() => void handleWater(500)}>+500 ml</Button>
-          {water.length > 0 ? (
+          {(water.length > 0 || pendingWaterMl(outbox, logDate) > 0) ? (
             <Button className='btn-text' onClick={() => void handleWaterUndo()}>撤销一杯</Button>
           ) : null}
         </View>
@@ -1018,13 +1204,13 @@ export default function Index() {
           {healthSyncHint ? <Text className='ex-step-hint'>{healthSyncHint}</Text> : null}
         </View>
 
-        {exercise.length > 0 ? (
+        {shownExercise.length > 0 ? (
           <View className='ex-list'>
-            {exercise.map((x) => (
-              <View key={x.id} className='ex-row'>
-                <Text className='ex-name'>{x.name} {x.minutes} 分钟</Text>
+            {shownExercise.map((x) => (
+              <View key={x.pendingKey ?? x.id} className='ex-row'>
+                <Text className='ex-name'>{x.name} {x.minutes} 分钟{x.pendingKey ? ` · ${OUTBOX_PENDING_LABEL}` : ''}</Text>
                 <Text className='ex-kcal'>{Math.round(Number(x.calories))} kcal</Text>
-                <Button className='entry-del' onClick={() => void handleDelExercise(x.id)}>×</Button>
+                <Button className='entry-del' onClick={() => void handleDelExercise(x.id, x.pendingKey)}>×</Button>
               </View>
             ))}
           </View>
@@ -1109,9 +1295,20 @@ export default function Index() {
                 <Text className='meal-empty'>还没有记录</Text>
               ) : (
                 list.map((e) => (
-                  <View className='entry' key={e.id ?? `${e.food_name}-${e.created_at}`}>
+                  <View className='entry' key={e.pendingKey ?? e.id ?? `${e.food_name}-${e.created_at}`}>
                     <View className='entry-main'>
-                      <Text className='entry-name'>{e.food_name}</Text>
+                      <View className='entry-name'>
+                        <Text className='entry-name-text'>{e.food_name}</Text>
+                        {e.pendingKey ? <Text className='meal-source'>{OUTBOX_PENDING_LABEL}</Text> : null}
+                        {mealSourceLabel(e.source) ? (
+                          <Text className='meal-source' onClick={() => setSourceNoteId(sourceNoteId === e.id ? null : (e.id ?? null))}>
+                            {mealSourceLabel(e.source)}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {sourceNoteId === e.id && mealSourceNote(e.source) ? (
+                        <Text className='meal-source-note'>{mealSourceNote(e.source)}</Text>
+                      ) : null}
                       <Text className='entry-meta'>{e.quantity_text || ''}{e.ai_note ? ` · ${e.ai_note}` : ''}</Text>
                       {editingId === e.id && editDraft && editSource ? (
                         <MealEditForm
@@ -1122,14 +1319,20 @@ export default function Index() {
                           onSave={() => void saveEdit()}
                           onCancel={() => { setEditingId(null); setEditDraft(null) }}
                         />
-                      ) : (
+                      ) : e.pendingKey ? null : (
                         <Button className='btn-text edit-link' onClick={() => startEdit(e)}>改正</Button>
                       )}
                     </View>
                     <Text className='entry-kcal'>{Math.round(Number(e.calories))}</Text>
                     <Button
                       className={`entry-del ${pendingDeleteId === e.id ? 'confirming' : ''}`}
-                      onClick={() => void handleDelete(e.id)}
+                      onClick={() => {
+                        if (e.pendingKey) {
+                          void removeOutbox(e.pendingKey).then(setOutbox)
+                          return
+                        }
+                        void handleDelete(e.id)
+                      }}
                     >
                       {pendingDeleteId === e.id ? '删除?' : '×'}
                     </Button>
@@ -1195,11 +1398,7 @@ export default function Index() {
             <Text className='is-ico'>⏳</Text>
             <View className='is-text'>
               <Text>{daysLeft === 0 ? '会员今天到期' : `会员还剩 ${daysLeft} 天到期`}</Text>
-              <Text className='is-small'>
-                {daysLeft === 0
-                  ? `月卡 ¥${PRICE_PRO_MONTHLY}，年卡 ¥${PRICE_PRO_YEARLY} 更合适`
-                  : '续费继续享无限次识别，别让进度中断'}
-              </Text>
+              <Text className='is-small'>{memberExpiryNote()}</Text>
             </View>
             <Text className='arrow'>›</Text>
           </View>
@@ -1244,8 +1443,11 @@ export default function Index() {
         <LogSheet
           logDate={logDate}
           initialMeal={logSheetMeal}
-          onClose={() => { setLogSheetMeal(null); void load() }}
-          onSaved={() => { setLogSheetMeal(null); void load() }}
+          initialMode={dinnerSeed ? 'free' : 'photo'}
+          seed={dinnerSeed ?? undefined}
+          seedSource={dinnerSeed ? 'manual' : 'photo'}
+          onClose={() => { setLogSheetMeal(null); setDinnerSeed(null); void load() }}
+          onSaved={() => { setLogSheetMeal(null); setDinnerSeed(null); void load() }}
         />
       )}
 

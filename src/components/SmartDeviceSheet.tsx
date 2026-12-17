@@ -19,7 +19,8 @@ import {
   smartDeviceLine, type SmartDeviceSample,
 } from '@dbee/shared'
 import { syncFromHealth, estimateActivityKcal, fetchSmartDeviceReadings } from '../lib/health'
-import { addExercise, deleteExercise, listExerciseByDate, saveProfile, saveWeight } from '../lib/api'
+import { addExercise, deleteExercise, listExerciseByDate, saveProfile } from '../lib/api'
+import { saveExerciseOrKeep, saveWeightOrKeep } from '../lib/outboxQueue'
 import { exerciseKcal, todayKey } from '../lib/nutrition'
 import type { Profile } from '../types'
 
@@ -84,7 +85,11 @@ export function SmartDeviceSheet({
     try {
       if (action === 'save-weight' && sample.weightKg != null) {
         const kg = sample.weightKg
-        await saveWeight(todayKey(), kg, DEVICE_WEIGHT_NOTE)
+        const weightKept = await saveWeightOrKeep(todayKey(), kg, DEVICE_WEIGHT_NOTE)
+        if (weightKept === 'kept') {
+          setDeviceMsg('体重已留在这台设备上，联网后自动上传。')
+          return
+        }
         const saved = await saveProfile({ current_weight_kg: kg })
         onProfileChanged?.(saved)
         setDeviceMsg(DEVICE_SAVED_WEIGHT_MSG)
@@ -94,12 +99,16 @@ export function SmartDeviceSheet({
         const minutes = sample.jumpMinutes
         const existing = await listExerciseByDate(date)
         const oldIds = existing.filter((e) => e.name === DEVICE_ROPE_EXERCISE_NAME && e.id != null).map((e) => e.id as number)
-        await addExercise({
+        const ropeKept = await saveExerciseOrKeep({
           log_date: date,
           name: DEVICE_ROPE_EXERCISE_NAME,
           minutes,
           calories: exerciseKcal(DEVICE_ROPE_EXERCISE_NAME, minutes, sample.weightKg ?? weightKg),
         })
+        if (ropeKept === 'kept') {
+          setDeviceMsg('跳绳已留在这台设备上，联网后自动上传。')
+          return
+        }
         for (const id of oldIds) await deleteExercise(id, date)
         setDeviceMsg(DEVICE_SAVED_ROPE_MSG)
       }

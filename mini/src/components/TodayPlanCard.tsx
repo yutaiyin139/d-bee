@@ -5,7 +5,8 @@ import {
   DIET_MEAL_SLOTS, DIET_PLAN_FROM_NOTE, dietDayTotals, dietLine, dietPlanDayIndex, dietPlanProfileBudgetNote, dietSlotItems, roundTo,
   type DietFood, type DietMealSlot, type DietPlanRun,
 } from '@dbee/shared'
-import { insertMeals, type MealEntry } from '../lib/api'
+import { type MealEntry } from '../lib/api'
+import { saveMealsOrKeep } from '../lib/outboxQueue'
 import { stageOpenPlanDay } from '../lib/openPlanDay'
 import './TodayPlanCard.scss'
 
@@ -52,7 +53,7 @@ export function TodayPlanCard({ run, foods, logDate, entries, onLogged, budgetKc
     setBusy(slot)
     setError('')
     try {
-      await insertMeals(items.map((line) => ({
+      await saveMealsOrKeep(items.map((line) => ({
         log_date: logDate,
         meal_type: slot,
         food_name: line.name,

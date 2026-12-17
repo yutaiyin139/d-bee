@@ -31,8 +31,9 @@ import {
   type MacroTotals, type EnergyShare, type MyFoodRecord, type CustomFoodPayload, type DishIngredient, type MyMealDraft,
 } from '@dbee/shared'
 import {
-  listRecipes, saveRecipe, deleteRecipe, insertMeals, listMyFoods, saveMyFood, deleteMyFood,
+  listRecipes, saveRecipe, deleteRecipe, listMyFoods, saveMyFood, deleteMyFood,
 } from '../lib/api'
+import { saveMealsOrKeep } from '../lib/outboxQueue'
 import { searchFoods, type FoodItem } from '../lib/foods'
 import { todayKey, guessMealType } from '../lib/nutrition'
 import { checkStatBadges } from '../lib/badgeCheck'
@@ -292,7 +293,7 @@ export function MyFoodSheet({ onClose }: { onClose: () => void }) {
     setMsg(null)
     setBusyId(r.id)
     try {
-      await insertMeals(r.items.map((it) => ({
+      await saveMealsOrKeep(r.items.map((it) => ({
         log_date: todayKey(),
         meal_type: guessMealType(),
         food_name: it.food_name,
@@ -327,7 +328,7 @@ export function MyFoodSheet({ onClose }: { onClose: () => void }) {
     setMsg(null)
     setBusyId(id)
     try {
-      await insertMeals(drafts.map((d) => ({
+      await saveMealsOrKeep(drafts.map((d) => ({
         log_date: todayKey(),
         meal_type: guessMealType(),
         food_name: d.food_name,

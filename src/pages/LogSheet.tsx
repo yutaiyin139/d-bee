@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { deleteMeal, deleteRecipe, getHoneyBalance, getProfile, insertMeals, listMealsByDate, listRecentMeals, listRecipes, saveRecipe } from '../lib/api'
+import { deleteMeal, deleteRecipe, getHoneyBalance, getProfile, listMealsByDate, listRecentMeals, listRecipes, saveRecipe } from '../lib/api'
+import { OutboxPhotoError, readOutbox, saveMealsOrKeep } from '../lib/outboxQueue'
 import { compressImage, identifyPackagedFood, parseFoodFromText, recognizeFoodFromImage } from '../lib/ai'
 import { lookupBarcode } from '../lib/off'
 import {
@@ -7,16 +8,16 @@ import {
   FOOD_CATEGORIES,
   FOOD_SORTS,
   foodInsight,
+  FOODS,
   listFoods,
   lookupFood,
   satiety,
-  searchFoods,
   type FoodItem,
   type FoodSort,
 } from '../lib/foods'
 import { analyzeProfile, LEVEL_LABELS, levelOfScore, summarizeEntries } from '../lib/foodInsight'
 import { fmtNum, roundTo } from '../lib/numfmt'
-import { applyPersonalDefault, foodItemFromPersonal, matchPersonalText, personalFoodsFromRecipes, preferPersonalSearch } from '@dbee/shared'
+import { applyPersonalDefault, applyRememberedPortion, foodItemFromPersonal, matchPersonalText, personalFoodsFromRecipes, preferPersonalSearch, rememberedGrams, REMEMBERED_PORTION_NOTE, type PortionHistoryRow } from '@dbee/shared'
 import { quotaExhaustedReason, photoInviteOrPayReason, AI_REDEEM_DAILY_LIMIT, MANUAL_LOG_FREE_HINT } from '../lib/entitlement'
 import { HONEY_PRICE } from '../lib/invite'
 import {
@@ -94,8 +95,10 @@ interface LogSheetProps {
   /** 打开蜜糖积分中心（额度用尽、有积分时的兑换引导入口） */
   onOpenInviteCenter?: () => void
   /** 仅供本地预览/商店截图：预置一次「AI 拍照识别」的结果，免于真调相机与模型。
-   *  默认不传，正式运行行为不变。 */
+   *  默认不传，正式运行行为不变。晚饭草稿也走这里，来源用 seedSource。 */
   seed?: DetectedFood[]
+  /** 晚饭草稿用 manual，避免被标成 AI 估算；商店预览保持默认 photo */
+  seedSource?: RecordSource
 }
 
 let keySeq = 0
@@ -129,6 +132,13 @@ function toDraft(d: DetectedFood, source: RecordSource): DraftItem {
     health_score: d.health_score,
     confidence: typeof conf === 'number' && Number.isFinite(conf) ? Math.round(conf) : undefined,
   }
+}
+
+function catalogDraft(f: FoodItem, history: readonly PortionHistoryRow[]): DraftItem {
+  const remembered = rememberedGrams(f.name, history, f.portionG)
+  const draft = fromFood(f, remembered.grams)
+  if (remembered.applied) draft.note = REMEMBERED_PORTION_NOTE
+  return draft
 }
 
 function fromFood(f: FoodItem, grams?: number): DraftItem {
@@ -367,7 +377,7 @@ function MealCheckup({ items }: { items: DraftItem[] }) {
   )
 }
 
-export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budgetText, onOpenInviteCenter, seed }: LogSheetProps) {
+export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budgetText, onOpenInviteCenter, seed, seedSource = 'photo' }: LogSheetProps) {
   const { claimAiQuota, refundAiQuota, aiRemaining, openPaywall, pro } = usePlan()
   // 弹层无障碍（焦点圈定/Escape/焦点归还）；handleClose 为函数声明已提升，可在此引用
   const { dialogRef, closeRef } = useModalA11y(handleClose)
@@ -376,7 +386,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
   const [mode, setMode] = useState<Mode>('photo')
   const [meal, setMeal] = useState<MealType>(initialMeal)
   const [items, setItems] = useState<DraftItem[]>(() =>
-    (seed ?? []).map((d) => toDraft(d, 'photo')),
+    (seed ?? []).map((d) => toDraft(d, seedSource)),
   )
   const [busy, setBusy] = useState(false)
   // 相机正在打开：iOS 首次有系统授权弹窗 + 相机冷启动，期间必须给即时反馈并防连点，
@@ -426,7 +436,8 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
 
   // 最近吃过：进入「食物库」页时拉一次历史，聚合出「一键复记」项
   const [recentFoods, setRecentFoods] = useState<RecentFood[]>([])
-  const [recentLoaded, setRecentLoaded] = useState(false)
+  const portionHistoryRef = useRef<PortionHistoryRow[]>([])
+  const [eatenNames, setEatenNames] = useState<string[]>([])
 
   // 我的食谱：进入「食物库」页时拉一次，展示自定义食谱模板
   const [recipes, setRecipes] = useState<Recipe[]>([])
@@ -467,23 +478,31 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
   }, [])
 
   useEffect(() => {
-    if (mode !== 'manual' || recentLoaded) return
     let alive = true
     void (async () => {
       try {
-        const list = await listRecentMeals(30, 200)
+        const [list, box] = await Promise.all([
+          listRecentMeals(30, 200),
+          readOutbox().catch(() => []),
+        ])
         if (!alive) return
+        const pending = box.flatMap((item) => (
+          item.kind === 'meal' ? [{ food_name: item.foodName, grams: item.grams }] : []
+        ))
+        portionHistoryRef.current = [
+          ...pending,
+          ...list.map((m) => ({ food_name: m.food_name, grams: m.grams })),
+        ]
         setRecentFoods(aggregateRecent(list))
+        setEatenNames(Array.from(new Set(list.map((m) => (m.food_name || '').trim()).filter(Boolean))))
       } catch {
         // 拉不到历史不阻塞，静默降级为无「最近吃过」条
-      } finally {
-        if (alive) setRecentLoaded(true)
       }
     })()
     return () => {
       alive = false
     }
-  }, [mode, recentLoaded])
+  }, [])
 
   useEffect(() => {
     recipesRef.current = recipes
@@ -526,11 +545,12 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
     [items],
   )
 
+  const eatenSet = useMemo(() => new Set(eatenNames), [eatenNames])
   const manualList = useMemo(() => {
-    const base = keyword.trim() ? searchFoods(keyword, 60) : listFoods(category, sort, 60)
+    const base = keyword.trim() ? FOODS : listFoods(category, sort, 60)
     const personal = personalFoodsFromRecipes(recipes).map(foodItemFromPersonal) as FoodItem[]
-    return preferPersonalSearch(keyword, personal, base, 60)
-  }, [keyword, category, sort, recipes])
+    return preferPersonalSearch(keyword, personal, base, 60, eatenNames)
+  }, [keyword, category, sort, recipes, eatenNames])
 
   /**
    * 「AI 拍照识别」专用闸门：占用的是「识别」额度，不是「拍照」额度。
@@ -635,7 +655,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
 
       lastPhotoSummaryRef.current = summary
       const personal = personalFoodsFromRecipes(await ensureRecipes())
-      const personalized = res.map((d) => applyPersonalDefault(d, personal).item)
+      const personalized = res.map((d) => applyRememberedPortion(applyPersonalDefault(d, personal).item, portionHistoryRef.current).item)
       const saving = personalized.map((d) => toDraft(d, 'photo'))
       // 识别成功 → 自动保存到当前餐次（若该餐次已有记录则弹覆盖确认），解决「保存按钮靠下漏点」问题
       void getTodayPhotoCount().then((n) => setTodayPhotoCount(n))
@@ -690,7 +710,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
         return
       }
       const res = await parseFoodFromText(text.trim())
-      const personalized = res.map((d) => applyPersonalDefault(d, personal).item)
+      const personalized = res.map((d) => applyRememberedPortion(applyPersonalDefault(d, personal).item, portionHistoryRef.current).item)
       setItems((prev) => [...prev, ...personalized.map((d) => toDraft(d, 'text'))])
       setText('')
     } catch (e) {
@@ -849,10 +869,10 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
         setSaving(true)
         setError('')
         try {
-          await insertMeals(buildRows(list, meal))
+          await saveMealsOrKeep(buildRows(list, meal))
           onSaved()
         } catch (e) {
-          setError(errText(e, '保存失败，请重试'))
+          setError(e instanceof OutboxPhotoError ? e.message : errText(e, '保存失败，请重试'))
         } finally {
           setSaving(false)
         }
@@ -907,10 +927,10 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
       const existing = await listMealsByDate(logDate)
       const sameMeal = existing.filter((m) => m.meal_type === meal)
       if (sameMeal.length > 0) await Promise.all(sameMeal.filter((m) => m.id != null).map((m) => deleteMeal(m.id!)))
-      await insertMeals(buildRows(items, meal))
+      await saveMealsOrKeep(buildRows(items, meal))
       onSaved()
     } catch (e) {
-      setError(errText(e, '覆盖保存失败，请重试'))
+      setError(e instanceof OutboxPhotoError ? e.message : errText(e, '覆盖保存失败，请重试'))
     } finally {
       setSaving(false)
     }
@@ -923,10 +943,10 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
     setSaving(true)
     setError('')
     try {
-      await insertMeals(buildRows(items, meal))
+      await saveMealsOrKeep(buildRows(items, meal))
       onSaved()
     } catch (e) {
-      setError(errText(e, '保存失败，请重试'))
+      setError(e instanceof OutboxPhotoError ? e.message : errText(e, '保存失败，请重试'))
     } finally {
       setSaving(false)
     }
@@ -1392,7 +1412,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
                 {manualList.map((f, idx) => (
                   <div key={`${f.category}-${f.name}-${idx}`} className="food-row">
                     <div style={{ minWidth: 0 }}>
-                      <div className="nm">{f.name}</div>
+                      <div className="nm">{f.name}{eatenSet.has(f.name) ? <span className="food-often">常吃</span> : null}</div>
                       <div className="sub">
                         {f.kcal} kcal / 100g · 蛋白 {f.protein}g · {f.portionLabel}
                         {sort === 'satiety_desc' && ` · 饱腹感 ${satiety(f)}`}
@@ -1400,7 +1420,7 @@ export function LogSheet({ logDate, initialMeal, onClose, onSaved, budget, budge
                       </div>
                       <FoodTagList tags={foodInsight(f).tags.slice(0, 2)} />
                     </div>
-                    <button className="btn-text" onClick={() => setItems((prev) => [...prev, fromFood(f)])}>
+                    <button className="btn-text" onClick={() => setItems((prev) => [...prev, catalogDraft(f, portionHistoryRef.current)])}>
                       添加
                     </button>
                   </div>

@@ -3,6 +3,8 @@
  * 纯函数：和昨天一样、改正写入我的食物、搜索时优先用这份。
  * 不保存照片，也不做图片指纹。
  */
+import { foodMatchTier } from './foodSearch'
+import { MEAL_GRAMS_MAX } from './mealEdit'
 import { roundTo } from './numfmt'
 
 export const SAME_AS_YESTERDAY = '和昨天一样'
@@ -169,6 +171,29 @@ export interface SearchableFood {
 
 /** 食谱里存的是这一份的总量，搜索库用的是每 100 克。 */
 export const PERSONAL_CALORIE_NOTE = '热量按你的改正'
+export const REMEMBERED_PORTION_NOTE = '沿用你上次改的份量'
+
+export interface PortionHistoryRow {
+  food_name: string
+  grams?: number | null
+}
+
+/** 近 30 天里同名食物最近一次的克数。与这次默认克数相同，或没有记录时，不改。 */
+export function rememberedGrams(
+  name: string,
+  history: readonly PortionHistoryRow[],
+  fallback: number,
+): { grams: number; applied: boolean } {
+  const key = name.trim().toLowerCase()
+  const current = Math.min(MEAL_GRAMS_MAX, Math.max(1, Math.round(Number(fallback) || 1)))
+  if (!key) return { grams: current, applied: false }
+  const hit = history.find((row) => row.food_name.trim().toLowerCase() === key)
+  const raw = Math.round(Number(hit?.grams) || 0)
+  if (!hit || raw <= 0) return { grams: current, applied: false }
+  const grams = Math.min(MEAL_GRAMS_MAX, Math.max(1, raw))
+  if (grams === current) return { grams: current, applied: false }
+  return { grams, applied: true }
+}
 
 export interface PersonalDefaultResult<T> {
   item: T
@@ -187,6 +212,43 @@ interface ScalableFood {
   added_sugar_g?: number | null
   quantity_text?: string
   note?: string
+}
+
+/**
+ * 同名食物有更近的一次克数时，把这次的营养按那个克数缩放，并写明沿用上次份量。
+ * 历史应按时间从新到旧。克数与这次默认值相同则不动。
+ */
+export function applyRememberedPortion<T extends ScalableFood>(
+  item: T,
+  history: readonly PortionHistoryRow[],
+): PersonalDefaultResult<T> {
+  const next = rememberedGrams(item.food_name, history, item.grams)
+  if (!next.applied) return { item, applied: false }
+  const current = Math.max(1, Math.round(Number(item.grams) || 1))
+  const scale = next.grams / current
+  const scaled = (value: number | null | undefined, digits: number) =>
+    value == null ? value : roundTo((Number(value) || 0) * scale, digits)
+  const note = item.note?.includes(REMEMBERED_PORTION_NOTE)
+    ? item.note
+    : item.note
+      ? `${item.note} · ${REMEMBERED_PORTION_NOTE}`
+      : REMEMBERED_PORTION_NOTE
+  return {
+    applied: true,
+    item: {
+      ...item,
+      grams: next.grams,
+      calories: scaled(item.calories, 0) as number,
+      protein_g: scaled(item.protein_g, 2) as number,
+      carb_g: scaled(item.carb_g, 2) as number,
+      fat_g: scaled(item.fat_g, 2) as number,
+      sodium_mg: scaled(item.sodium_mg, 0),
+      fiber_g: scaled(item.fiber_g, 2),
+      added_sugar_g: scaled(item.added_sugar_g, 2),
+      quantity_text: `${next.grams} 克`,
+      note,
+    },
+  }
 }
 
 /**
@@ -244,29 +306,24 @@ export function foodItemFromPersonal(item: PersonalFoodItem): SearchableFood {
   }
 }
 
-function matchRank(name: string, keyword: string): number {
-  const n = name.trim().toLowerCase()
-  if (n === keyword) return 0
-  if (n.startsWith(keyword)) return 1
-  if (n.includes(keyword)) return 2
-  return 9
-}
-
 /**
  * 搜索时，我的食物和食物库按同一套匹配档排序。
- * 同一档里我的食物在前；没有搜索词时不插入，避免打乱分类浏览。
+ * 精确名称第一，近 30 天吃过的其次，同一档里我的食物在前。
+ * 没有搜索词时不插入，避免打乱分类浏览。
  */
 export function preferPersonalSearch<T extends { name: string }>(
   keyword: string,
   personal: T[],
   catalog: T[],
   limit: number,
+  recentNames: readonly string[] = [],
 ): T[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return catalog.slice(0, limit)
+  const recent = new Set(recentNames.map((name) => name.trim().toLowerCase()).filter(Boolean))
   const ranked = [
-    ...personal.map((item) => ({ item, rank: matchRank(item.name, q), personal: true })),
-    ...catalog.map((item) => ({ item, rank: matchRank(item.name, q), personal: false })),
+    ...personal.map((item) => ({ item, rank: foodMatchTier(item.name, q, recent.has(item.name.trim().toLowerCase())), personal: true })),
+    ...catalog.map((item) => ({ item, rank: foodMatchTier(item.name, q, recent.has(item.name.trim().toLowerCase())), personal: false })),
   ]
     .filter((row) => row.rank < 9)
     .sort((a, b) => a.rank - b.rank || Number(b.personal) - Number(a.personal))

@@ -12,8 +12,8 @@ import type { TransparencyNote } from '@dbee/shared'
  * 交互与主端同款：默认收起，点标题行展开（药丸「展开 / 收起」+ 箭头翻转 +
  * 详情区折叠），对应主端首页「饮食体检」的手势。刻意不记忆展开偏好。
  *
- * 🔴 额度文案必须传入按 `MINI_RECORDING_CAPS` 生成的结果 —— mini 没有扫码/
- * 包装识别能力，直接渲染全能力端口文案会构成宣传与功能不符（护栏 19）。
+ * 🔴 额度文案必须传入按 `MINI_RECORDING_CAPS` 生成的结果 —— mini 可以扫条码，
+ * 但不读包装营养表。直接渲染全能力端口文案会把包装识别说成已有。
  * 收起只改变「是否展示」，展开后仍逐条渲染 notes 真源，不改任何文案。
  */
 export function TransparencyNotes({

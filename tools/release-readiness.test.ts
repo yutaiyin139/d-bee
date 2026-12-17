@@ -268,16 +268,15 @@ describe('护栏 19-C · 收银台门控 ↔ 法务口径 ↔ 实装登记 三�
 })
 
 describe('护栏 19-D · 权益清单端能力差异快照（补 §1.3 L3 #8）', () => {
-  it('主端 FREE_ITEMS 比 mini 恰好多「扫条码」一条', () => {
+  it('主端与 mini 的 FREE_ITEMS 逐字一致（小程序已能扫条码）', () => {
     const main = arrayItems(code(MEMBERSHIP), 'FREE_ITEMS')
     const mini = arrayItems(code(MINI_PAYWALL), 'FREE_ITEMS')
-    expect(main.filter((x) => !mini.includes(x))).toEqual(['扫条码不限次数永久免费'])
+    expect(mini).toEqual(main)
   })
 
-  // 🔴 2026-11-15 改写：mini 导出已实装（`mini/src/lib/share.ts` 的 isExportAvailable=true，
-  //    走 getFileSystemManager().writeFileSync + shareFileMessage），PRO_ITEMS 两端自此逐字一致。
-  //    原断言「主端恰好多『+ 数据导出』一条」是导出占位期的快照，继续钉住会把实装判成退化。
-  //    FREE_ITEMS 的「扫条码」差异**保持不变** —— mini LogSheet 仍无 barcode 模式。
+  // 🔴 2026-11-15 改写：mini 导出已实装，PRO_ITEMS 两端逐字一致。
+  //    2026-12-17：小程序扫条码只匹配自己的食物和同名食物库，FREE_ITEMS 的扫条码句补回。
+  //    包装营养表读取仍然没有，不能写进小程序额度文案。
   it('主端 PRO_ITEMS 与 mini 逐字一致（导出已实装，差异清零）', () => {
     const main = arrayItems(code(MEMBERSHIP), 'PRO_ITEMS')
     const mini = arrayItems(code(MINI_PAYWALL), 'PRO_ITEMS')
@@ -290,8 +289,8 @@ describe('护栏 19-D · 权益清单端能力差异快照（补 §1.3 L3 #8）'
     expect(mini.filter((x) => !main.includes(x))).toEqual([])
   })
 
-  // 差异注释仍须存在：FREE_ITEMS 的扫条码差异是真的，注释解释「为什么不抹平」；
-  // 同时记录导出差异已于 11-15 实装清零，防止后人误以为 PRO_ITEMS 也该有差异。
+  // 包装营养表仍是端能力差异，注释必须留着，避免把「不读包装」写成已有能力。
+  // 扫条码句已在 2026-12-17 补齐。导出差异已于 11-15 清零。
   it('两端差异说明注释必须存在（防被当成 bug 顺手抹平）', () => {
     expect(
       /真实端能力差异|端能力差异/.test(raw(MEMBERSHIP)) && /端能力差异/.test(raw(MINI_PAYWALL)),
@@ -307,7 +306,7 @@ describe('护栏 19-D · 权益清单端能力差异快照（补 §1.3 L3 #8）'
 const SHARED_RULES = 'packages/shared/src/rules/index.ts'
 const MINI_LOG = 'mini/src/components/LogSheet.tsx'
 
-describe('护栏 19-E · 额度用尽文案按端能力插值（防小程序宣传扫条码）', () => {
+describe('护栏 19-E · 额度用尽文案按端能力插值（小程序不宣传包装营养表）', () => {
   it('quotaExhaustedReason 接受 RecordingCaps 且按 barcode 插值', () => {
     const src = code(SHARED_RULES)
     expect(

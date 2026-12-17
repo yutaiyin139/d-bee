@@ -20,10 +20,9 @@
  * - 🔴 全能力端口（Web / 原生）生成的额度文案与官网
  *   `E:/DEV/d-bee-website/src/data/site.mjs` 的 `QUOTA_RULES` 前 4 条**逐字一致**
  *   （官网是真源快照比对对象，措辞差异会被 `check-facts.mjs` 判红）。
- * - 🔴 **端能力差异不得抹平**：mini 没有条码扫码与包装营养表读取
- *   （`mini/src/components/LogSheet.tsx:20` 与护栏 19 钉住的刻意差异）。
- *   若在 mini 渲染「条码扫码不占额度」，等于宣传一个不存在的功能 —— 《广告法》第 4 条风险。
- *   故文案由 `quotaNotes(caps)` 按端能力生成，而非四端硬贴同一份数组。
+ * - 🔴 **端能力差异不得抹平**：mini 可以扫条码，但不读包装营养表。
+ *   若在 mini 渲染「包装营养表读取不占额度」，等于宣传一个不存在的功能。
+ *   文案由 `quotaNotes(caps)` 按端能力生成，而不是四端硬贴同一份数组。
  */
 import {
   AI_REDEEM_DAILY_LIMIT,
@@ -41,18 +40,18 @@ export type TransparencyNote = {
 
 /**
  * 端能力声明。🔴 必须与真实实现一致，否则「不占额度」的承诺就是虚假宣传。
- * Web / 原生有 barcode 模式（Open Food Facts + Scanner）与包装营养表兜底；
- * mini 的 LogSheet 只有「拍照识别 / 文字描述 / 食物库 / 手动填写」4 模式。
+ * Web / 原生有 barcode 模式（Open Food Facts + Scanner）与包装营养表兜底。
+ * mini 可以扫条码，但只匹配「我的食物」和食物库同名条目，不读包装营养表。
  */
 export type RecordingCaps = {
-  /** 条码扫码（扫包装条码查 Open Food Facts） */
+  /** 条码扫码。全能力端查 Open Food Facts；小程序只查自己的食物和同名食物库。 */
   barcode: boolean
   /** 拍包装正面读营养表（条码查不到时的兜底） */
   packagedLabel: boolean
 }
 
 export const FULL_RECORDING_CAPS: RecordingCaps = { barcode: true, packagedLabel: true }
-export const MINI_RECORDING_CAPS: RecordingCaps = { barcode: false, packagedLabel: false }
+export const MINI_RECORDING_CAPS: RecordingCaps = { barcode: true, packagedLabel: false }
 
 /**
  * P1.5 · 次数怎么算。按端能力生成，全能力端口输出与官网 QUOTA_RULES 前 4 条逐字一致。
@@ -80,6 +79,14 @@ export function quotaNotes(caps: RecordingCaps): readonly TransparencyNote[] {
     },
   ]
 }
+
+/**
+ * 付费墙开头两句。下周热量只有用户点头才写入每日目标。
+ */
+export const PAYWALL_LEAD = [
+  '拍照识别不限次数。',
+  '确认后的下周热量，点头之后才改每日目标。',
+] as const
 
 /** 定价页与付费墙共用。只写代码里已经成立的事，不写「订阅随时可退」。 */
 export const TRUST_NOTES_TITLE = '这些承诺怎么兑现'

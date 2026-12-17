@@ -22,7 +22,7 @@ import {
 } from '@dbee/shared'
 import { TransparencyNotes } from '../../components/TransparencyNotes'
 import { PhoneBindCard } from '../../components/PhoneBind'
-import { MINI_RECORDING_CAPS, TRUST_NOTES, TRUST_NOTES_TITLE, quotaNotes } from '@dbee/shared'
+import { MINI_RECORDING_CAPS, PAYWALL_LEAD, TRUST_NOTES, TRUST_NOTES_TITLE, quotaNotes } from '@dbee/shared'
 import { REDEEM_CODE_RULE } from '../../lib/validate'
 import { errText } from '../../lib/errmsg'
 import { XPAY_SALE_ENABLED } from '../../lib/xpayEnabled'
@@ -71,6 +71,7 @@ const FREE_ITEMS = [
   `每日 ${FREE_DAILY_AI} 次免费 AI 拍照识别（识别成功才扣次数）`,
   `积分可再兑换拍照识别，每日最多 ${AI_REDEEM_DAILY_LIMIT} 次（50 积分/次）`,
   FREE_HONEY_PRO_ITEM,
+  '扫条码不限次数永久免费',
   '文字描述识别、手动录入、体重饮水运动记录全部免费',
   '饮食体检与公式体重方案免费，不消耗拍照次数',
   'AI 问答不限次数（每分钟限 3 次防刷）',
@@ -78,12 +79,8 @@ const FREE_ITEMS = [
   '连续打卡 7 天再送拍照次数',
   FREE_NO_ADS_ITEM,
 ]
-// 与主工程 PaywallSheet 的差异（2026-11-08 复核，只剩余一条）：
-//  · 「文字描述识别」已补回 —— 11-08 统一录入层 LogSheet 已提供 text 模式
-//    （parseFoodFromText + 草稿核对），旧注释「无 UI 入口」已过时，属真实分叉。
-//  · 「扫条码」仍不写 —— mini LogSheet 4 模式无 barcode，且 Open Food Facts
-//    需新增 request 合法域名；写上去会构成宣传与功能不符。待补齐后同步恢复，
-//    这是端能力差异，不是免费 / 订阅权益逻辑分叉。
+// 扫条码已补上：只匹配「我的食物」和食物库同名条目，不连外部商品库，不占拍照次数。
+// 包装营养表读取仍然没有，额度文案继续用 MINI_RECORDING_CAPS，不能写成已有。
 // 🔴 P0-C（2026-11-03）：「完善资料再送拍照次数」删去——两端代码均无此发放逻辑
 //   （grantPhotoBonus 只有 'streak7' 一种 reason），属虚假承诺。「手动录入」保留——
 //   P0-D 已在首页补齐真实入口（「记一餐」→ 手动录入），承诺自此为真。
@@ -100,9 +97,7 @@ const PRO_ITEMS = [
 // 🔴 2026-11-15 恢复「+ 数据导出」：mini 导出已实装（mini/src/lib/share.ts 的
 //   isExportAvailable=true，走 getFileSystemManager().writeFileSync + shareFileMessage
 //   转发文件到聊天），与主端 PRO_ITEMS 自此逐字一致，端能力差异清零。
-//   仍与主端 FREE_ITEMS 保留一条端能力差异：「扫条码不限次数永久免费」—— mini LogSheet
-//   4 模式无 barcode，且 Open Food Facts 需另加 request 合法域名；写上即构成宣传与
-//   功能不符，待补齐后同步恢复。护栏 19-D 把 PRO 一致 + FREE 单条差异钉成精确快照。
+//   扫条码已与主端同句。包装营养表仍是端能力差异，不写进本页权益。
 
 /** entitlements.source 的展示名（跨端购买来源，不展示原始枚举值给用户） */
 const SOURCE_LABELS: Record<string, string> = {
@@ -331,6 +326,12 @@ export default function Paywall() {
         </View>
       ) : null}
 
+      <View className='pay-lead'>
+        {PAYWALL_LEAD.map((line) => (
+          <Text key={line} className='pay-lead-line'>{line}</Text>
+        ))}
+      </View>
+
       {/* 三档权益对比 */}
       <View className='pay-card pay-card-pro'>
         <View className='pay-badge'>
@@ -357,8 +358,7 @@ export default function Paywall() {
         ))}
       </View>
 
-      {/* P1.5：次数怎么算。🔴 必须用 MINI_RECORDING_CAPS —— 本端无扫码/包装识别，
-          写「条码扫码不占额度」会构成宣传与功能不符（护栏 19 钉住的端能力差异）。 */}
+      {/* P1.5：次数怎么算。扫条码不占额度；包装营养表读取仍然没有，所以必须传 MINI_RECORDING_CAPS。 */}
       <TransparencyNotes title='次数怎么算' notes={quotaNotes(MINI_RECORDING_CAPS)} />
       <TransparencyNotes title={TRUST_NOTES_TITLE} notes={TRUST_NOTES} />
 

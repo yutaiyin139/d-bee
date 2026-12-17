@@ -4,13 +4,9 @@ import { useDidShow, useLoad } from '@tarojs/taro'
 import {
   todayKey,
   getProfile,
-  insertMeals,
   listMealsByDate,
-  addWater,
   listWaterByDate,
-  addExercise,
   listExerciseByDate,
-  saveWeight,
   getHoneyBalance,
   getPhotoQuota,
   type MealEntry,
@@ -18,6 +14,7 @@ import {
   type ExerciseLog,
   type Profile,
 } from '../../lib/api'
+import { saveExerciseOrKeep, saveMealsOrKeep, saveWaterOrKeep, saveWeightOrKeep } from '../../lib/outboxQueue'
 import { exerciseKcal, guessMealType } from '../../lib/nutrition'
 import './checkin.scss'
 
@@ -97,7 +94,7 @@ export default function Checkin() {
     if (kcal > 5000) { setMsg('单条热量过高，请核对是否填错'); return }
     setMsg('')
     try {
-      await insertMeals([{
+      const kept = await saveMealsOrKeep([{
         log_date: today,
         // 🔴 原写死 'snack' → 早餐/午餐/晚餐都被记成「加餐」，餐次分布失真。
         //   改用 guessMealType() 按当前时间推断（与首页手动录入同口径）。
@@ -111,6 +108,7 @@ export default function Checkin() {
         fat_g: 0,
         source: 'manual',
       }])
+      if (kept === 'kept') { setMsg('已留在这台设备上，联网后自动上传。'); return }
       setFoodName(''); setFoodKcal('')
       await refresh()
     } catch (err) {
@@ -123,7 +121,8 @@ export default function Checkin() {
     if (ml <= 0) { setMsg('请输入饮水量'); return }
     setMsg('')
     try {
-      await addWater(today, ml)
+      const kept = await saveWaterOrKeep(today, ml)
+      if (kept === 'kept') { setMsg('已留在这台设备上，联网后自动上传。'); return }
       setWaterMl('')
       await refresh()
     } catch (err) {
@@ -136,7 +135,7 @@ export default function Checkin() {
     const minutes = Math.max(1, Math.round(Number(exMinutes) || 0))
     setMsg('')
     try {
-      await addExercise({
+      const kept = await saveExerciseOrKeep({
         log_date: today,
         name: exName.trim(),
         minutes,
@@ -145,6 +144,7 @@ export default function Checkin() {
         //   （按运动名 + 分钟 + 体重估算，见 lib/nutrition.ts）。
         calories: exerciseKcal(exName.trim(), minutes, profile?.current_weight_kg),
       })
+      if (kept === 'kept') { setMsg('已留在这台设备上，联网后自动上传。'); return }
       setExName(''); setExMinutes('')
       await refresh()
     } catch (err) {
@@ -157,7 +157,8 @@ export default function Checkin() {
     if (kg <= 0) { setMsg('请输入体重'); return }
     setMsg('')
     try {
-      await saveWeight(today, kg)
+      const kept = await saveWeightOrKeep(today, kg)
+      if (kept === 'kept') { setMsg('已留在这台设备上，联网后自动上传。'); return }
       setWeightKg('')
       await refresh()
     } catch (err) {

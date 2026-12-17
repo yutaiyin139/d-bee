@@ -9,6 +9,7 @@
  * analyzeProfile / satiety 等画像能力 mini 已由 lib/foodInsight.ts 承担，不重复引入。
  * 三个数据源是紧凑分节文本，运行时解析，避免上千条对象字面量拖慢解析。
  */
+import { foodMatchTier } from '@dbee/shared'
 import { CORE_ROWS } from './foodsDataCore'
 import { FRESH_ROWS } from './foodsDataFresh'
 import { DISH_ROWS } from './foodsDataDishes'
@@ -79,21 +80,16 @@ export const FOODS: FoodItem[] = [
 /** 按数据表中的出现顺序保留分类，浏览时更符合直觉 */
 export const FOOD_CATEGORIES: string[] = Array.from(new Set(FOODS.map((f) => f.category)))
 
-/** 检索食物：完全匹配 > 名称前缀 > 子串包含（与主端 searchFoods 同源） */
+/** 检索食物：完全匹配 > 名称或拼音首字母开头 > 包含（与主端 searchFoods 同源） */
 export function searchFoods(keyword: string, limit = 60): FoodItem[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return []
-  const exact: FoodItem[] = []
-  const prefix: FoodItem[] = []
-  const contains: FoodItem[] = []
-  for (const f of FOODS) {
-    const n = f.name.toLowerCase()
-    if (n === q) exact.push(f)
-    else if (n.startsWith(q)) prefix.push(f)
-    else if (n.includes(q)) contains.push(f)
-    if (exact.length > limit) break
-  }
-  return [...exact, ...prefix, ...contains].slice(0, limit)
+  return FOODS
+    .map((f) => ({ f, tier: foodMatchTier(f.name, q) }))
+    .filter((row) => row.tier < 9)
+    .sort((a, b) => a.tier - b.tier)
+    .slice(0, limit)
+    .map((row) => row.f)
 }
 
 /** 按分类浏览（与主端 listFoodsByCategory 同源） */

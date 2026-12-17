@@ -1,3 +1,4 @@
+import { foodMatchTier } from '@dbee/shared'
 import { CORE_ROWS } from './foodsDataCore'
 import { FRESH_ROWS } from './foodsDataFresh'
 import { DISH_ROWS } from './foodsDataDishes'
@@ -106,25 +107,19 @@ export function categoryOf(name: string): string {
 }
 
 /**
- * 检索食物：完全匹配 > 名称前缀 > 子串包含。
- * 名称里用全角括号写了别名（如「番茄（西红柿）」），因此用别名也能命中。
+ * 检索食物：完全匹配 > 名称或拼音首字母开头 > 包含。
+ * 名称里用全角括号写了别名（如「番茄（西红柿）」），因此用别名和首字母 xhs 也能命中。
+ * 近 30 天常吃的提前由 preferPersonalSearch 处理，这里只排库内名称。
  */
 export function searchFoods(keyword: string, limit = 60): FoodItem[] {
   const q = keyword.trim().toLowerCase()
   if (!q) return []
-
-  const exact: FoodItem[] = []
-  const prefix: FoodItem[] = []
-  const contains: FoodItem[] = []
-
-  for (const f of FOODS) {
-    const n = f.name.toLowerCase()
-    if (n === q) exact.push(f)
-    else if (n.startsWith(q)) prefix.push(f)
-    else if (n.includes(q)) contains.push(f)
-    if (exact.length > limit) break
-  }
-  return [...exact, ...prefix, ...contains].slice(0, limit)
+  return FOODS
+    .map((f) => ({ f, tier: foodMatchTier(f.name, q) }))
+    .filter((row) => row.tier < 9)
+    .sort((a, b) => a.tier - b.tier)
+    .slice(0, limit)
+    .map((row) => row.f)
 }
 
 /** 按分类浏览 */

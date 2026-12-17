@@ -80,25 +80,26 @@ describe('护栏 25-A · 文案数字必须来自 shared 常量（改常量即�
   })
 })
 
-describe('护栏 25-B · 端能力差异不得抹平（mini 无扫码 / 包装识别）', () => {
-  it('MINI_RECORDING_CAPS 两个能力均为 false', () => {
-    expect(MINI_RECORDING_CAPS.barcode === false && MINI_RECORDING_CAPS.packagedLabel === false).toBe(true)
+describe('护栏 25-B · 端能力差异不得抹平（mini 可扫码，不读包装营养表）', () => {
+  it('MINI_RECORDING_CAPS 只有扫码，没有包装营养表', () => {
+    expect(MINI_RECORDING_CAPS.barcode === true && MINI_RECORDING_CAPS.packagedLabel === false).toBe(true)
   })
 
   it('全能力端口文案与官网 QUOTA_RULES 前 4 条逐字一致', () => {
     expect(quotaNotes(FULL_RECORDING_CAPS).slice(0, 4).map((n) => n.text)).toEqual(OFFICIAL_QUOTA_TEXTS)
   })
 
-  it('mini 额度文案不含「条码扫码」', () => {
-    expect(quotaNotes(MINI_RECORDING_CAPS).some((n) => n.text.includes('条码扫码'))).toBe(false)
+  it('mini 额度文案写明条码扫码不占次数', () => {
+    expect(quotaNotes(MINI_RECORDING_CAPS).some((n) => n.text.includes('条码扫码'))).toBe(true)
   })
 
   it('mini 额度文案不含「包装营养表读取」', () => {
     expect(quotaNotes(MINI_RECORDING_CAPS).some((n) => n.text.includes('包装营养表读取'))).toBe(false)
   })
 
-  it('mini 免费兜底不承诺「扫码」', () => {
-    expect(quotaNotes(MINI_RECORDING_CAPS)[3].text.includes('扫码')).toBe(false)
+  it('mini 免费兜底写明扫码仍可用，且不写包装营养表', () => {
+    const text = quotaNotes(MINI_RECORDING_CAPS)[3].text
+    expect(text.includes('扫码') && !text.includes('包装营养表')).toBe(true)
   })
 
   it('mini 付费墙调用 quotaNotes 时传的是 MINI_RECORDING_CAPS', () => {

@@ -1,5 +1,6 @@
 import { Input, Text, View, Button } from '@tarojs/components'
-import { MEAL_EDIT_TYPES, type MealEditDraft, type MealEditSource, mealEditChangeGrams } from '@dbee/shared'
+import { MEAL_EDIT_TYPES, MEAL_PORTION_STEPS, type MealEditDraft, type MealEditSource, mealEditApplyPortion, mealEditChangeGrams } from '@dbee/shared'
+import { lookupFood } from '../lib/foods'
 
 const LABELS = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' }
 
@@ -18,6 +19,13 @@ export function MealEditForm({
   onSave: () => void
   onCancel: () => void
 }) {
+  const catalog = lookupFood(source.food_name)
+  const baseGrams = catalog && catalog.portionG > 0 ? catalog.portionG : Number(source.grams) || 0
+  const portionHint = catalog && catalog.portionG > 0
+    ? `1 份 ≈ ${catalog.portionG} 克（${catalog.portionLabel}）`
+    : baseGrams > 0
+      ? `按这次记录的 ${Math.round(baseGrams)} 克作为 1 份`
+      : ''
   return (
     <View className='meal-edit'>
       <Input value={draft.foodName} maxlength={60} onInput={(ev) => onChange({ ...draft, foodName: ev.detail.value })} />
@@ -40,6 +48,16 @@ export function MealEditForm({
         <Text>脂肪</Text>
         <Input type='digit' value={draft.fat} onInput={(ev) => onChange({ ...draft, nutritionTouched: true, fat: ev.detail.value.replace(/[^\d.]/g, '') })} />
       </View>
+      {baseGrams > 0 ? (
+        <View className='meal-portion'>
+          {MEAL_PORTION_STEPS.map((step) => (
+            <Button key={step.label} className='meal-portion-btn' onClick={() => onChange(mealEditApplyPortion(draft, source, step.factor, baseGrams))}>
+              {step.label}
+            </Button>
+          ))}
+        </View>
+      ) : null}
+      {portionHint ? <Text className='helper'>{portionHint}</Text> : null}
       <Text className='helper'>改克数时热量按比例变。直接改热量后，就按你填的数字保存。</Text>
       <View className='meal-edit-actions'>
         <Button className='btn-text' disabled={saving} onClick={onSave}>{saving ? '保存中…' : '保存'}</Button>

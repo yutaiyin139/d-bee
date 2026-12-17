@@ -29,7 +29,7 @@
  */
 import { cloud } from './cloud'
 import { bumpDataVersion } from '../state/dataVersion'
-import { FREE_DAILY_AI, BONUS_TTL_DAYS, SCAN_FEATURE, roundTo, computeHoneyBalance, planPersonalWrite, normalizeMyFoodRow, type Entitlement, type MealEditPatch, type PersonalFoodItem, type UserPlan, type MyFoodKind, type MyFoodRecord } from '@dbee/shared'
+import { FREE_DAILY_AI, BONUS_TTL_DAYS, SCAN_FEATURE, roundTo, computeHoneyBalance, planPersonalWrite, normalizeMyFoodRow, outboxColumnMissing, outboxDuplicate, type Entitlement, type MealEditPatch, type PersonalFoodItem, type UserPlan, type MyFoodKind, type MyFoodRecord } from '@dbee/shared'
 import { zh } from './errmsg'
 
 /* ── 类型（与主工程 src/types.ts 一致，这里精简内联）──────────────── */
@@ -301,6 +301,30 @@ export async function insertMeals(list: Omit<MealEntry, 'id'>[]): Promise<MealEn
   return rows<MealEntry>(data)
 }
 
+let mealClientKey = true
+let waterClientKey = true
+let exerciseClientKey = true
+
+export async function insertMealClient(row: Omit<MealEntry, 'id'>, clientKey: string): Promise<void> {
+  if (!mealClientKey) {
+    await insertMeals([row])
+    return
+  }
+  const { error } = await db('meal_entries').insert({ ...row, client_key: clientKey } as Row).select()
+  if (!error) {
+    bumpDataVersion()
+    return
+  }
+  const message = error.message || ''
+  if (outboxColumnMissing(message)) {
+    mealClientKey = false
+    await insertMeals([row])
+    return
+  }
+  if (outboxDuplicate(message)) return
+  throw new Error(zh(message, '保存饮食记录失败'))
+}
+
 export async function deleteMeal(id: number): Promise<'trash' | 'gone'> {
   const rpc = await callRpc('trash_meal_entry', { p_id: id })
   if (!rpc.error) {
@@ -517,6 +541,26 @@ export async function addWater(logDate: string, amountMl: number): Promise<Water
   return listWaterByDate(logDate)
 }
 
+export async function insertWaterClient(logDate: string, amountMl: number, clientKey: string): Promise<void> {
+  if (!waterClientKey) {
+    await addWater(logDate, amountMl)
+    return
+  }
+  const { error } = await db('water_logs').insert({ log_date: logDate, amount_ml: Math.round(amountMl), client_key: clientKey }).select()
+  if (!error) {
+    bumpDataVersion()
+    return
+  }
+  const message = error.message || ''
+  if (outboxColumnMissing(message)) {
+    waterClientKey = false
+    await addWater(logDate, amountMl)
+    return
+  }
+  if (outboxDuplicate(message)) return
+  throw new Error(`记录饮水失败：${message}`)
+}
+
 /** 撤销最近一杯水（删最后一条饮水记录） */
 export async function undoLastWater(logDate: string): Promise<void> {
   const list = await listWaterByDate(logDate)
@@ -554,6 +598,26 @@ export async function addExercise(log: Omit<ExerciseLog, 'id'>): Promise<Exercis
   if (error) throw new Error(`记录运动失败：${error.message ?? ''}`)
   bumpDataVersion()
   return listExerciseByDate(log.log_date)
+}
+
+export async function insertExerciseClient(log: Omit<ExerciseLog, 'id'>, clientKey: string): Promise<void> {
+  if (!exerciseClientKey) {
+    await addExercise(log)
+    return
+  }
+  const { error } = await db('exercise_logs').insert({ ...log, client_key: clientKey } as Row).select()
+  if (!error) {
+    bumpDataVersion()
+    return
+  }
+  const message = error.message || ''
+  if (outboxColumnMissing(message)) {
+    exerciseClientKey = false
+    await addExercise(log)
+    return
+  }
+  if (outboxDuplicate(message)) return
+  throw new Error(`记录运动失败：${message}`)
 }
 
 export async function deleteExercise(id: number, logDate: string): Promise<ExerciseLog[]> {

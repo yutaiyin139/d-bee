@@ -1,7 +1,7 @@
 import { IconCrown } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import { MiniOrderGuide } from '../components/MiniOrderGuide'
-import { FREE_ITEMS, PRO_ITEMS } from '../content/membership'
+import { FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS } from '../content/membership'
 import { TransparencyNotes } from '../components/TransparencyNotes'
 import { FULL_RECORDING_CAPS, PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, quotaNotes } from '../lib/entitlement'
 
@@ -59,6 +59,11 @@ export function PricingSheet({ onClose }: { onClose: () => void }) {
         ))}
       </div>
 
+      <div className="pay-lead">
+        {PAYWALL_LEAD.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
       <div className="pay-card pay-card-pro" style={{ marginTop: 16 }}>
         <div className="pay-badge">
           <IconCrown color="#6b4a08" size={16} />

@@ -95,6 +95,27 @@ export function mealEditDraftFrom(entry: MealEditSource): MealEditDraft {
   }
 }
 
+export const MEAL_PORTION_STEPS = [
+  { factor: 0.5, label: '半份' },
+  { factor: 1, label: '一份' },
+  { factor: 1.5, label: '一份半' },
+  { factor: 2, label: '两份' },
+] as const
+
+/** 1 份的克数乘档位。没有基准克数时返回 0，调用方不显示按钮。 */
+export function mealPortionGrams(baseGrams: number, factor: number): number {
+  const base = Number(baseGrams)
+  if (!(base > 0) || !(factor > 0)) return 0
+  return Math.min(MEAL_GRAMS_MAX, Math.max(1, Math.round(base * factor)))
+}
+
+/** 按份改克数，并按原记录比例重算热量。已经手改过的热量会回到按克数计算。 */
+export function mealEditApplyPortion(draft: MealEditDraft, source: MealEditSource, factor: number, baseGrams: number): MealEditDraft {
+  const grams = mealPortionGrams(baseGrams, factor)
+  if (!grams) return draft
+  return mealEditChangeGrams({ ...draft, nutritionTouched: false }, String(grams), source)
+}
+
 export function mealEditChangeGrams(draft: MealEditDraft, grams: string, source: MealEditSource): MealEditDraft {
   if (draft.nutritionTouched) return { ...draft, grams }
   const g = Number(grams)

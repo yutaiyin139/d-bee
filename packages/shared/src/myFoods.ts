@@ -178,7 +178,7 @@ export const MY_FOOD_LABEL_COVER_CHANGE = '更换图片'
 export const MY_FOOD_LABEL_NAME = '套餐名称'
 export const MY_FOOD_PH_NAME = '输入套餐名称'
 export const MY_FOOD_LABEL_PUBLIC = '是否公开'
-export const MY_FOOD_PUBLIC_HINT = '公开广场即将上线，当前仅保存你的选择，不会展示给其他人'
+export const MY_FOOD_PUBLIC_HINT = '仅自己可见，不会展示给其他人'
 export const MY_FOOD_LABEL_COMBO_ITEMS = '套餐食物'
 export const MY_FOOD_LABEL_COMBO_NOTE = '套餐说明'
 export const MY_FOOD_PH_COMBO_NOTE = '介绍一下制作方法或小贴士吧…'
@@ -569,6 +569,122 @@ export function favoriteLine(p: FavoritePayload): string {
 
 export function packagedLine(barcode: string): string {
   return `条形码 ${barcode}`
+}
+
+export type OwnedBarcodeVia = 'mine' | 'library'
+
+export type OwnedBarcodeHit =
+  | { status: 'found'; draft: MyMealDraft; via: OwnedBarcodeVia; message: string }
+  | { status: 'name_only'; name: string; message: string }
+  | { status: 'not_found'; message: string }
+
+function sameFoodName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+function newestNamed(foods: readonly MyFoodRecord[], kind: MyFoodKind, name: string): MyFoodRecord | undefined {
+  return foods
+    .filter((row) => row.kind === kind && sameFoodName(row.name, name))
+    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0]
+}
+
+function catalogMeal(name: string, food: FoodPer100): MyMealDraft {
+  const grams = Math.max(1, Math.round(food.portionG || 100))
+  const ratio = grams / 100
+  return {
+    food_name: name.trim(),
+    quantity_text: `${grams} ${MY_FOOD_LABEL_GRAMS}`,
+    grams,
+    calories: roundTo(food.kcal * ratio, 0),
+    protein_g: roundTo(food.protein * ratio, 2),
+    carb_g: roundTo(food.carb * ratio, 2),
+    fat_g: roundTo(food.fat * ratio, 2),
+    sodium_mg: food.sodium == null ? null : roundTo(food.sodium * ratio, 0),
+    fiber_g: food.fiber == null ? null : roundTo(food.fiber * ratio, 2),
+  }
+}
+
+/**
+ * 小程序扫码只认本机已经有的数字：你的食物同名条目，或食物库里完全同名的一条。
+ * 食物库没有条码列。查不到、或只有包装照片没有数字时，不生成 0 千卡记录。
+ */
+export function lookupOwnedBarcode(
+  raw: string,
+  foods: readonly MyFoodRecord[],
+  catalog: readonly FoodPer100[],
+): OwnedBarcodeHit {
+  const code = raw.replace(/\D/g, '')
+  if (code.length < 8 || code.length > 14) {
+    return { status: 'not_found', message: '没有识别到条码。' }
+  }
+  const packed = foods
+    .filter((row) => row.kind === 'packaged' && asPackagedPayload(row.payload).barcode.replace(/\D/g, '') === code)
+    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0]
+  if (!packed) {
+    return {
+      status: 'not_found',
+      message: `条码 ${code} 还没有收录。食物库按菜名收录，没有这条码；你的食物里也没有。这次不会按 0 千卡记上。`,
+    }
+  }
+  const custom = newestNamed(foods, 'custom', packed.name)
+  if (custom) {
+    const draft = customFoodToMeal(packed.name, asCustomFoodPayload(custom.payload))
+    return {
+      status: 'found',
+      via: 'mine',
+      draft,
+      message: `已加入「${draft.food_name}」。营养来自你保存的同名食物，请核对份量。`,
+    }
+  }
+  const favorite = newestNamed(foods, 'favorite', packed.name)
+  if (favorite) {
+    const draft = favoriteToMeal(packed.name, asFavoritePayload(favorite.payload))
+    return {
+      status: 'found',
+      via: 'mine',
+      draft,
+      message: `已加入「${draft.food_name}」。营养来自你保存的同名食物，请核对份量。`,
+    }
+  }
+  const dish = newestNamed(foods, 'dish', packed.name)
+  if (dish) {
+    const parts = dishToMeals(asDishPayload(dish.payload))
+    if (parts.length > 0) {
+      const grams = parts.reduce((sum, row) => sum + row.grams, 0)
+      const draft: MyMealDraft = {
+        food_name: packed.name.trim(),
+        quantity_text: `${grams} ${MY_FOOD_LABEL_GRAMS}`,
+        grams,
+        calories: roundTo(parts.reduce((sum, row) => sum + row.calories, 0), 0),
+        protein_g: roundTo(parts.reduce((sum, row) => sum + row.protein_g, 0), 2),
+        carb_g: roundTo(parts.reduce((sum, row) => sum + row.carb_g, 0), 2),
+        fat_g: roundTo(parts.reduce((sum, row) => sum + row.fat_g, 0), 2),
+        sodium_mg: null,
+        fiber_g: null,
+      }
+      return {
+        status: 'found',
+        via: 'mine',
+        draft,
+        message: `已加入「${draft.food_name}」。营养来自你保存的同名菜肴，请核对份量。`,
+      }
+    }
+  }
+  const library = catalog.find((food) => sameFoodName(food.name, packed.name))
+  if (library && library.kcal > 0) {
+    const draft = catalogMeal(packed.name, library)
+    return {
+      status: 'found',
+      via: 'library',
+      draft,
+      message: `已加入「${draft.food_name}」。营养按食物库同名条目，不是这包食品的检测值，请核对份量。`,
+    }
+  }
+  return {
+    status: 'name_only',
+    name: packed.name.trim(),
+    message: `找到了你上传的「${packed.name.trim()}」，还没有可计算的营养数字。这次不会按 0 千卡记上。`,
+  }
 }
 
 /** 套餐食材克数改写：就地重算该条的热量与三大营养素（按原每克密度等比缩放） */

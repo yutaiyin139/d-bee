@@ -104,3 +104,63 @@ export function buildWeekCard(input: {
     sentence,
   }
 }
+
+export type CalendarWeekKind = 'this' | 'last'
+
+function isoWeekday(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, (m || 1) - 1, d || 1)).getUTCDay()
+}
+
+/** 周日看本周（周一到今天），周一看上周（周一到周日）。其他日子不显示。 */
+export function calendarWeekKind(iso: string): CalendarWeekKind | null {
+  const day = isoWeekday(iso)
+  if (day === 0) return 'this'
+  if (day === 1) return 'last'
+  return null
+}
+
+export function calendarWeekRange(today: string, kind: CalendarWeekKind): { start: string; end: string; title: string } {
+  if (kind === 'this') return { start: shiftIso(today, -6), end: today, title: '本周' }
+  return { start: shiftIso(today, -7), end: shiftIso(today, -1), title: '上周' }
+}
+
+export interface CalendarWeekMeal {
+  log_date: string
+  meal_type?: string
+  calories: number
+}
+
+export function summarizeCalendarWeek(
+  meals: CalendarWeekMeal[],
+  start: string,
+  end: string,
+): { loggedDays: number; avgKcal: number; breakfastDays: number } | null {
+  const byDate = new Map<string, { kcal: number; breakfast: boolean }>()
+  for (const meal of meals) {
+    if (meal.log_date < start || meal.log_date > end) continue
+    const row = byDate.get(meal.log_date) ?? { kcal: 0, breakfast: false }
+    row.kcal += Number(meal.calories) || 0
+    if (meal.meal_type === 'breakfast') row.breakfast = true
+    byDate.set(meal.log_date, row)
+  }
+  if (byDate.size === 0) return null
+  let total = 0
+  let breakfastDays = 0
+  for (const row of byDate.values()) {
+    total += row.kcal
+    if (row.breakfast) breakfastDays += 1
+  }
+  return {
+    loggedDays: byDate.size,
+    avgKcal: Math.round(total / byDate.size),
+    breakfastDays,
+  }
+}
+
+export function calendarWeekSentence(
+  title: string,
+  summary: { loggedDays: number; avgKcal: number; breakfastDays: number },
+): string {
+  return `${title}记录 ${summary.loggedDays} 天，平均 ${summary.avgKcal} 千卡，早餐完成 ${summary.breakfastDays} 天。`
+}

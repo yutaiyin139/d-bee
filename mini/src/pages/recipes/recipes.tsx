@@ -13,10 +13,11 @@ import { useEffect, useState } from 'react'
 import { View, Text, Button, Input } from '@tarojs/components'
 import Taro, { useShareAppMessage } from '@tarojs/taro'
 import {
-  listRecipes, deleteRecipe, insertMeals,
+  listRecipes, deleteRecipe,
   type Recipe,
 } from '../../lib/api'
 import { checkStatBadges } from '../../lib/badgeCheck'
+import { saveMealsOrKeep } from '../../lib/outboxQueue'
 import { todayKey, guessMealType } from '../../lib/nutrition'
 import './recipes.scss'
 
@@ -57,7 +58,7 @@ export default function RecipesPage() {
     setBusyId(r.id ?? null)
     try {
       const mealType = guessMealType()
-      await insertMeals(r.items.map((it) => ({
+      await saveMealsOrKeep(r.items.map((it) => ({
         log_date: todayKey(),
         meal_type: mealType,
         food_name: it.food_name,

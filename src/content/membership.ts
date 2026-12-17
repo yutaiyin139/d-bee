@@ -4,8 +4,11 @@ import {
   FREE_HONEY_PRO_ITEM,
   FREE_NO_ADS_ITEM,
   FREE_REPORT_DAYS,
+  PAYWALL_LEAD,
   PRO_REPORT_DAYS,
 } from '../lib/entitlement'
+
+export { PAYWALL_LEAD }
 
 /**
  * 会员权益清单（免费版 / Pro·终身）的**唯一文案真源**（2026-11-08 抽出）。
@@ -54,11 +57,8 @@ export const PRO_ITEMS = [
 //   宏量数字在免费报告里已展示。写进 Pro 清单 = 卖空头支票（广告法风险）。
 //   引导期那一次计划仍是免费入门，不在本清单重复承诺。
 
-// 🔴 阶段 0（2026-11-09）跨端差异登记：**不要顺手抹平**。
-//   `mini/src/pages/paywall/paywall.tsx` 的 FREE_ITEMS 刻意比本文件少 1 条：
-//     · 「扫条码不限次数永久免费」—— mini LogSheet 无 barcode 模式，且 Open Food Facts
-//       需另加 request 合法域名；写上即构成宣传与功能不符。
-//   这是**真实端能力差异**，不是免费/订阅权益逻辑分叉；待 mini 补齐功能后同步恢复。
+// 🔴 扫条码这条两端都写：小程序扫的是「我的食物」和食物库同名条目，不连外部商品库，
+//   不消耗拍照次数。包装营养表读取仍是端能力差异，只有网页和其他端有，不写进小程序额度文案。
 //   📌 2026-11-15：PRO_ITEMS 曾有第 2 条差异（末条「+ 数据导出」，因 mini 导出占位），
 //      现已实装（mini/src/lib/share.ts 的 isExportAvailable=true），两端 PRO_ITEMS 逐字一致。
 //   护栏 19（tools/release-readiness.test.ts）把差异钉成精确快照：FREE 多一条/PRO 有差异都会红。

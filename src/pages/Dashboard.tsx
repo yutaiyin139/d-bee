@@ -7,11 +7,8 @@ import { SiteFooter } from '../components/SiteFooter'
 import { WeekStrip } from '../components/WeekStrip'
 import { SITE, type DocId } from '../content/legal'
 import {
-  addExercise,
-  addWater,
   deleteExercise,
   deleteMeal,
-  insertMeals,
   listMealTrash,
   rememberCorrectedFood,
   restoreMeal,
@@ -20,6 +17,9 @@ import {
   listExerciseByDate,
   listLoggedMeals,
   listMealsByDate,
+  listRecentMeals,
+  listRecipes,
+  listReportMeals,
   listWaterByDate,
   refundCheckinExercise,
   refundCheckinHoney,
@@ -34,7 +34,7 @@ import { AiConsent } from '../components/AiConsent'
 import { AiLabel } from '../components/AiLabel'
 import { grantAiConsent, hasAiConsent } from '../lib/aiConsent'
 import { STREAK_BADGES } from '../lib/badge'
-import { HEALTH_SYNC_INTERVAL_MS, HONEY_PRICE, MEAL_PAYWALL_REASON, PRICE_PRO_MONTHLY, PRICE_PRO_YEARLY, freePhotoQuotaLine, proDaysLeft } from '../lib/entitlement'
+import { HEALTH_SYNC_INTERVAL_MS, HONEY_PRICE, MEAL_PAYWALL_REASON, freePhotoQuotaLine, proDaysLeft } from '../lib/entitlement'
 import { categoryOf } from '../lib/foods'
 import { LEVEL_LABELS, levelOfScore, nextMealAdvice, summarizeEntries } from '../lib/foodInsight'
 import type { DietFood, DietPlanRun } from '@dbee/shared'
@@ -49,11 +49,12 @@ import { shareImage } from '../lib/share'
 import { computeStreak, MILESTONES } from '../lib/streak'
 import { MINUTES_LIMIT, checkNumber, clampNumeric, sanitizeNumeric } from '../lib/validate'
 import { MealEditForm } from '../components/MealEditForm'
-import { correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, HEALTH_CONNECT_FAILED_MSG, type MealEditDraft } from '@dbee/shared'
+import { calendarWeekKind, calendarWeekRange, calendarWeekSentence, correctionShouldRemember, manualCopyFrom, mealEditDraftFrom, mealEditPatch, mealSourceLabel, mealSourceNote, personalItemFromMeal, sameAsYesterdayRows, streakHoneyDue, summarizeCalendarWeek, pendingExercise, pendingMeals, pendingWaterMl, markOutboxReminded, staleOutboxNote, OUTBOX_PENDING_LABEL, SAME_AS_YESTERDAY, TRASH_HINT, CHECKIN_RESTORE_NOTE, HEALTH_CONNECT_FAILED_MSG, dayMineralLine, memberExpiryNote, personalFoodsFromRecipes, rankDinnerFoods, suggestDinner, DINNER_CONFIRM, DINNER_TITLE, type DinnerFood, type MealEditDraft, type OutboxItem } from '@dbee/shared'
+import { flushOutbox, readOutbox, removeOutbox, replaceOutbox, saveExerciseOrKeep, saveMealsOrKeep, saveWaterOrKeep } from '../lib/outboxQueue'
 import { fmtNum } from '../lib/numfmt'
 import { usePlan } from '../state/plan'
 import { MEAL_LABELS, MEAL_ORDER } from '../types'
-import type { ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog } from '../types'
+import type { DetectedFood, ExerciseLog, MealEntry, MealSlim, MealType, Profile, WaterLog } from '../types'
 import { TodayPlanCard } from '../components/TodayPlanCard'
 import { fetchActiveDietRun, fetchDietCatalog } from '../lib/dietPlanRemote'
 import { CoachSheet } from './CoachSheet'
@@ -65,6 +66,7 @@ interface DashboardProps {
   profile: Profile
   onOpenLegal: (id: DocId) => void
   onOpenPlan?: (dayIndex: number) => void
+  onOpenReport?: () => void
 }
 
 // 配色对应参考稿：蛋白质绿、碳水橙、脂肪黄
@@ -115,10 +117,12 @@ function healthSyncView(
   }
 }
 
-export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) {
+export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: DashboardProps) {
   const { pro, lifetime, entitlement, aiRemaining, openPaywall, grantStreakBonus } = usePlan()
   const [logDate, setLogDate] = useState(todayKey())
   const [entries, setEntries] = useState<MealEntry[]>([])
+  const [outbox, setOutbox] = useState<OutboxItem[]>([])
+  const [staleNote, setStaleNote] = useState<string | null>(null)
   const [yesterdayEntries, setYesterdayEntries] = useState<MealEntry[]>([])
   const [trashNote, setTrashNote] = useState('')
   const [trashOpen, setTrashOpen] = useState(false)
@@ -129,6 +133,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [sheetMeal, setSheetMeal] = useState<MealType | null>(null)
+  const [dinnerSeed, setDinnerSeed] = useState<DetectedFood[] | null>(null)
   const [dietFoods, setDietFoods] = useState<DietFood[]>([])
   const [dietRun, setDietRun] = useState<DietPlanRun | null>(null)
   const [coachOpen, setCoachOpen] = useState(false)
@@ -352,6 +357,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     setLoading(true)
     setError('')
     try {
+      await flushOutbox()
       const [m, w, x, recent, yesterday] = await Promise.all([
         listMealsByDate(logDate),
         listWaterByDate(logDate),
@@ -370,17 +376,42 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     } catch (e) {
       setError(errText(e, '加载失败'))
     } finally {
+      setOutbox(await readOutbox())
       setLoading(false)
     }
   }, [logDate, today])
 
   useEffect(() => {
     void load()
+    const onOnline = () => { void load() }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
   }, [load])
+
+  const shownMeals = useMemo(() => {
+    const pending = pendingMeals(outbox, logDate).map((item) => ({
+      pendingKey: item.clientKey,
+      log_date: item.logDate,
+      meal_type: item.mealType as MealType,
+      food_name: item.foodName,
+      quantity_text: item.quantityText,
+      grams: item.grams,
+      calories: item.calories,
+      protein_g: item.proteinG,
+      carb_g: item.carbG,
+      fat_g: item.fatG,
+      sodium_mg: item.sodiumMg,
+      fiber_g: item.fiberG,
+      added_sugar_g: item.addedSugarG,
+      source: (item.source || 'manual') as MealEntry['source'],
+      ai_note: item.aiNote,
+    }))
+    return [...entries, ...pending]
+  }, [entries, outbox, logDate])
 
   const totals = useMemo(
     () =>
-      entries.reduce(
+      shownMeals.reduce(
         (acc, e) => {
           acc.kcal += Number(e.calories) || 0
           acc.p += Number(e.protein_g) || 0
@@ -393,11 +424,23 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
         },
         { kcal: 0, p: 0, c: 0, f: 0, na: 0, fb: 0, as: 0 },
       ),
-    [entries],
+    [shownMeals],
   )
 
-  const waterMl = useMemo(() => water.reduce((s, w) => s + (Number(w.amount_ml) || 0), 0), [water])
-  const burnKcal = useMemo(() => exercise.reduce((s, x) => s + (Number(x.calories) || 0), 0), [exercise])
+  const serverWaterMl = useMemo(() => water.reduce((s, w) => s + (Number(w.amount_ml) || 0), 0), [water])
+  const waterMl = serverWaterMl + pendingWaterMl(outbox, logDate)
+  const shownExercise = useMemo(() => [
+    ...exercise.map((item) => ({ ...item, pendingKey: undefined as string | undefined })),
+    ...pendingExercise(outbox, logDate).map((item) => ({
+      id: undefined as number | undefined,
+      pendingKey: item.clientKey,
+      log_date: item.logDate,
+      name: item.name,
+      minutes: item.minutes,
+      calories: item.calories,
+    })),
+  ], [exercise, outbox, logDate])
+  const burnKcal = useMemo(() => shownExercise.reduce((s, x) => s + (Number(x.calories) || 0), 0), [shownExercise])
 
   // 健康数据源 = 手动运动的有效补充，不是替代：
   //   - 拿得到健康数据（活动能量或步数 > 0）→ 参与计算
@@ -416,6 +459,91 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   const remain = Math.round(target.calories - netKcal)
   const over = remain < 0
   const isToday = logDate === today
+  const lunchLogged = isToday && shownMeals.some((meal) => meal.meal_type === 'lunch')
+  const dinnerLogged = isToday && shownMeals.some((meal) => meal.meal_type === 'dinner')
+  const [dinnerFoods, setDinnerFoods] = useState<DinnerFood[]>([])
+  useEffect(() => {
+    if (!lunchLogged || dinnerLogged) return
+    let alive = true
+    void Promise.all([
+      listRecentMeals(30, 200).catch(() => [] as MealEntry[]),
+      listRecipes().catch(() => []),
+    ]).then(([meals, recipes]) => {
+      if (!alive) return
+      const personal = personalFoodsFromRecipes(recipes).map((item) => ({
+        name: item.food_name,
+        grams: item.grams,
+        calories: item.calories,
+        protein_g: item.protein_g,
+        carb_g: item.carb_g,
+        fat_g: item.fat_g,
+        sodium_mg: item.sodium_mg,
+        fiber_g: item.fiber_g,
+      }))
+      const recent = meals.map((item) => ({
+        name: item.food_name,
+        grams: Number(item.grams) || 0,
+        calories: Number(item.calories) || 0,
+        protein_g: Number(item.protein_g) || 0,
+        carb_g: Number(item.carb_g) || 0,
+        fat_g: Number(item.fat_g) || 0,
+        sodium_mg: item.sodium_mg,
+        fiber_g: item.fiber_g,
+      }))
+      setDinnerFoods(rankDinnerFoods(personal, recent))
+    })
+    return () => { alive = false }
+  }, [lunchLogged, dinnerLogged])
+  const dinner = useMemo(
+    () => suggestDinner(remain, lunchLogged, dinnerLogged, dinnerFoods),
+    [remain, lunchLogged, dinnerLogged, dinnerFoods],
+  )
+  const mineralLine = isToday
+    ? dayMineralLine(shownMeals.map((meal) => ({
+      calories: Number(meal.calories) || 0,
+      sodium_mg: meal.sodium_mg,
+      fiber_g: meal.fiber_g,
+    })))
+    : null
+
+  function openMeal(meal: MealType, seed?: DinnerFood[]) {
+    setDinnerSeed(seed && seed.length ? seed.map((food) => ({
+      food_name: food.name,
+      quantity_text: `${Math.round(food.grams)} 克`,
+      grams: Math.round(food.grams),
+      calories: Math.round(food.calories),
+      protein_g: food.protein_g,
+      carb_g: food.carb_g,
+      fat_g: food.fat_g,
+      sodium_mg: food.sodium_mg == null ? undefined : food.sodium_mg,
+      fiber_g: food.fiber_g == null ? undefined : food.fiber_g,
+      note: '按今天剩下的热量',
+    })) : null)
+    setSheetMeal(meal)
+  }
+  const [sourceNoteId, setSourceNoteId] = useState<number | null>(null)
+  const [weekSentence, setWeekSentence] = useState<string | null>(null)
+  const weekKind = isToday ? calendarWeekKind(logDate) : null
+  useEffect(() => {
+    if (!weekKind) {
+      setWeekSentence(null)
+      return
+    }
+    const range = calendarWeekRange(logDate, weekKind)
+    let alive = true
+    void listReportMeals(range.start, range.end)
+      .then((meals) => {
+        if (!alive) return
+        const summary = summarizeCalendarWeek(meals, range.start, range.end)
+        setWeekSentence(summary ? calendarWeekSentence(range.title, summary) : null)
+      })
+      .catch(() => {
+        if (alive) setWeekSentence(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [logDate, weekKind])
 
   const streak = useMemo(() => computeStreak(loggedDates, today), [loggedDates, today])
 
@@ -433,7 +561,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     if (!isToday || loading) return
     const d = dailyCheckinHoney({
       mealCount: entries.length,
-      waterMl,
+      waterMl: serverWaterMl,
       waterTargetMl: waterTarget,
       exerciseCount: exercise.length,
     })
@@ -441,7 +569,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     if (d.meal > 0) void grantHoney('checkin_meal', date, CHECKIN_MEAL)
     if (d.water > 0) void grantHoney('checkin_water', date, CHECKIN_WATER)
     if (d.exercise > 0) void grantHoney('checkin_exercise', date, CHECKIN_EXERCISE)
-  }, [isToday, loading, entries.length, waterMl, waterTarget, exercise.length, today])
+  }, [isToday, loading, entries.length, serverWaterMl, waterTarget, exercise.length, today])
 
   // 当前连续段里每一档都发一次。键是「档位 + 该档那天」，补记跳档时把漏掉的档补上。
   useEffect(() => {
@@ -460,14 +588,23 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     if (entries.length > 0) void settleInviteCheckin()
   }, [isToday, loading, profile.invited_by, entries.length])
 
+  useEffect(() => {
+    const note = staleOutboxNote(outbox, Date.now())
+    setStaleNote(note)
+    if (!note) return
+    const next = markOutboxReminded(outbox, Date.now())
+    setOutbox(next)
+    void replaceOutbox(next)
+  }, [outbox])
+
   const byMeal = useMemo(() => {
-    const map: Record<MealType, MealEntry[]> = { breakfast: [], lunch: [], dinner: [], snack: [] }
-    for (const e of entries) {
+    const map: Record<MealType, Array<MealEntry & { pendingKey?: string }>> = { breakfast: [], lunch: [], dinner: [], snack: [] }
+    for (const e of shownMeals) {
       const k = (e.meal_type in map ? e.meal_type : 'snack') as MealType
       map[k].push(e)
     }
     return map
-  }, [entries])
+  }, [shownMeals])
 
   const planAdvice = useMemo(() => {
     if (!profile.plan_summary) return []
@@ -619,7 +756,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
     setCopyingMeal(meal)
     setError('')
     try {
-      await insertMeals(rows.map((row) => manualCopyFrom(row, logDate, meal)))
+      await saveMealsOrKeep(rows.map((row) => manualCopyFrom(row, logDate, meal)))
       await load()
     } catch (e) {
       setError(errText(e, '复记失败'))
@@ -661,7 +798,12 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   async function handleWater(ml: number) {
     setError('')
     try {
-      setWater(await addWater(logDate, ml))
+      const kept = await saveWaterOrKeep(logDate, ml)
+      if (kept === 'kept') {
+        setOutbox(await readOutbox())
+        return
+      }
+      setWater(await listWaterByDate(logDate))
     } catch (e) {
       setError(errText(e, '记录饮水失败'))
     }
@@ -670,6 +812,11 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   async function handleWaterUndo() {
     setError('')
     try {
+      const pending = outbox.filter((row) => row.kind === 'water' && row.logDate === logDate)
+      if (pending.length > 0) {
+        setOutbox(await removeOutbox(pending[pending.length - 1].clientKey))
+        return
+      }
       await undoLastWater(logDate)
       setWater(await listWaterByDate(logDate))
       // 撤销后若当日饮水不再达标，收回 checkin_water 积分（防刷）
@@ -695,16 +842,25 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
   async function handleAddExercise() {
     setError('')
     try {
-      setExercise(await addExercise({ log_date: logDate, name: exName, minutes: exMinutesNum, calories: exPreview }))
+      const kept = await saveExerciseOrKeep({ log_date: logDate, name: exName, minutes: exMinutesNum, calories: exPreview })
+      if (kept === 'kept') {
+        setOutbox(await readOutbox())
+        return
+      }
+      setExercise(await listExerciseByDate(logDate))
     } catch (e) {
       setError(errText(e, '记录运动失败'))
     }
   }
 
-  async function handleDelExercise(id?: number) {
-    if (!id) return
+  async function handleDelExercise(id?: number, pendingKey?: string) {
     setError('')
     try {
+      if (pendingKey) {
+        setOutbox(await removeOutbox(pendingKey))
+        return
+      }
+      if (!id) return
       setExercise(await deleteExercise(id, logDate))
       // 删除后若当日已无运动记录，收回 checkin_exercise 积分（防刷）
       if (logDate === today) void refundCheckinExercise(logDate)
@@ -811,6 +967,27 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
 
   const checkinDone = entries.length > 0
 
+  // 今日卡只指出还没做的下一件，按钮走现有的记一餐 / 记饮水 / 步数区。
+  // 网页没有健康同步，不提示步数；手机壳能连健康数据时才出现「同步步数」。
+  const nextAction: { label: string; run: () => void } | null = !isToday || loading
+    ? null
+    : shownMeals.length === 0
+      ? { label: '记一餐', run: () => openMeal(guessMealType()) }
+      : waterMl < waterTarget
+        ? {
+            label: waterMl > 0 ? '再记一杯' : '记一杯水',
+            run: () => {
+              void handleWater(250)
+              document.getElementById('dash-water')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            },
+          }
+        : healthConnectable && shownExercise.length === 0 && !hasHealthData
+          ? {
+              label: '同步步数',
+              run: () => document.getElementById('dash-move')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+            }
+          : null
+
   return (
     <div className="page page-with-fab">
       <div className="page-top" />
@@ -849,6 +1026,8 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
       />
 
       {error && <div className="notice err">{error}</div>}
+      {outbox.length > 0 && <div className="notice">有 {outbox.length} 条待上传，联网后会自动再试。</div>}
+      {staleNote && <div className="notice">{staleNote}</div>}
 
       {/* 热量卡：已摄入 / 环形剩余 / 已消耗 + 三大营养素（参考自律茄子） */}
       <div className="ring-card">
@@ -1005,6 +1184,20 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
         <span className="as-tag">卡路里追踪</span>
         <span className="as-text">{advice.text}</span>
       </div>
+      {mineralLine ? <div className="helper mineral-line">{mineralLine}</div> : null}
+      {dinner.status === 'note' ? (
+        <div className="card dinner-card">
+          <div className="wk-title">{DINNER_TITLE}</div>
+          <p>{dinner.message}</p>
+        </div>
+      ) : null}
+      {dinner.status === 'plate' ? (
+        <div className="card dinner-card">
+          <div className="wk-title">{dinner.title}</div>
+          <p>{dinner.items.map((food) => `${food.name} ${Math.round(food.grams)} 克`).join('、')}</p>
+          <button type="button" className="streak-next" onClick={() => openMeal('dinner', dinner.items)}>{DINNER_CONFIRM}</button>
+        </div>
+      ) : null}
 
       {/* 卡路里追踪：近 7 天热量迷你趋势。近 7 天报告在报告页查看。 */}
       <div className="card card-tight mini-trend">
@@ -1053,6 +1246,11 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
           {streak.current > 0 && MILESTONES.includes(streak.current) && (
             <div className="streak-hit">🎉 达成 {streak.current} 天里程碑！</div>
           )}
+          {nextAction && (
+            <button type="button" className="streak-next" onClick={nextAction.run}>
+              {nextAction.label}
+            </button>
+          )}
         </div>
         {checkinDone && (
           <button className="btn-text" style={{ alignSelf: 'flex-start', color: 'var(--honey-dark)', fontSize: 13 }} disabled={sharingCard} onClick={() => void handleShareCheckin()}>
@@ -1063,9 +1261,15 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
       {shareCardMsg && (
         <div className="notice" style={{ marginBottom: 12, fontSize: 13 }}>{shareCardMsg}</div>
       )}
+      {weekSentence && (
+        <button type="button" className="week-summary" onClick={() => onOpenReport?.()}>
+          <span>{weekSentence}</span>
+          <span className="week-summary-link">查看 7 天报告</span>
+        </button>
+      )}
 
       {/* 饮水 */}
-      <div className="card">
+      <div className="card" id="dash-water">
         <div className="water-head">
           <div className="water-title">
             <IconWater color="var(--blue)" size={18} />
@@ -1081,7 +1285,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="chip water-chip" onClick={() => void handleWater(250)}>+250 ml</button>
           <button className="chip water-chip" onClick={() => void handleWater(500)}>+500 ml</button>
-          {water.length > 0 && (
+          {(water.length > 0 || pendingWaterMl(outbox, logDate) > 0) && (
             <button className="btn-text" style={{ marginLeft: 'auto', color: 'var(--ink-3)' }} onClick={handleWaterUndo}>
               撤销一杯
             </button>
@@ -1090,7 +1294,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
       </div>
 
       {/* 运动 */}
-      <div className="card">
+      <div className="card" id="dash-move">
         <div className="water-head">
           <div className="water-title">
             <IconRun color="var(--green)" size={18} />
@@ -1245,13 +1449,13 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
           </div>
         )}
 
-        {exercise.length > 0 && (
+        {shownExercise.length > 0 && (
           <div style={{ margin: '4px 0 10px' }}>
-            {exercise.map((x) => (
-              <div key={x.id} className="ex-row">
-                <span className="ex-name">{x.name} {x.minutes} 分钟</span>
+            {shownExercise.map((x) => (
+              <div key={x.pendingKey ?? x.id} className="ex-row">
+                <span className="ex-name">{x.name} {x.minutes} 分钟{x.pendingKey ? ` · ${OUTBOX_PENDING_LABEL}` : ''}</span>
                 <span className="ex-kcal">{Math.round(Number(x.calories))} kcal</span>
-                <button className="entry-del" onClick={() => void handleDelExercise(x.id)} aria-label="删除">×</button>
+                <button className="entry-del" onClick={() => void handleDelExercise(x.id, x.pendingKey)} aria-label="删除">×</button>
               </div>
             ))}
           </div>
@@ -1354,7 +1558,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
                       {copyingMeal === m ? '记入中' : SAME_AS_YESTERDAY}
                     </button>
                   ) : null}
-                  <button className="meal-add" onClick={() => setSheetMeal(m)} aria-label={`添加${MEAL_LABELS[m]}`}>
+                  <button className="meal-add" onClick={() => openMeal(m)} aria-label={`添加${MEAL_LABELS[m]}`}>
                     <IconPlus />
                   </button>
                 </div>
@@ -1363,9 +1567,24 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
                 <div className="meal-empty">还没有记录</div>
               ) : (
                 list.map((e) => (
-                  <div className="entry" key={e.id ?? `${e.food_name}-${e.created_at}`}>
+                  <div className="entry" key={e.pendingKey ?? e.id ?? `${e.food_name}-${e.created_at}`}>
                     <div className="entry-main">
-                      <div className="entry-name">{e.food_name}</div>
+                      <div className="entry-name">
+                        <span className="entry-name-text">{e.food_name}</span>
+                        {e.pendingKey ? <span className="meal-source">{OUTBOX_PENDING_LABEL}</span> : null}
+                        {mealSourceLabel(e.source) ? (
+                          <button
+                            type="button"
+                            className="meal-source"
+                            onClick={() => setSourceNoteId(sourceNoteId === e.id ? null : (e.id ?? null))}
+                          >
+                            {mealSourceLabel(e.source)}
+                          </button>
+                        ) : null}
+                      </div>
+                      {sourceNoteId === e.id && mealSourceNote(e.source) ? (
+                        <div className="meal-source-note">{mealSourceNote(e.source)}</div>
+                      ) : null}
                       <div className="entry-meta">
                         {e.quantity_text || ''}
                         {e.ai_note ? ` · ${e.ai_note}` : ''}
@@ -1379,7 +1598,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
                           onSave={() => void saveEdit()}
                           onCancel={() => { setEditingId(null); setEditDraft(null) }}
                         />
-                      ) : (
+                      ) : e.pendingKey ? null : (
                         <button className="btn-text" style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4, padding: 0 }} onClick={() => startEdit(e)}>
                           改正
                         </button>
@@ -1388,7 +1607,13 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
                     <span className="entry-kcal">{Math.round(Number(e.calories))}</span>
                     <button
                       className={`entry-del ${pendingDeleteId === e.id ? 'confirming' : ''}`}
-                      onClick={() => void handleDelete(e.id)}
+                      onClick={() => {
+                        if (e.pendingKey) {
+                          void removeOutbox(e.pendingKey).then(setOutbox)
+                          return
+                        }
+                        void handleDelete(e.id)
+                      }}
                       aria-label={pendingDeleteId === e.id ? '再次点击确认删除' : '删除'}
                       title={pendingDeleteId === e.id ? '再次点击确认删除' : '删除'}
                       style={pendingDeleteId === e.id ? { background: 'var(--red)', color: '#fff' } : undefined}
@@ -1490,11 +1715,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
             <span className="is-ico">⏳</span>
             <span className="is-text">
               {daysLeft === 0 ? '会员今天到期' : `会员还剩 ${daysLeft} 天到期`}
-              <small>
-                {daysLeft === 0
-                  ? `月卡 ¥${PRICE_PRO_MONTHLY}，年卡 ¥${PRICE_PRO_YEARLY} 更合适`
-                  : '续费继续享无限次识别，别让进度中断'}
-              </small>
+              <small>{memberExpiryNote()}</small>
             </span>
             <span className="arrow">›</span>
           </button>
@@ -1520,13 +1741,17 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
           initialMeal={sheetMeal}
           budget={advice.budget}
           budgetText={advice.text}
-          onClose={() => setSheetMeal(null)}
+          seed={dinnerSeed ?? undefined}
+          seedSource={dinnerSeed ? 'manual' : 'photo'}
+          onClose={() => { setSheetMeal(null); setDinnerSeed(null) }}
           onSaved={() => {
             setSheetMeal(null)
+            setDinnerSeed(null)
             void load()
           }}
           onOpenInviteCenter={() => {
             setSheetMeal(null)
+            setDinnerSeed(null)
             setInviteOpen(true)
           }}
         />
@@ -1555,7 +1780,7 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan }: DashboardProps) 
       */}
       <button
         className="btn fab-meal"
-        onClick={() => setSheetMeal(guessMealType())}
+        onClick={() => openMeal(guessMealType())}
         aria-label="记一餐"
       >
         <IconPlus color="#4a3208" />

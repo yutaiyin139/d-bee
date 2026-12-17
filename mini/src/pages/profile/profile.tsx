@@ -17,11 +17,12 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import { IconCrown, IconDownload, IconTrash } from '../../components/Icons'
 import { AppTabBar } from '../../components/AppTabBar'
 import {
-  listWeightLogs, saveProfile, saveWeight, clearAllRecords, deleteAccount,
+  listWeightLogs, saveProfile, clearAllRecords, deleteAccount,
   exportAllData, buildMealsCsv,
   getProfile, getEntitlement, getPhotoQuota,
   type Entitlement, type Profile, type WeightLog,
 } from '../../lib/api'
+import { saveWeightOrKeep } from '../../lib/outboxQueue'
 import { ACTIVITY_LABELS, GOAL_LABELS, calcTarget, todayKey } from '../../lib/nutrition'
 import { HealthPlanSheet } from '../../components/HealthPlanSheet'
 import {
@@ -451,7 +452,11 @@ export default function ProfilePage() {
     setSavingWeight(true)
     try {
       const date = todayKey()
-      await saveWeight(date, w)
+      const kept = await saveWeightOrKeep(date, w)
+      if (kept === 'kept') {
+        setWeightMsg('已留在这台设备上，联网后自动上传。')
+        return
+      }
       const saved = await saveProfile({ current_weight_kg: w })
       setProfile(saved)
       setWeights(await listWeightLogs(30))
@@ -980,7 +985,7 @@ export default function ProfilePage() {
       </View>
 
       {/* P1.6 数据权与退款 / P1.4 已有能力 / P1.5 次数规则：与主端共用 @dbee/shared 文案真源。
-          🔴 额度文案用 MINI_RECORDING_CAPS（本端无扫码 / 包装识别）。 */}
+          🔴 额度文案用 MINI_RECORDING_CAPS（本端不读包装营养表）。 */}
       <TransparencyNotes title='你的数据与退款' notes={DATA_RIGHTS_NOTES} />
       <TransparencyNotes title='这些能力怎么算' notes={CAPABILITY_NOTES} />
       <TransparencyNotes title='次数怎么算' notes={quotaNotes(MINI_RECORDING_CAPS)} />

@@ -23,19 +23,21 @@ import { AiLabel } from '../../components/AiLabel'
 import { AiConsent } from '../../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import {
-  getProfile, listLoggedMeals, listReportMeals, listWeightLogs, listWeightLogsBetween, listWaterBetween, listExerciseBetween, saveWeight, getEntitlement,
+  getProfile, listLoggedMeals, listReportMeals, listWeightLogs, listWeightLogsBetween, listWaterBetween, listExerciseBetween, getEntitlement, saveProfile,
   type MealEntry, type MealSlim, type Profile, type ReportMealRow, type WeightLog, type WaterLog, type ExerciseLog,
 } from '../../lib/api'
-import { shiftDate, todayKey, monthGrid, waterTargetMl } from '../../lib/nutrition'
+import { saveWeightOrKeep } from '../../lib/outboxQueue'
+import { ACTIVITY_FACTORS, calcTarget, shiftDate, todayKey, monthGrid, waterTargetMl } from '../../lib/nutrition'
 import { currentDataVersion, useDataVersion } from '../../state/dataVersion'
 import {
   computeReport, forecastGoal, kcalByDate, monthCompareFromMeals, weightTrendTone, rangeDays, waterByDate, exerciseByDate,
   dayTone, type DayTone, type Forecast, type MonthCompare, type ReportData,
 } from '../../lib/report'
 import { WEIGHT_LIMIT, checkNumber, clampNumeric, rangeText, sanitizeNumeric } from '../../lib/validate'
-import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, REPORT_PAYWALL_NO_EXPORT, buildMonthPoster, calcBmiCore, HEALTH_RECORD_DISCLAIMER, dayOverCalorieTarget, dayWithinCalorieTarget } from '@dbee/shared'
+import { FREE_REPORT_DAYS, PRO_REPORT_DAYS, isPro, INSIGHT_PAYWALL_REASON, REPORT_PAYWALL_NO_EXPORT, buildMonthPoster, calcBmiCore, HEALTH_RECORD_DISCLAIMER, dayOverCalorieTarget, dayWithinCalorieTarget, scaleMacroTargets, suggestWeekCalories, WEEK_KCAL_APPLY, WEEK_KCAL_NEED_PROFILE, WEEK_KCAL_PAYWALL_REASON, WEEK_KCAL_RESTORED, WEEK_KCAL_RESTORE, WEEK_KCAL_SAVED, WEEK_KCAL_UNAVAILABLE } from '@dbee/shared'
 import { shareMonthPoster } from '../../lib/monthPosterImage'
 import { openPaywall } from '../../lib/upsell'
+import { errText } from '../../lib/errmsg'
 import { AppTabBar } from '../../components/AppTabBar'
 import './report.scss'
 
@@ -111,6 +113,27 @@ function forecastText(forecast: Forecast, targetWeight: number | null): string {
   )} 达到目标体重 ${targetWeight} kg。基于现有记录的线性推算，体重波动很正常，仅供参考，不是承诺。`
 }
 
+function activityOf(value: string | null | undefined): keyof typeof ACTIVITY_FACTORS | null {
+  if (value && Object.prototype.hasOwnProperty.call(ACTIVITY_FACTORS, value)) {
+    return value as keyof typeof ACTIVITY_FACTORS
+  }
+  return null
+}
+
+function formulaTarget(profile: Profile) {
+  const activity = activityOf(profile.activity_level)
+  if (!profile.gender || !profile.age || !profile.height_cm || !profile.current_weight_kg || !profile.goal || !activity) return null
+  return calcTarget({
+    gender: profile.gender,
+    age: profile.age,
+    heightCm: profile.height_cm,
+    weightKg: profile.current_weight_kg,
+    activity,
+    goal: profile.goal,
+    weeklyRateKg: profile.weekly_rate_kg ?? 0,
+  })
+}
+
 export default function ReportPage() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [days, setDays] = useState(7)
@@ -146,6 +169,63 @@ export default function ReportPage() {
   })
 
   const today = todayKey()
+  const [weekMeals, setWeekMeals] = useState<{ date: string; calories: number }[]>([])
+  const [weekWeights, setWeekWeights] = useState<{ date: string; kg: number }[]>([])
+  const [weekReady, setWeekReady] = useState(false)
+  const [weekBusy, setWeekBusy] = useState(false)
+  const [weekMsg, setWeekMsg] = useState('')
+
+  async function applyWeek(calories: number) {
+    if (!profile) return
+    setWeekBusy(true)
+    setWeekMsg('')
+    try {
+      const next = scaleMacroTargets(
+        profile.daily_calorie_target ?? calories,
+        profile.protein_target_g ?? 0,
+        profile.carb_target_g ?? 0,
+        profile.fat_target_g ?? 0,
+        calories,
+      )
+      const saved = await saveProfile({
+        daily_calorie_target: next.calories,
+        protein_target_g: next.protein_g,
+        carb_target_g: next.carb_g,
+        fat_target_g: next.fat_g,
+      })
+      setProfile(saved)
+      setWeekMsg(WEEK_KCAL_SAVED)
+    } catch (e) {
+      setWeekMsg(errText(e, '没有写入每日目标'))
+    } finally {
+      setWeekBusy(false)
+    }
+  }
+
+  async function restoreWeek() {
+    if (!profile) return
+    const next = formulaTarget(profile)
+    if (!next) {
+      setWeekMsg(WEEK_KCAL_NEED_PROFILE)
+      return
+    }
+    setWeekBusy(true)
+    setWeekMsg('')
+    try {
+      const saved = await saveProfile({
+        daily_calorie_target: next.calories,
+        protein_target_g: next.protein_g,
+        carb_target_g: next.carb_g,
+        fat_target_g: next.fat_g,
+      })
+      setProfile(saved)
+      setWeekMsg(WEEK_KCAL_RESTORED)
+    } catch (e) {
+      setWeekMsg(errText(e, '没有恢复公式目标'))
+    } finally {
+      setWeekBusy(false)
+    }
+  }
 
   // 会员状态：Pro / 终身可看 30 天报告（对齐主工程 ReportScreen 的 pro 门控）
   const [pro, setPro] = useState(false)
@@ -155,6 +235,42 @@ export default function ReportPage() {
   useEffect(() => { void refreshEnt() }, [refreshEnt])
 
   const dataVersion = useDataVersion()
+
+  useEffect(() => {
+    if (days !== 7 || !pro) {
+      setWeekReady(false)
+      return
+    }
+    let alive = true
+    const start = shiftDate(today, -13)
+    setWeekMsg('')
+    void Promise.all([listReportMeals(start, today), listWeightLogsBetween(start, today)])
+      .then(([meals, weights]) => {
+        if (!alive) return
+        setWeekMeals(meals.map((row) => ({ date: row.log_date, calories: Number(row.calories) || 0 })))
+        setWeekWeights(weights.map((row) => ({ date: row.log_date, kg: Number(row.weight_kg) || 0 })))
+        setWeekReady(true)
+      })
+      .catch(() => {
+        if (!alive) return
+        setWeekReady(false)
+        setWeekMsg(WEEK_KCAL_UNAVAILABLE)
+      })
+    return () => { alive = false }
+  }, [days, pro, today, dataVersion])
+
+  const weekSuggestion = useMemo(() => {
+    if (days !== 7 || !pro || !weekReady || !profile) return null
+    return suggestWeekCalories({
+      today,
+      gender: profile.gender,
+      goal: profile.goal,
+      weeklyRateKg: profile.weekly_rate_kg,
+      currentTarget: profile.daily_calorie_target,
+      meals: weekMeals,
+      weights: weekWeights,
+    })
+  }, [days, pro, weekReady, today, profile, weekMeals, weekWeights])
 
   /**
    * 四路区间数据并行拉取，各路独立结算：
@@ -458,7 +574,12 @@ export default function ReportPage() {
     setSavingWeight(true)
     setError('')
     try {
-      const saved = await saveWeight(today, v)
+      const kept = await saveWeightOrKeep(today, v)
+      if (kept === 'kept') {
+        setError('已留在这台设备上，联网后自动上传。')
+        return
+      }
+      const saved = await getProfile()
       setLatestWeight(v)
       if (saved) setProfile(saved)
       setWeightDraft('')
@@ -617,6 +738,35 @@ export default function ReportPage() {
           </Button>
         ))}
       </View>
+
+      {days === 7 ? (
+        <View className='card week-kcal'>
+          {!pro ? (
+            <>
+              <Text className='wk-line'>{WEEK_KCAL_PAYWALL_REASON}</Text>
+              <View className='wk-btn' onClick={() => void openPaywall(WEEK_KCAL_PAYWALL_REASON)}>
+                <Text className='wk-btn-text'>查看</Text>
+              </View>
+            </>
+          ) : weekSuggestion?.status === 'ready' ? (
+            <>
+              <Text className='wk-num'>{weekSuggestion.calories} 千卡</Text>
+              <Text className='wk-line'>{weekSuggestion.sentence}</Text>
+              <View className='wk-actions'>
+                <View className='wk-btn' onClick={() => { if (!weekBusy) void applyWeek(weekSuggestion.calories) }}>
+                  <Text className='wk-btn-text'>{WEEK_KCAL_APPLY}</Text>
+                </View>
+                <View className='wk-ghost' onClick={() => { if (!weekBusy) void restoreWeek() }}>
+                  <Text className='wk-ghost-text'>{WEEK_KCAL_RESTORE}</Text>
+                </View>
+              </View>
+              {weekMsg ? <Text className='helper'>{weekMsg}</Text> : null}
+            </>
+          ) : (
+            <Text className='wk-line'>{weekMsg || weekSuggestion?.sentence || '正在看近两周的记录。'}</Text>
+          )}
+        </View>
+      ) : null}
 
       {error ? <View className='notice err'><Text>{error}</Text></View> : null}
 

@@ -17,15 +17,14 @@
  *  - 识别成功自动保存并关闭刷新；保存按钮兜底；关闭时有未保存草稿先 settleDraft
  *  - AI 标识、估算偏差提示、额度展示、积分兑换、存为食谱、升级引导
  *
- * 唯一刻意差异：主端 barcode 模式依赖 Open Food Facts 域名与 Scanner 组件，
- * 小程序 request 合法域名当前只配了 d-bee.cn，接了必然失败，故换成 mini 原有的
- * 「手动填写」自由表单（能力不减，且同样先入草稿再统一保存）。
+ * 扫条码不连外部商品库：只匹配「我的食物」和食物库完全同名的条目。
+ * 没有数字时不记 0 千卡。包装营养表读取仍然没有。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, Button, Input, Image, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import {
-  insertMeals, listMealsByDate, deleteMeal, listRecentMeals, listRecipes, saveRecipe,
+  listMealsByDate, deleteMeal, listRecentMeals, listRecipes, listMyFoods, saveRecipe,
   getPhotoQuota, getHoneyBalance, redeemHoney, getEntitlement, getTodayPhotoCount,
   consumePhotoQuota, releasePhotoQuota, getProfile,
   type MealEntry, type MealType, type Profile, type RecipeItem, type RecordSource,
@@ -39,8 +38,9 @@ import { shouldShowUpsell, markUpsellShown, dismissUpsell } from '../lib/upsell'
 import { checkStatBadges } from '../lib/badgeCheck'
 import { GRAMS_LIMIT, KCAL_LIMIT, checkNumber } from '../lib/validate'
 import { errText } from '../lib/errmsg'
-import { FOOD_CATEGORIES, searchFoods, listFoodsByCategory, type FoodItem } from '../lib/foods'
-import { applyPersonalDefault, foodItemFromPersonal, matchPersonalText, personalFoodsFromRecipes, preferPersonalSearch } from '@dbee/shared'
+import { OutboxPhotoError, readOutbox, saveMealsOrKeep } from '../lib/outboxQueue'
+import { FOODS, FOOD_CATEGORIES, listFoodsByCategory, type FoodItem } from '../lib/foods'
+import { applyPersonalDefault, applyRememberedPortion, foodItemFromPersonal, lookupOwnedBarcode, matchPersonalText, personalFoodsFromRecipes, preferPersonalSearch, rememberedGrams, REMEMBERED_PORTION_NOTE, type MyMealDraft, type PortionHistoryRow } from '@dbee/shared'
 import {
   isPro, roundTo, isDuplicatePhoto, summarizePhoto, photoLadderHint,
   quotaExhaustedReason, photoInviteOrPayReason, MINI_RECORDING_CAPS, FREE_DAILY_AI, HONEY_PRICE, AI_REDEEM_DAILY_LIMIT,
@@ -53,11 +53,12 @@ const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack']
 const MEAL_LABELS: Record<MealType, string> = {
   breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐',
 }
-type Mode = 'photo' | 'text' | 'manual' | 'free'
+type Mode = 'photo' | 'text' | 'manual' | 'barcode' | 'free'
 const MODES: { key: Mode; label: string }[] = [
   { key: 'photo', label: '拍照识别' },
   { key: 'text', label: '文字描述' },
   { key: 'manual', label: '食物库' },
+  { key: 'barcode', label: '扫条码' },
   { key: 'free', label: '手动填写' },
 ]
 
@@ -97,6 +98,9 @@ interface LogSheetProps {
   onClose: () => void
   /** 保存成功：父级负责关闭弹层并刷新记录（对齐主端 onSaved → Dashboard.load()） */
   onSaved: () => void
+  /** 晚饭草稿：打开即可改，不自动保存。来源必须是 manual。 */
+  seed?: DetectedFood[]
+  seedSource?: RecordSource
 }
 
 let keySeq = 0
@@ -127,6 +131,32 @@ function toDraft(d: DetectedFood, source: RecordSource): DraftItem {
 }
 
 /** 主端 :123-140 同源：食物库按每 100g 换算 */
+function catalogDraft(f: FoodItem, history: readonly PortionHistoryRow[]): DraftItem {
+  const remembered = rememberedGrams(f.name, history, f.portionG)
+  const draft = fromFood(f, remembered.grams)
+  if (remembered.applied) draft.note = REMEMBERED_PORTION_NOTE
+  return draft
+}
+
+function fromOwnedMeal(draft: MyMealDraft): DraftItem {
+  const g = Math.max(draft.grams, 1)
+  return {
+    key: nextKey(),
+    food_name: draft.food_name,
+    quantity_text: draft.quantity_text || `${g} 克`,
+    grams: g,
+    origGrams: g,
+    kcalPerG: draft.calories / g,
+    pPerG: draft.protein_g / g,
+    cPerG: draft.carb_g / g,
+    fPerG: draft.fat_g / g,
+    naPerG: (draft.sodium_mg ?? 0) / g,
+    fbPerG: (draft.fiber_g ?? 0) / g,
+    asPerG: 0,
+    source: 'barcode',
+  }
+}
+
 function fromFood(f: FoodItem, grams?: number): DraftItem {
   const g = grams ?? f.portionG
   return {
@@ -271,10 +301,10 @@ function detectMime(b64: string): string {
   return 'image/jpeg'
 }
 
-export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose, onSaved }: LogSheetProps) {
+export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose, onSaved, seed, seedSource = 'photo' }: LogSheetProps) {
   const [meal, setMeal] = useState<MealType>(initialMeal)
   const [mode, setMode] = useState<Mode>(initialMode)
-  const [items, setItems] = useState<DraftItem[]>([])
+  const [items, setItems] = useState<DraftItem[]>(() => (seed ?? []).map((d) => toDraft(d, seedSource)))
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -295,6 +325,9 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
   const [freeC, setFreeC] = useState('')
   const [freeF, setFreeF] = useState('')
   const [recentFoods, setRecentFoods] = useState<RecentFood[]>([])
+  const portionHistoryRef = useRef<PortionHistoryRow[]>([])
+  const [barcodeMsg, setBarcodeMsg] = useState('')
+  const [eatenNames, setEatenNames] = useState<string[]>([])
   const [recipes, setRecipes] = useState<{ name: string; items: RecipeItem[] }[]>([])
   const recipesRef = useRef<{ name: string; items: RecipeItem[] }[]>([])
   const recipesReadyRef = useRef(false)
@@ -325,12 +358,24 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
   }, [])
 
   useEffect(() => {
-    if (mode === 'manual' && recentFoods.length === 0) {
-      void listRecentMeals(30, 200)
-        .then((list) => setRecentFoods(aggregateRecent(list)))
-        .catch(() => { /* 拉取失败不阻塞 */ })
-    }
-  }, [mode])
+    let alive = true
+    void Promise.all([
+      listRecentMeals(30, 200),
+      readOutbox().catch(() => []),
+    ]).then(([list, box]) => {
+      if (!alive) return
+      const pending = box.flatMap((item) => (
+        item.kind === 'meal' ? [{ food_name: item.foodName, grams: item.grams }] : []
+      ))
+      portionHistoryRef.current = [
+        ...pending,
+        ...list.map((m) => ({ food_name: m.food_name, grams: m.grams })),
+      ]
+      setRecentFoods(aggregateRecent(list))
+      setEatenNames(Array.from(new Set(list.map((m) => (m.food_name || '').trim()).filter(Boolean))))
+    }).catch(() => { /* 拉取失败不阻塞 */ })
+    return () => { alive = false }
+  }, [])
 
   useEffect(() => {
     recipesRef.current = recipes
@@ -457,7 +502,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
       }
       lastPhotoSummaryRef.current = summary
       const personal = personalFoodsFromRecipes(await ensureRecipes())
-      const personalized = detected.map((d) => applyPersonalDefault(d, personal).item)
+      const personalized = detected.map((d) => applyRememberedPortion(applyPersonalDefault(d, personal).item, portionHistoryRef.current).item)
       const saving = personalized.map((d) => toDraft(d, 'photo'))
       void getTodayPhotoCount().then(setTodayPhotoCount).catch(() => {})
       void autoSaveRecognized(saving)
@@ -498,13 +543,49 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
       }
       const detected = await parseFoodFromText(t)
       if (!detected.length) { setError('没能识别出食物，请换一种描述'); return }
-      const personalized = detected.map((d) => applyPersonalDefault(d, personal).item)
+      const personalized = detected.map((d) => applyRememberedPortion(applyPersonalDefault(d, personal).item, portionHistoryRef.current).item)
       setItems((prev) => [...prev, ...personalized.map((d) => toDraft(d, 'text'))])
       setTextDesc('')
     } catch (e) {
       setError(errText(e, '识别失败，请重试'))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function onScanBarcode() {
+    setError('')
+    setBarcodeMsg('')
+    const privacy = await ensurePrivacyAuthorized()
+    if (!privacy.ok) {
+      setError(PRIVACY_DENIED_TEXT)
+      return
+    }
+    let raw = ''
+    try {
+      const res = await Taro.scanCode({ scanType: ['barCode'], onlyFromCamera: false })
+      raw = String(res.result || '')
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : ''
+      if (/cancel/i.test(msg)) return
+      setError('没有打开扫码，请重试')
+      return
+    }
+    try {
+      const foods = await listMyFoods()
+      const hit = lookupOwnedBarcode(raw, foods, FOODS)
+      setBarcodeMsg(hit.message)
+      if (hit.status !== 'found') return
+      const draft = fromOwnedMeal(hit.draft)
+      const remembered = rememberedGrams(draft.food_name, portionHistoryRef.current, draft.grams)
+      if (remembered.applied) {
+        draft.grams = remembered.grams
+        draft.quantity_text = `${remembered.grams} 克`
+        draft.note = REMEMBERED_PORTION_NOTE
+      }
+      setItems((prev) => [...prev, draft])
+    } catch (e) {
+      setError(errText(e, '没有查到这个条码'))
     }
   }
 
@@ -603,7 +684,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
         const sameMeal = existing.filter((m) => m.meal_type === meal)
         for (const m of sameMeal) if (m.id != null) await deleteMeal(m.id)
       }
-      await insertMeals(buildRows(list, meal))
+      await saveMealsOrKeep(buildRows(list, meal))
       setItems([])
       setOverrideConfirm({ open: false, count: 0 })
       setSaveNudge('')
@@ -612,7 +693,7 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
       setSaving(false)
       onSaved()
     } catch (e) {
-      setError(errText(e, '保存失败，请重试'))
+      setError(e instanceof OutboxPhotoError ? e.message : errText(e, '保存失败，请重试'))
       setSaving(false)
     }
   }
@@ -675,11 +756,12 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
     return { kcal: acc.kcal + v.kcal, p: acc.p + v.p, c: acc.c + v.c, f: acc.f + v.f }
   }, { kcal: 0, p: 0, c: 0, f: 0 }), [items])
 
+  const eatenSet = useMemo(() => new Set(eatenNames), [eatenNames])
   const foodList = useMemo(() => {
-    const base = keyword.trim() ? searchFoods(keyword.trim(), 40) : listFoodsByCategory(category, 40)
+    const base = keyword.trim() ? FOODS : listFoodsByCategory(category, 40)
     const personal = personalFoodsFromRecipes(recipes).map(foodItemFromPersonal) as FoodItem[]
-    return preferPersonalSearch(keyword, personal, base, 40)
-  }, [keyword, category, recipes])
+    return preferPersonalSearch(keyword, personal, base, 40, eatenNames)
+  }, [keyword, category, recipes, eatenNames])
 
   return (
     <View className='ls-mask' onClick={handleClose}>
@@ -758,8 +840,8 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
                 ))}
               </ScrollView>
               {foodList.slice(0, 20).map((f) => (
-                <View key={f.name} className='ls-food' onClick={() => setItems((prev) => [...prev, fromFood(f)])}>
-                  <Text className='ls-food-name'>{f.name}</Text>
+                <View key={f.name} className='ls-food' onClick={() => setItems((prev) => [...prev, catalogDraft(f, portionHistoryRef.current)])}>
+                  <Text className='ls-food-name'>{f.name}{eatenSet.has(f.name) ? ' · 常吃' : ''}</Text>
                   <Text className='ls-food-meta'>{f.kcal} kcal/100g · {f.portionLabel}</Text>
                   <Text className='ls-food-add'>+</Text>
                 </View>
@@ -810,6 +892,14 @@ export function LogSheet({ logDate, initialMeal, initialMode = 'photo', onClose,
                 </View>
               )}
               <Text className='ls-helper'>内置食物库数值为参考值，不构成医疗或营养建议。</Text>
+            </View>
+          )}
+
+          {mode === 'barcode' && (
+            <View className='ls-block'>
+              <Text className='ls-food-meta'>扫包装上的条码。能对上你的食物或食物库同名条目才会计入；没有数字时不会记成 0 千卡。</Text>
+              <Button className='ls-btn' onClick={() => void onScanBarcode()}>扫条码</Button>
+              {barcodeMsg ? <Text className='ls-food-meta'>{barcodeMsg}</Text> : null}
             </View>
           )}
 

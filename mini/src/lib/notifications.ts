@@ -14,6 +14,8 @@ import { kvGet, kvSet } from './kv'
 
 /** 微信打卡提醒订阅消息模板 ID（需在微信公众平台「订阅消息」申请后回填） */
 const CHECKIN_TEMPLATE_ID: string = ''
+/** 饮水提醒模板。没有申请到之前保持空字符串，开关只保存偏好。 */
+const WATER_TEMPLATE_ID: string = ''
 
 /**
  * 🔴 提醒是否真能送达 —— **UI 与实现共用的单一真源**（2026-11-15 新增，与
@@ -70,9 +72,9 @@ function isWeapp(): boolean {
  * 返回 'ok' | 'denied' | 'unsupported' | 'no_template'。
  * 支付宝/抖音端恒返回 'unsupported'。
  */
-export async function requestCheckinSubscribe(): Promise<'ok' | 'denied' | 'unsupported' | 'no_template'> {
+async function requestSubscribe(templateId: string): Promise<'ok' | 'denied' | 'unsupported' | 'no_template'> {
   if (!isWeapp()) return 'unsupported'
-  if (!CHECKIN_TEMPLATE_ID) return 'no_template'
+  if (!templateId) return 'no_template'
 
   try {
     const Taro = (await import('@tarojs/taro')).default
@@ -80,13 +82,17 @@ export async function requestCheckinSubscribe(): Promise<'ok' | 'denied' | 'unsu
     // 交叉类型收窄，导致 `{ tmplIds: string[] }` 被误判为不满足 Option。这里用
     // 显式断言绕过（tmplIds 是微信端正确字段，见微信官方文档）。
     const res = (await Taro.requestSubscribeMessage({
-      tmplIds: [CHECKIN_TEMPLATE_ID],
+      tmplIds: [templateId],
     } as unknown as Parameters<typeof Taro.requestSubscribeMessage>[0])) as Record<string, string>
-    const status = res[CHECKIN_TEMPLATE_ID]
+    const status = res[templateId]
     return status === 'accept' ? 'ok' : 'denied'
   } catch {
     return 'denied'
   }
+}
+
+export async function requestCheckinSubscribe(): Promise<'ok' | 'denied' | 'unsupported' | 'no_template'> {
+  return requestSubscribe(CHECKIN_TEMPLATE_ID)
 }
 
 /**
@@ -103,9 +109,10 @@ export async function disableCheckinNotify(): Promise<void> {
   await setNotifyPrefs('checkin', false)
 }
 
-/** 饮水提醒：微信订阅消息需单独模板，当前仅记录偏好（模板 ID 就绪后扩展） */
+/** 饮水提醒：模板 ID 为空时只保存偏好，不发起订阅，也不会推送。 */
 export async function enableWaterNotify(): Promise<void> {
   await setNotifyPrefs('water', true)
+  if (isWeapp()) await requestSubscribe(WATER_TEMPLATE_ID)
 }
 
 export async function disableWaterNotify(): Promise<void> {

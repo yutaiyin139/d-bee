@@ -12,8 +12,8 @@ import {
   exportAllData,
   listWeightLogs,
   saveProfile,
-  saveWeight,
 } from '../lib/api'
+import { saveWeightOrKeep } from '../lib/outboxQueue'
 import { CAPABILITY_NOTES, DATA_RIGHTS_NOTES, FEEDBACK_SLA, FULL_RECORDING_CAPS, memberSubText, quotaNotes } from '../lib/entitlement'
 import { TransparencyNotes } from '../components/TransparencyNotes'
 import {
@@ -463,7 +463,11 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
     setSavingWeight(true)
     try {
       const date = todayKey()
-      await saveWeight(date, w)
+      const kept = await saveWeightOrKeep(date, w)
+      if (kept === 'kept') {
+        setWeightMsg('已留在这台设备上，联网后自动上传。')
+        return
+      }
       const saved = await saveProfile({ current_weight_kg: w })
       onProfileChanged(saved)
       setWeights(await listWeightLogs(30))

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
+  applyRememberedPortion,
   correctionShouldRemember,
   foodItemFromPersonal,
   manualCopyFrom,
@@ -10,8 +11,11 @@ import {
   planPersonalWrite,
   preferPersonalSearch,
   previousDate,
+  rememberedGrams,
+  REMEMBERED_PORTION_NOTE,
   sameAsYesterdayRows,
 } from '../packages/shared/src/dailyLog'
+import { lookupOwnedBarcode } from '../packages/shared/src/myFoods'
 
 describe('和昨天一样', () => {
   const rows = [
@@ -88,6 +92,63 @@ describe('改正写入我的食物', () => {
     const remembered = personalItemFromMeal({ food_name: '米饭', grams: 200, calories: 180, protein_g: 4, carb_g: 40, fat_g: 1 })
     expect(matchPersonalText('米饭', [remembered])?.calories).toBe(180)
     expect(matchPersonalText('一碗米饭和鸡蛋', [remembered])).toBeNull()
+  })
+})
+
+describe('沿用上次份量', () => {
+  const history = [
+    { food_name: '番茄炒蛋', grams: 180 },
+    { food_name: '番茄炒蛋', grams: 300 },
+  ]
+
+  it('用最近一次不同的克数，并写明沿用', () => {
+    const next = applyRememberedPortion({
+      food_name: '番茄炒蛋',
+      grams: 100,
+      calories: 150,
+      protein_g: 10,
+      carb_g: 8,
+      fat_g: 9,
+      quantity_text: '100 克',
+    }, history)
+    expect(next.applied).toBe(true)
+    expect(next.item.grams).toBe(180)
+    expect(next.item.calories).toBe(270)
+    expect(next.item.note).toBe(REMEMBERED_PORTION_NOTE)
+  })
+
+  it('克数相同就不改', () => {
+    expect(rememberedGrams('番茄炒蛋', [{ food_name: '番茄炒蛋', grams: 100 }], 100).applied).toBe(false)
+  })
+})
+
+describe('扫自己的条码', () => {
+  const catalog = [{ name: '牛奶', kcal: 54, protein: 3, carb: 5, fat: 3, portionG: 200 }]
+
+  it('包装食品对上食物库同名才出数字', () => {
+    const hit = lookupOwnedBarcode('6901234567890', [
+      { kind: 'packaged', name: '牛奶', payload: { barcode: '6901234567890' } },
+    ], catalog)
+    expect(hit.status).toBe('found')
+    if (hit.status === 'found') {
+      expect(hit.via).toBe('library')
+      expect(hit.draft.grams).toBe(200)
+      expect(hit.draft.calories).toBe(108)
+    }
+  })
+
+  it('只有包装照片时不记 0 千卡', () => {
+    const hit = lookupOwnedBarcode('6901234567890', [
+      { kind: 'packaged', name: '某饼干', payload: { barcode: '6901234567890' } },
+    ], catalog)
+    expect(hit.status).toBe('name_only')
+    expect(hit.message).toContain('不会按 0 千卡')
+  })
+
+  it('没有这条码时说明未收录', () => {
+    const hit = lookupOwnedBarcode('6900000000000', [], catalog)
+    expect(hit.status).toBe('not_found')
+    expect(hit.message).toContain('还没有收录')
   })
 })
 

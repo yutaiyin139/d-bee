@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { IconCrown, IconGift } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import type { DocId } from '../content/legal'
-import { FREE_ITEMS, PRO_ITEMS } from '../content/membership'
+import { FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS } from '../content/membership'
 import { PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, proNoticeText, type ProductId } from '../lib/entitlement'
 import { REDEEM_CODE_RULE } from '../lib/validate'
 import { usePlan } from '../state/plan'
@@ -322,6 +322,12 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
           {lifetime ? '你已是终身会员，全部功能永久解锁。' : proNoticeText(entitlement?.pro_until)}
         </div>
       )}
+
+      <div className="pay-lead">
+        {PAYWALL_LEAD.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
 
       {/* 三档权益对比 */}
       <div className="pay-card pay-card-pro">

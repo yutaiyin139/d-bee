@@ -204,9 +204,8 @@ export function proUntilFromMonths(months: number): string {
 /**
  * 免费拍照额度用尽时的统一提示。
  *
- * 第三句按端能力插值：主端有条码扫码，小程序没有。默认 FULL_RECORDING_CAPS
- * 保持 Web / iOS / Android 原文；mini 必须传入 MINI_RECORDING_CAPS，否则会宣传
- * 一个不存在的入口（《广告法》第 4 条）。
+ * 第三句按端能力插值。小程序有扫条码，没有包装营养表读取。
+ * mini 必须传入 MINI_RECORDING_CAPS，避免把包装营养表说成已有能力。
  */
 export function quotaExhaustedReason(caps: RecordingCaps = FULL_RECORDING_CAPS): string {
   const stillFree = [
