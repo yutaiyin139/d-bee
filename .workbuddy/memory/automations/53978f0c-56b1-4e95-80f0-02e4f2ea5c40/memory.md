@@ -535,6 +535,22 @@ applicationId：wbapp_w6iIU6TqTyHvJxESPTxBTy
 - 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
 - MEMORY.md：本次注入仍被截断（系统 ACTION REQUIRED 提示清理），按既定纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动，仅提示手动会话压缩归档。
 
+### 2026-12-16 09:16（第 62 次）· 自建 PG 第 41 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261216-033001.dump`，407,904 B（398.3 KB，较 12-15 daily 405,963 B +1,941 B / +0.5%，正常区间），sha256 `b5bffa210ad329e83c1ce7b1598aacca359b63103d829461e9d4b68fdcd58d88` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-16 09:16），**移除 2 份**（11-15 weekly、11-16 daily，均历史预告到期份；先打印候选清单、`unlink` 非 shell 通配符）；存量 **30 份**（11-17~12-16，11-22/29 weekly、12-01 monthly、12-06/13 weekly；现存最早 11-17 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-16.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+- MEMORY.md：本次注入仍被截断（系统 ACTION REQUIRED 提示清理），按既定纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动，仅提示手动会话压缩归档。
+
+### 2026-12-17 08:55（第 63 次）· 自建 PG 第 42 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261217-033001.dump`，413,837 B（404.1 KB，较 12-16 daily 407,904 B +5,933 B / +1.5%，正常区间），sha256 `c0a2911df174ba70a7daed19016a9b08157d1879c59f7e3e6c334974c551e6af` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-17 08:55），**移除 1 份**（11-17 daily，mtime 11-17 04:30:42 早于 cutoff 约 4.4h，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-18~12-17，11-22/29 weekly、12-01 monthly、12-06/13 weekly；现存最早 11-18 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中产物；无 FAILED-2026-12-17.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+- MEMORY.md：本次注入仍被截断（系统 ACTION REQUIRED 提示清理），按既定纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动，仅提示手动会话压缩归档。
+
 ## 经验与注意事项
 
 1. **SQL 直接用 `sql` 参数传单行字符串即可**，无需 base64（本次一次通过）。
