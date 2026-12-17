@@ -488,3 +488,83 @@ describe('我的食物 · 数据层与迁移 0075', () => {
     expect(MIG().includes("'0075', 'my-foods'") && MIG().includes("NOTIFY pgrst, 'reload schema'")).toBe(true)
   })
 })
+
+/* ── 六、小程序端 UI/逻辑对齐主端（2026-12-17 重写 mini 后钉住） ───────── */
+
+const MINI_CSS = () => rd('mini/src/components/MyPageSheets.scss')
+const WEB_CSS = () => rd('src/styles.css')
+
+/** 从 className 字符串/模板（去掉 ${...} 动态段）提取 mf- 开头的类名。 */
+function mfClasses(src: string): string[] {
+  const out = new Set<string>()
+  for (const m of src.matchAll(/className=(?:'([^']*)'|"([^"]*)"|\{`([^`]*)`\})/g)) {
+    const raw = m[1] ?? m[2] ?? m[3] ?? ''
+    for (const t of raw.replace(/\$\{[^}]*\}/g, ' ').split(/\s+/)) if (t.startsWith('mf-')) out.add(t)
+  }
+  return [...out]
+}
+
+describe('我的食物 · 小程序端 UI/逻辑对齐主端', () => {
+  it('两端表单/摘要/列表共用同一批 mf-* 结构锚点（35 类）', () => {
+    const shared = [
+      'mf-hub-row', 'mf-hub-main', 'mf-hub-title', 'mf-hub-sub', 'mf-pill', 'mf-top-actions',
+      'mf-item', 'mf-item-main', 'mf-item-name', 'mf-item-sub', 'mf-thumb', 'mf-empty-title',
+      'mf-cover-actions', 'mf-field', 'mf-field-label', 'mf-input', 'mf-unit-text', 'mf-textarea',
+      'mf-seg', 'mf-section-head', 'mf-section-label', 'mf-macros', 'mf-macro', 'mf-macro-name',
+      'mf-macro-pct', 'mf-macro-g', 'mf-dot', 'mf-grams', 'mf-summary', 'mf-ring', 'mf-ring-center',
+      'mf-ring-kcal', 'mf-ring-unit', 'mf-photo-side', 'mf-req',
+    ]
+    expect([stripComments(WEB()), stripComments(MINI())].every((x) => shared.every((k) => x.includes(k)))).toBe(true)
+  })
+
+  it('小程序端用到的每个 mf-* 类名都在自身样式表有定义（不悬空）', () => {
+    const css = MINI_CSS()
+    expect(mfClasses(MINI()).filter((c) => !css.includes('.' + c))).toEqual([])
+  })
+
+  it('小程序端样式表不再残留旧版废弃类（mf-switch / mf-banner / mf-pad0）', () => {
+    expect([MINI(), MINI_CSS()].every((x) => !x.includes('mf-switch') && !x.includes('mf-banner') && !x.includes('mf-pad0'))).toBe(true)
+  })
+
+  it('小程序端能量环改三段 SVG data URI（旋转 -90°，与主端内联 svg 同构）', () => {
+    const m = MINI()
+    expect(m.includes('macroRingUri(') && m.includes('rotate(-90 50 50)') && m.includes('<circle') && m.includes('stroke-dasharray') && m.includes('mf-ring-img')).toBe(true)
+    expect(WEB().includes('<svg') && WEB_CSS().includes('rotate(-90deg)')).toBe(true)
+  })
+
+  it('两端加载失败都提供可见重试（重试按钮 + reloadKey 重拉）', () => {
+    const need = ['MY_FOOD_ACTION_RETRY', 'setReloadKey((k) => k + 1)', 'reloadKey']
+    expect([WEB(), MINI()].every((x) => need.every((k) => x.includes(k)))).toBe(true)
+  })
+
+  it('两端视图/提示/重载变化后回到顶部（主端 scrollTop=0 / 小程序双锚点 scrollIntoView）', () => {
+    expect(WEB().includes("closest('.sheet-body')") && /scrollTop\s*=\s*0/.test(WEB())).toBe(true)
+    expect(MINI().includes('scrollIntoView={anchor}') && MINI().includes("id='mf-top-a'") && MINI().includes("id='mf-top-b'")).toBe(true)
+  })
+
+  it('两端选图失败提示 MY_FOOD_ERR_PHOTO，小程序端取消选图静默不报错', () => {
+    expect([WEB(), MINI()].every((x) => x.includes('MY_FOOD_ERR_PHOTO'))).toBe(true)
+    expect(/if \(!\/cancel\/i\.test\(text\)\) setMsg\(\{ kind: 'err', text: MY_FOOD_ERR_PHOTO \}\)/.test(MINI())).toBe(true)
+  })
+
+  it('小程序端三张表单 CTA 与主端同构：校验不通过置灰且点击不提交', () => {
+    const m = MINI()
+    expect(m.includes('canSubmitCombo') && m.includes('canSubmitDish') && m.includes('canSubmitPackaged')).toBe(true)
+    expect(m.includes('if (canSubmitCombo) void submitCombo()') && m.includes('if (canSubmitDish) void submitDish()') && m.includes('if (canSubmitPackaged) void submitPackaged()')).toBe(true)
+  })
+
+  it('小程序端占位符色与必填星号对齐主端（PH_STYLE #757067 / mf-req 红号）', () => {
+    const m = MINI()
+    expect(m.includes("const PH_STYLE = 'color:#757067'")).toBe(true)
+    expect((m.match(/placeholderStyle=\{PH_STYLE\}/g) || []).length).toBeGreaterThanOrEqual(10)
+    expect(MINI_CSS().includes('.mf-req') && MINI_CSS().includes('color: #d05c4e')).toBe(true)
+  })
+
+  it('小程序端样式按主端 ×2 对齐（圆角/摘要环/CTA 禁用/照片位）', () => {
+    const css = MINI_CSS()
+    for (const k of ['.mf-sheet', '.mf-card.list', '.mf-ring-img', '.mf-cta.disabled', '.mf-photo-side', '.mf-empty-state', '.mf-top-anchor']) {
+      expect(css).toContain(k)
+    }
+    expect(css.includes('opacity: 0.45') && css.includes('height: 100px') && css.includes('width: 184px')).toBe(true)
+  })
+})
