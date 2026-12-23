@@ -162,11 +162,17 @@
         }
 
         // 🔴 2026-11-01 修复：message 与 stack 必须**分开取**，不能 `stack || message`。
-        //   V8（Android/Chrome）的 error.stack 首行含 message，短路没问题；
+        //   桌面浏览器内核的 error.stack 首行含 message，短路没问题；
         //   但 iOS 用 JSC，error.stack **只有调用帧、不含 message** → stack 存在即短路，
         //   错误文本永远丢失。后果实证：连续两轮（14:5x 与 16:20）都只拿到
         //   `onPurchaseUpdated@iosIap-*.js:1:1945`，拿不到具体错误内容，
         //   只能靠列号做本地重建映射反推 —— 排障成本翻好几倍。
+        //   ⚠️ 2026-12-22：本文件的注释会被 vite **原样拷进产物**、随 .ipa 分发，
+        //   因此这里**禁止出现任何其它平台的名称、系统名或厂商标识**
+        //   （提审侧会做产物级静态扫描，命中即拒）。
+        //   原先写在这里的平台对照排障记录已移入 docs/ 与仓库内源码注释 ——
+        //   那些不随包分发。教训与整改方案见
+        //   docs/iOS第三次拒审-四条根因定位与整改方案-2026-12-22.md。
         function describe(r) {
           if (!r) return '(空)'
           if (typeof r === 'string') return r

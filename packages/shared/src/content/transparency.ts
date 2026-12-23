@@ -112,7 +112,16 @@ export function freePhotoQuotaLine(remaining: number): string {
 export const CAPABILITY_NOTES: readonly TransparencyNote[] = [
   {
     label: '目标怎么算',
-    text: '每日热量目标由性别、年龄、身高、体重与活动量按 Mifflin-St Jeor 公式估算，再按你设定的每周体重变化速率调整，并设有安全下限。',
+    // 🔴 C3-fix（Guideline 1.4.1）：公式名必须带**可核验的原始文献**，否则「健康计算无出处」。
+    //   文献已核对：Am J Clin Nutr. 1990;51(2):241-247，DOI 10.1093/ajcn/51.2.241。
+    text: '每日热量目标由性别、年龄、身高、体重与活动量按 Mifflin-St Jeor 公式估算（Mifflin MD, St Jeor ST, et al. Am J Clin Nutr. 1990;51(2):241-247），再按你设定的每周体重变化速率调整，并设有安全下限。',
+  },
+  {
+    label: '食物营养数值',
+    // 🔴 C1-fix（Guideline 1.4.1）：来源此前只写在 foodsData*.ts 的代码注释里，产物内
+    //   「中国食物成分表」命中 = 0 → 用户每天看的热量/三大营养素数字**来源完全不可见**。
+    //   Apple 要的是 easy for the user to find，故上浮到这条常驻说明（四端同源渲染通路）。
+    text: '食物库的热量与三大营养素为每 100g 可食部的估算值，参考《中国食物成分表（第 6 版）》常见条目整理；包装食品优先采用你扫到的条形码对应的营养成分表，AI 拍照识别结果为估算，可自行修改。',
   },
   {
     label: '预计达成日',

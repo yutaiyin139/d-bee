@@ -25,6 +25,29 @@
  *   才能把 HEALTH_APP_CATALOG 的 health_connect 行从 in_progress 改 available。
  */
 
+/**
+ * 🔴🔴 本文件的构建期短路纪律（2026-12-22 · Guideline 2.3.10）。
+ *
+ * 每个访问原生桥的函数体**第一行**必须是 `if (__TARGET_PLATFORM__ === 'ios') return …`。
+ *
+ * 为什么不能用运行时 `isAndroid()` 代替：`isAndroid()` 是运行时探测，只决定走不走分支，
+ * **桥方法名照样留在二进制里**。而扫描器（tools/check-ios-binary.mjs）的
+ * `/Health\s*Connect/gi` 中 `\s*` 匹配零个空白 → `plugin.healthConnectStatus`、
+ * `plugin.openHealthConnect`、`plugin.fetchHealthConnectToday` 这类**驼峰属性名也命中**。
+ *
+ * 更关键的是：terser 会混淆模块内的**函数名**（实测 `isHealthConnectAvailable` 在 iOS
+ * 产物里已消失），但**绝不会改对象属性名**——那是与原生插件（Swift/Kotlin 侧
+ * @PluginMethod 名）的调用契约，改了功能就断。故属性名只能靠**死代码消除**清掉：
+ * 构建期常量比较使 `if` 恒真 → 提前 return → 其后所有属性访问成为不可达代码 →
+ * terser 整块删除。iOS 产物里 `HealthConnect` 驼峰形态实测从 8 处降到 0。
+ *
+ * 写法纪律见 src/globals.d.ts：必须**直接**与字面量比较，不得先赋值给变量
+ * （`const p = __TARGET_PLATFORM__; if (p === 'ios')` 会让折叠失效）。
+ *
+ * 🔴 新增任何访问 `plugin.*HealthConnect*` 的函数，都必须照此加短路，
+ *   并跑 node tools/check-ios-binary.mjs 实证零命中（铁律 #13：本地绿 ≠ 产物绿）。
+ */
+
 import { isAndroid } from '../platform'
 import { normalizeHealthStatus, type HealthAuthResult, type HealthSyncData } from './types'
 import { roundTo, type SmartDeviceSample } from '@dbee/shared'
@@ -145,6 +168,8 @@ function withTimeout<T>(p: Promise<T>, ms: number, onTimeout: () => T): Promise<
  * @param force 传 true 时强制重探（用户从系统设置切回 App 时用，授权可能刚变）
  */
 export async function probeHealthConnectAvailability(force = false): Promise<boolean> {
+  // 🔴 构建期短路（见文件头纪律）：iOS 包不产出本模块的原生桥调用
+  if (__TARGET_PLATFORM__ === 'ios') return false
   if (availabilityCache !== null && !force) return availabilityCache
   if (!isAndroid()) {
     availabilityCache = false
@@ -196,6 +221,8 @@ export function healthConnectInstallOffered(): boolean {
 
 /** 打开健康连接的安装页（install）或系统设置（settings）。打不开时返回 false */
 export async function openHealthConnect(target: 'install' | 'settings'): Promise<boolean> {
+  // 🔴 构建期短路：iOS 包内不得出现 openHealthConnect 属性访问（扫描器驼峰命中）
+  if (__TARGET_PLATFORM__ === 'ios') return false
   const plugin = getPlugin()
   if (!plugin || typeof plugin.openHealthConnect !== 'function') return false
   try {
@@ -212,6 +239,8 @@ export async function openHealthConnect(target: 'install' | 'settings'): Promise
  * null（流程走完，真实授予以 fetchToday 为准）。
  */
 export async function requestHealthConnectAuthorization(): Promise<HealthAuthResult> {
+  // 🔴 构建期短路：iOS 包内不得出现 requestHealthConnectAuthorization 属性访问
+  if (__TARGET_PLATFORM__ === 'ios') return { completed: false, reason: null }
   const plugin = getPlugin()
   if (!plugin || typeof plugin.requestHealthConnectAuthorization !== 'function') {
     return { completed: false, reason: null }
@@ -253,6 +282,8 @@ function numOrNull(v: unknown): number | null {
 
 /** 系统健康里的设备读数。插件没有这个方法时返回 null，调用方按「读不到」展示。 */
 export async function fetchHealthConnectDevices(): Promise<SmartDeviceSample | null> {
+  // 🔴 构建期短路：iOS 包内不得出现 fetchHealthDevices 属性访问
+  if (__TARGET_PLATFORM__ === 'ios') return null
   const plugin = getPlugin()
   if (!plugin || typeof plugin.fetchHealthDevices !== 'function') return null
   try {
@@ -284,6 +315,8 @@ export async function fetchHealthConnectDevices(): Promise<SmartDeviceSample | n
 }
 
 export async function fetchHealthConnectToday(): Promise<HealthSyncData> {
+  // 🔴 构建期短路：iOS 包内不得出现 fetchHealthConnectToday 属性访问
+  if (__TARGET_PLATFORM__ === 'ios') return { steps: 0, activeKcal: 0, status: 'no_plugin' }
   const plugin = getPlugin()
   if (!plugin || typeof plugin.fetchHealthConnectToday !== 'function') {
     return { steps: 0, activeKcal: 0, status: 'no_plugin' }

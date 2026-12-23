@@ -21,6 +21,25 @@ export const MY_PAGE_GRID_ITEMS = [
 ] as const
 export type MyPageGridKey = (typeof MY_PAGE_GRID_ITEMS)[number]['key']
 
+/**
+ * 🔴 iOS 专用宫格（2026-12-22 · Apple 第三次拒审 Guideline 2.1 / 2.3.10 整改）。
+ *
+ * 只有第 4 项 label 不同：`智能设备` → `健康数据源`。
+ * 审核员看到「智能设备」+ 六张硬件品类卡 + 四品牌手表「连接」按钮，判定本 App
+ * 需要配套硬件（designated hardware），据此按 2.1 索要「与该硬件配对」的演示视频
+ * ——而 D-Bee 全库零蓝牙/零外设通信代码（`Info.plist` 无 `UISupportedExternalAccessoryProtocols`）。
+ * iOS 上这一格的实际能力就是「读取 Apple 健康里已有的数据」，名字必须如实。
+ *
+ * key 保持 `device` 不变：两端 ProfileScreen 的 openGrid 分发分支、路由、
+ * 以及护栏「宫格 4 项 key 无重复」全部照旧命中，零连带改动。
+ */
+export const MY_PAGE_GRID_ITEMS_IOS = [
+  { key: 'personal', label: '个人信息' },
+  { key: 'honey', label: '蜜糖积分' },
+  { key: 'food', label: '我的食物' },
+  { key: 'device', label: '健康数据源' },
+] as const
+
 export const MY_PAGE_LIST_ITEMS = [
   { key: 'plan', label: '体重管理方案', arrow: '›' },
   { key: 'record', label: '健康档案', arrow: '›' },
@@ -117,10 +136,35 @@ export const HEALTH_APP_CATALOG: DeviceCatalogItem[] = [
   { key: 'weapp', label: '微信运动', status: 'planned', note: '小程序 · 代码就绪待真机验收' },
 ]
 
+/**
+ * 🔴 iOS 专用健康应用目录（2026-12-22 · Guideline 2.3.10 / 2.1 整改，用户拍板「按系统判断」）。
+ *
+ * 只有 `apple` 一项。理由：iOS 上 `华为运动健康 / 小米运动健康 / OPPO 健康 /
+ * 系统健康（Health Connect）` **物理不可能连接**（Health Connect 是 Android 系统组件，
+ * 厂商 SDK 只有 Android 版），列出来既是 Apple 明令禁止的 "Android references in the binary"，
+ * 也是「点了必然失败」的假功能。用户原话：**不能苹果手机提示连接安卓手表手环**。
+ *
+ * 🔴 与全量目录**并存而非替换**：mini（微信小程序）/ Android / Web 三端仍用
+ * `HEALTH_APP_CATALOG`，其内容是那三端的真实能力，不得为过审而阉割。
+ * 平台选择由 src/ 侧用 `__TARGET_PLATFORM__ === 'ios' ? … : …` 直接比较完成
+ * （shared 由 tsc 独立编译，读不到构建期常量，见 src/globals.d.ts 纪律段）。
+ */
+export const HEALTH_APP_CATALOG_IOS: DeviceCatalogItem[] = [
+  { key: 'apple', label: 'Apple 健康', status: 'available', note: '真同步 · 已真机验证' },
+]
+
 /** 当前机型 vendor → 健康应用目录 key；无对应项返回空串（不显示连接按钮）。 */
 export function healthCatalogKeyForVendor(vendor: string): string {
+  return healthCatalogKeyForVendorIn(vendor, HEALTH_APP_CATALOG)
+}
+
+/**
+ * 同上，但目录由调用方传入 —— iOS 构建只传 `HEALTH_APP_CATALOG_IOS`，
+ * 全量目录因此不被引用、被 rollup 摇掉（安卓厂商字样不进 iOS 包）。
+ */
+export function healthCatalogKeyForVendorIn(vendor: string, catalog: DeviceCatalogItem[]): string {
   const key = vendor === 'wechat-miniprogram' ? 'weapp' : vendor
-  return HEALTH_APP_CATALOG.some((d) => d.key === key) ? key : ''
+  return catalog.some((d) => d.key === key) ? key : ''
 }
 
 /**
@@ -134,6 +178,35 @@ export const FUTURE_DEVICE_CATALOG: DeviceCatalogItem[] = [
   { key: 'band', label: '智能腕带', status: 'guided', note: '读取系统健康里的今日步数' },
   { key: 'third-party-scale', label: '第三方智能秤', status: 'guided', note: '读取系统健康里的今日体重' },
   { key: 'glucose-app', label: '血糖仪应用', status: 'guided', note: '读取今日读数，只在本机展示，不上传' },
+]
+
+/**
+ * 🔴 iOS 专用只读数据目录（2026-12-22 · Guideline 2.1 整改，用户拍板「改为数据维度措辞，保留真功能」）。
+ *
+ * ## 为什么不能照方案 D1 整段删掉
+ * 核实结论：`native-plugins/dbee-health/ios/.../DbeeHealthPlugin.swift:180` 的
+ * `fetchDeviceReadings` **已真实实现**读取 bodyMass / bodyFatPercentage /
+ * dietaryEnergyConsumed / bloodGlucose / jumpRope workout，前端 `fetchHealthKitDevices()`
+ * 已对接（`src/lib/health/healthkit.ts:149`），读到体重与跳绳可一键「记入今天」。
+ * 所以这六张卡在 iOS 上**是真功能，不是休眠功能**；整段删除会让 iOS 用户失去
+ * 从 Apple「健康」读数一键记入的能力，属无谓的功能退化。
+ *
+ * ## 真正要消除的是「硬件品类词」
+ * 审核员判定「需要 designated hardware」的诱因是卡名（智能体脂秤/智能跳绳/血糖仪应用）
+ * 与「连接」动词。故 iOS 侧按**数据维度**重命名，note 统一写明「读取 Apple 健康里
+ * 已有的数据，不在本 App 配对硬件」——既消除硬件暗示，又如实描述能力边界。
+ *
+ * 🔴 key **必须与全量目录逐项相同**：`smartDeviceLine()` 按 key 分派、
+ * `DEVICE_ICON` / `DEVICE_CHANNEL_DETAILS` 按 key 索引，改 key 会让读数、图标、
+ * 详情页三处同时静默回落（零报错的口径漂移，最难查）。只改 label 与 note。
+ */
+export const FUTURE_DEVICE_CATALOG_IOS: DeviceCatalogItem[] = [
+  { key: 'body-fat-scale', label: '体重与体脂', status: 'guided', note: '读取 Apple 健康里已有的今日体重，不在本 App 配对硬件' },
+  { key: 'nutrition-scale', label: '饮食能量', status: 'guided', note: '读取 Apple 健康里已有的今日饮食能量，不在本 App 配对硬件' },
+  { key: 'jump-rope', label: '跳绳记录', status: 'guided', note: '读取 Apple 健康里已有的今日跳绳，不在本 App 配对硬件' },
+  { key: 'band', label: '步数', status: 'guided', note: '读取 Apple 健康里已有的今日步数，不在本 App 配对硬件' },
+  { key: 'third-party-scale', label: '体重记录（其他来源）', status: 'guided', note: '读取 Apple 健康里已有的今日体重，不在本 App 配对硬件' },
+  { key: 'glucose-app', label: '血糖读数', status: 'guided', note: '读取 Apple 健康里已有的今日读数，不在本 App 配对硬件，只在本机展示、不上传' },
 ]
 
 /** 系统健康当天读数。没有样本用 null，不用 0 冒充「读到了」。 */
@@ -208,7 +281,11 @@ export function smartDeviceLine(
     case 'glucose-app':
       if (sample && !sample.glucoseGranted) return { value: DEVICE_NEED_AUTH, action: null, actionLabel: '' }
       if (sample?.glucoseMmol == null) return { value: `${DEVICE_EMPTY}。读数只在本机显示，不上传`, action: null, actionLabel: '' }
-      return { value: `今日最近 ${sample.glucoseMmol} mmol/L。只展示，不上传，不下结论`, action: null, actionLabel: '' }
+      // 🔴 C4-fix（Guideline 1.4.1，2026-12-22 用户拍板「保留血糖」）：血糖 mmol/L 是**临床指标**，
+      //   必须就近写明「不判断高低、不构成医疗建议」。完整免责句放在 DEVICE_READONLY_DETAIL.caution
+      //   （渲染成全宽 notice 块）—— 这一行是 flex `list-line` 的右侧值，长文案会挤压 label 破版，
+      //   故此处只留一句短提示，保证读数与免责在同一屏且各自可读。
+      return { value: `今日最近 ${sample.glucoseMmol} mmol/L。只展示、不判断高低、不上传`, action: null, actionLabel: '' }
     default:
       return none
   }
@@ -225,40 +302,27 @@ export const SMART_DEVICE_LABEL_STEPS = '今日步数'
 export const SMART_DEVICE_LABEL_ACTIVITY = '活动消耗'
 export const SMART_DEVICE_FUTURE_NOTE = '不在这里逐个配对。设备数据先进入系统健康，这里再读取。读到体重或跳绳后可以记入今天。'
 
-/**
- * 智能手表 · 手表端蜜蜂健康 App 绑定。
+/* 🔴🔴 智能手表分组已于 2026-12-22 **四端全删**（Apple 第三次拒审 Guideline 2.1 / 2.3.1(a) 整改）。
  *
- * 🔴 诚实原则：D-Bee 不直连手表硬件，只读系统健康平台（已拍板决策）。
- * 这里每个手表品牌的「绑定」= 连接其对应的系统健康应用（与 HEALTH_APP_CATALOG 同一真源），
- * 绝不提供「扫码绑定硬件」的假按钮。状态复用真目录。vivo 健康卡片已删除，手表列表不再单列 VIVO Watch。
+ * ## 为什么是删，不是按平台隐藏
+ * ① 「手表端蜜蜂健康 App」这个产品**不存在**：全库 grep `手表端|蜜蜂健康App|watchApp`
+ *    只命中本文件旧注释与常量本身 —— 无实现、无独立工程、无发布记录；
+ * ② 旧 `WATCH_BIND_HINT`「自律蜜蜂支持以下手表，连接后自动同步运动数据」**承诺了一个
+ *    不存在的产品**，已构成 Guideline 2.3.1(a) 虚假陈述，且撞《广告法》第 4 条
+ *    引人误解宣传 —— 这不是 iOS 单端的问题，四端都违法/违规，所以四端同删；
+ * ③ 四品牌手表卡（OPPO/HUAWEI/Apple/XIAOMI Watch）+「连接」「未绑定」按钮是审核员
+ *    认定「需要 designated hardware」并索要配对视频的直接诱因；
+ * ④ Apple Watch 的数据本就通过「连接 Apple 健康后自动同步」体现（HealthKit 读手表写入的
+ *    步数/活动能量/体重/跳绳），**不需要也不存在**独立的手表配对页。
+ *
+ * ## 一并删除的常量（不得复活）
+ * WATCH_CATALOG / WatchCatalogItem / WATCH_SECTION_OTHER / WATCH_BIND_ENTRY /
+ * WATCH_BIND_TITLE / WATCH_BIND_HINT / WATCH_BIND_NOT_BOUND / WATCH_BIND_BOUND /
+ * WATCH_BIND_ACTION_CONNECT / WATCH_BIND_ACTION_PROGRESS / WATCH_BIND_HC_NOTE /
+ * WATCH_BIND_BACK / WATCH_BIND_PROGRESS_NOTE / DEVICE_SECTION_OTHER / DEVICE_OTHER_HINT
+ *
+ * 护栏第八节已改写为**反向断言**（四端零手表配对承诺），任何复活都会红。
  */
-export interface WatchCatalogItem {
-  /** 映射到 HEALTH_APP_CATALOG 的 key */
-  key: string
-  /** 手表展示名（对齐竞品图顺序与措辞） */
-  label: string
-  /** 该手表当前的具体进度说明（杜绝「规划中」三个字敷衍） */
-  statusNote: string
-}
-export const WATCH_CATALOG: WatchCatalogItem[] = [
-  { key: 'oppo', label: 'OPPO Watch', statusNote: '合作申请暂缓 · 生态对接待启动' },
-  { key: 'huawei', label: 'HUAWEI WATCH', statusNote: '资质与 SDK 逐个推进中' },
-  { key: 'apple', label: 'Apple Watch', statusNote: '连接 Apple 健康后自动同步手表数据' },
-  { key: 'xiaomi', label: 'XIAOMI WATCH', statusNote: '资质与 SDK 逐个推进中' },
-]
-
-/** 智能设备页「其他」分组里的手表入口卡片文案 */
-export const WATCH_SECTION_OTHER = '其他'
-export const WATCH_BIND_ENTRY = '手表端蜜蜂健康App绑定'
-export const WATCH_BIND_TITLE = '智能手表'
-export const WATCH_BIND_HINT = '自律蜜蜂支持以下手表，连接后自动同步运动数据'
-export const WATCH_BIND_NOT_BOUND = '未绑定'
-export const WATCH_BIND_BOUND = '已绑定'
-export const WATCH_BIND_ACTION_CONNECT = '连接'
-export const WATCH_BIND_ACTION_PROGRESS = '查看进度'
-export const WATCH_BIND_HC_NOTE = '安卓手表和手环不在这里逐个配对。请先在该设备自己的健康 App 里打开向「健康连接（Health Connect）」共享步数，再回「我的 → 健康数据源」点连接。没有健康连接的手机只能手动记录。'
-export const WATCH_BIND_BACK = '返回'
-export const WATCH_BIND_PROGRESS_NOTE = '该品牌健康数据的接入进度可在「健康应用」一栏查看；当前请先用手动记录运动。'
 
 /* ── 智能设备 · 两级视图（列表宫格 + 渠道详情页） ─────────────────
  * 2026-12-14 用户拍板：改用「列表宫格 + 渠道详情页」两级结构，替换单弹层四段列表。
@@ -270,7 +334,13 @@ export const WATCH_BIND_PROGRESS_NOTE = '该品牌健康数据的接入进度可
 export const DEVICE_LIST_TITLE = '智能设备与应用'
 export const DEVICE_SECTION_APPS = '连接健康应用'
 export const DEVICE_SECTION_READONLY = '血糖与身体数据 · 只读系统健康'
-export const DEVICE_SECTION_OTHER = WATCH_SECTION_OTHER
+/**
+ * 🔴 iOS 专用标题与分组名（2026-12-22 · Guideline 2.1 整改）。
+ * 「智能设备」在 iOS 上名不副实（本 App 不配对任何硬件），且正是审核员索要
+ * 「与 designated hardware 配对」演示视频的诱因；iOS 实际能力是读 Apple「健康」。
+ */
+export const DEVICE_LIST_TITLE_IOS = '健康数据源'
+export const DEVICE_SECTION_READONLY_IOS = '血糖与身体数据 · 只读 Apple 健康'
 export const DEVICE_BACK = '返回'
 export const DEVICE_SYNC_ACTION = '手动同步数据'
 export const DEVICE_GUIDE_LINK = '查看操作指引'
@@ -280,7 +350,9 @@ export const DEVICE_DISCONNECT_ACTION = '解除连接'
 export const DEVICE_STATUS_LINE = '连接状态'
 export const DEVICE_TODAY_LINE = '今日数据'
 export const DEVICE_PLANNED_HINT = '规划中，暂未开放连接'
-export const DEVICE_OTHER_HINT = '安卓手表与手环不在这里逐个配对，数据先进入系统健康，这里再读取。'
+/* 🔴 DEVICE_OTHER_HINT（旧值「安卓手表与手环不在这里逐个配对…」）已随手表分组四端全删：
+ * 它原本只挂在手表入口卡下方，分组没了它就没有落点；且该句是安卓 Health Connect 的
+ * 操作指引，出现在 iOS 包里正是 Guideline 2.3.10 的命中项。不得复活。 */
 /** 手动同步成功后的提示。两端共用，不得各自硬编码。 */
 export const DEVICE_SYNCED_MSG = '已同步今天的数据'
 /** 「本机型 · 」前缀：标记当前手机所属的厂商健康渠道。两端共用，不得各自硬编码。 */
@@ -293,6 +365,18 @@ export const DEVICE_BRAND_MARK = '蜜蜂'
 export const DEVICE_SAVED_WEIGHT_MSG = '已把体重记入今天，并更新当前体重'
 export const DEVICE_SAVED_ROPE_MSG = '已按今日跳绳读数记入运动'
 export const DEVICE_RECORD_FAILED_MSG = '记入失败，请稍后重试'
+/**
+ * 🔴 只读设备记入时**断网留存**的提示（2026-12-22 收编）。
+ *
+ * 此前主端组件里写的是两句裸中文字面量，违反「设备面板两端零裸中文」护栏
+ * （护栏第十九组总闸 CJK_LITERAL_RE 全量扫，红了两条），也与
+ * `outbox.ts:OUTBOX_KEPT_NOTE` 的口径各写一份。收进真源后：
+ *   · 与通用留存提示同语义（「留在这台设备上，联网后自动上传」），只加主语区分；
+ *   · 组件内零裸中文，护栏恢复绿；
+ *   · 改一处四端同步，不再漂移。
+ */
+export const DEVICE_KEPT_WEIGHT_MSG = '体重已留在这台设备上，联网后自动上传。'
+export const DEVICE_KEPT_ROPE_MSG = '跳绳已留在这台设备上，联网后自动上传。'
 /**
  * 只读设备记入运动时使用的运动名。🔴 必须与两端 `lib/nutrition.ts` 的 EXERCISES 表同名，
  * 否则 `exerciseKcal()` 查不到 MET 会静默回落到默认 4.5，热量口径就错了（护栏已钉死）。
@@ -383,16 +467,70 @@ export const DEVICE_CHANNEL_DETAILS: Record<string, DeviceChannelDetail> = {
   },
 }
 
+/**
+ * 🔴 C4-fix（Guideline 1.4.1，2026-12-22 用户拍板「保留血糖」）血糖读数的医疗免责句。
+ *
+ * 血糖 mmol/L 是**临床指标**，Apple 要求这类健康计算/展示给出「易于查找的引用」与边界说明。
+ * 故在读数所在屏就近写明：① 读数来自系统健康（非本 App 测量）② 不判断高低、不构成医疗建议
+ * ③ 参考区间遵医嘱 ④ 只在本机展示、不上传。
+ *
+ * 📌 刻意**不写具体参考区间数值**（如空腹 3.9–6.1）：本仓库铁律禁止诊断性色带/阈值/疗效承诺，
+ *   给出区间等于替用户做医学判断，风险比不给更高 → 统一引导遵医嘱。
+ * 🔴 单一真源：`DEVICE_READONLY_DETAIL` 与 `DEVICE_READONLY_DETAIL_IOS` 共用本常量，
+ *   两端逐字相同，避免四端口径漂移（iOS 版另受护栏约束：不得含任何安卓字样，本句天然满足）。
+ */
+export const GLUCOSE_CAUTION =
+  '血糖读数来自你的系统健康 App，不是本 App 测量的结果；本 App 不判断高低、不提供诊断或医疗建议，参考区间与异常处理请遵医嘱。读数只在本机展示、不上传；读到体重或跳绳后可记入今天。'
+
 /** 通用设备（只读系统健康）详情页说明，按 key 复用。 */
 export const DEVICE_READONLY_DETAIL: DeviceChannelDetail = {
   syncText: '不在这里逐个配对硬件。设备数据先写入系统健康，自律蜜蜂再读取当天读数。',
   permissionText: '在 iPhone「健康」或安卓「健康连接」中确认对应数据类型已授权读取。',
   statusText: '只读系统健康 · 不上传、不下结论',
-  caution: '血糖读数只在本机展示，不上传、不下结论；读到体重或跳绳后可记入今天。',
+  // 🔴 C4-fix（Guideline 1.4.1）：血糖是临床指标，就近给出完整医疗免责。
+  //   刻意不写具体参考区间数值（本仓库铁律禁诊断阈值/色带/疗效承诺）→ 统一引导遵医嘱。
+  caution: GLUCOSE_CAUTION,
+}
+
+/**
+ * 🔴 iOS 专用渠道详情（2026-12-22 · Guideline 2.3.10 整改）。
+ *
+ * `DEVICE_CHANNEL_DETAILS` 的 health_connect / huawei / xiaomi / oppo 四条含
+ * 「安卓系统的统一健康数据层」「华为运动健康」「小米运动健康」「OPPO 健康」等字样，
+ * 在 iOS 包里属 Apple 明令移除的 Android references；`DEVICE_READONLY_DETAIL` 的
+ * 「或安卓『健康连接』」同理。故 iOS 构建只引用下面这份**不含任何安卓字样**的映射。
+ *
+ * 🔴 与全量版**并存**：Android / Web / mini 三端仍用 `DEVICE_CHANNEL_DETAILS`，
+ * 那三端的厂商渠道是真实存在的，不得为过审而阉割。
+ */
+export const DEVICE_CHANNEL_DETAILS_IOS: Record<string, DeviceChannelDetail> = {
+  apple: {
+    syncText: '连接后，自律蜜蜂可读取「健康」中的步数与活动消耗，用于今日目标与可吃回热量。',
+    permissionText: '在 iPhone「设置 › 健康 › 数据访问与权限 › 自律蜜蜂」里打开步数、活动能量的读取权限。',
+    statusText: '已连接 · 数据会自动更新',
+  },
+}
+
+/** iOS 专用只读数据详情：与全量版同义，但去掉安卓「健康连接」指引。 */
+export const DEVICE_READONLY_DETAIL_IOS: DeviceChannelDetail = {
+  syncText: '不在本 App 配对硬件。设备数据先写入 Apple「健康」，自律蜜蜂再读取当天读数。',
+  permissionText: '在 iPhone「设置 › 健康 › 数据访问与权限 › 自律蜜蜂」里确认对应数据类型已授权读取。',
+  statusText: '只读 Apple 健康 · 不上传、不下结论',
+  // C4-fix：与全量版共用 GLUCOSE_CAUTION（单一真源，两端逐字相同）。本句不含安卓字样，护栏通过。
+  caution: GLUCOSE_CAUTION,
 }
 
 export function deviceChannelDetail(key: string): DeviceChannelDetail {
   return DEVICE_CHANNEL_DETAILS[key] ?? DEVICE_READONLY_DETAIL
+}
+
+/** 同 `deviceChannelDetail`，但映射表与回落项由调用方传入（iOS 侧传 *_IOS 版本）。 */
+export function deviceChannelDetailIn(
+  key: string,
+  details: Record<string, DeviceChannelDetail>,
+  fallback: DeviceChannelDetail,
+): DeviceChannelDetail {
+  return details[key] ?? fallback
 }
 
 /**

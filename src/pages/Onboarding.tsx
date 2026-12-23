@@ -251,7 +251,7 @@ export function Onboarding({ nickname, onDone }: OnboardingProps) {
                     <div>
                       <div className="t">{GOAL_LABELS[g]}</div>
                       <div className="d">
-                        {g === 'lose' ? '制造热量缺口，稳步掉秤' : g === 'keep' ? '维持当前体重与状态' : '增加热量盈余，增肌增重'}
+                        {g === 'lose' ? '制造热量缺口，稳步减重' : g === 'keep' ? '维持当前体重与状态' : '增加热量盈余，增肌增重'}
                       </div>
                     </div>
                   </button>
@@ -383,7 +383,12 @@ export function Onboarding({ nickname, onDone }: OnboardingProps) {
           {step === 'result' && (
             <>
               <h2>你的每日目标</h2>
-              <p className="desc">按 Mifflin-St Jeor 公式结合你的数据算出。</p>
+              {/* 🔴 C3-fix（Guideline 1.4.1）：此处是健康计算的**首次呈现**，出处必须就近可见。
+                  公式名单独出现＝Apple 说的「计算无易于查找的引用」，故补原始文献（已核对）。
+                  文献串较长，用 desc 的小字样式承载，避免抢占结果数字的视觉权重。 */}
+              <p className="desc">
+                按 Mifflin-St Jeor 公式结合你的数据算出（Am J Clin Nutr. 1990;51(2):241-247），为估算值。
+              </p>
 
               <div className="card" style={{ textAlign: 'center', padding: '24px 18px' }}>
                 <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>每日建议摄入</div>

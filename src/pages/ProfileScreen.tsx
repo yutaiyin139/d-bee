@@ -68,7 +68,7 @@ import { HealthPlanSheet } from '../components/HealthPlanSheet'
 import { HEALTH_PLAN_CHANGE_WILL, HEALTH_PLAN_CHANGE_WONT, HEALTH_PLAN_EDIT_CURRENT_PREFIX, HEALTH_PLAN_EDIT_CONFIRM_TAIL, HEALTH_PLAN_EDIT_WILL_PREFIX, HEALTH_PLAN_EDIT_WONT_PREFIX, HEALTH_PLAN_UPDATED_PREFIX } from '../lib/healthPlan'
 import {
   MY_PAGE_SECTION_GRID, MY_PAGE_SECTION_LIST, MY_PAGE_SECTION_RECORDS,
-  MY_PAGE_GRID_ITEMS, MY_PAGE_LIST_ITEMS, MY_PAGE_INVITE_LABEL, MY_PAGE_INVITE_VIEW,
+  MY_PAGE_GRID_ITEMS, MY_PAGE_GRID_ITEMS_IOS, MY_PAGE_LIST_ITEMS, MY_PAGE_INVITE_LABEL, MY_PAGE_INVITE_VIEW,
   MY_PAGE_REPORT_ARIA, MY_PAGE_TODAY_TITLE, MY_PAGE_TODAY_HINT, MY_PAGE_TODAY_ARIA,
   MY_PAGE_TODAY_LABELS, MY_PAGE_TODAY_UNITS,
   isVendorConnected, healthVendorToDb, weightChangeText,
@@ -81,6 +81,14 @@ import { HealthRecordSheet } from '../components/HealthRecordSheet'
 import { MyFoodSheet } from '../components/MyFoodSheet'
 import { WeekRecipeSheet } from '../components/WeekRecipeSheet'
 import { SmartDeviceSheet } from '../components/SmartDeviceSheet'
+
+/**
+ * 🔴 构建期平台分叉的宫格数组（2026-12-22 · Guideline 2.1 整改）。
+ * iOS 上第 4 项 label 为「健康数据源」，其余三端为「智能设备」。
+ * 用**与字面量直接比较**（不先赋值给变量），rollup 折叠后只保留一侧、
+ * 另一侧的 import 被摇掉。key 全平台相同（都是 device），分发分支零改动。
+ */
+const GRID_ITEMS = __TARGET_PLATFORM__ === 'ios' ? MY_PAGE_GRID_ITEMS_IOS : MY_PAGE_GRID_ITEMS
 
 interface ProfileScreenProps {
   profile: Profile
@@ -234,6 +242,15 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
   //   同时这两条原文案还在教用户「去厂商健康 App 登录并同步」—— 而该通道恒返回 not_ready、
   //   同步过来也读不到，属**不可执行的错误引导**（2026-11-18 华为 P40 实测）。
   const healthHint = useMemo(() => {
+    // 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：huawei/xiaomi/health_connect 三个分支
+    //   的文案含「Health Connect」「Google Play」等安卓侧英文专名，扫描器（check-ios-binary.mjs
+    //   的 `Health\s*Connect` / `Google\s*Play`）大小写不敏感命中，iOS 包里出现即拒审。
+    //   运行时 iOS 上 healthVendor.vendor 恒为 'apple'（brand.ts 安卓识别块已折叠），
+    //   这三条 case 走不到——但**字符串照样打进二进制**，必须构建期消除（铁律 #13）。
+    //   写法纪律见 src/globals.d.ts。iOS 构建下只剩 default 那条 Apple 健康路径文案。
+    if (__TARGET_PLATFORM__ === 'ios') {
+      return '步数一直为 0？到 iOS「设置 > 健康 > 数据访问权限 > 自律蜜蜂」确认已勾选步数与活动能量。'
+    }
     switch (healthVendor.vendor) {
       case 'huawei':
         return '本机型暂不支持自动同步步数：没有 Health Connect（该系统组件依赖 Google Play 服务），厂商健康数据接口仍在申请资质。请手动记录运动，数据同样计入热量缺口。'
@@ -643,7 +660,7 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
 
       <div className="section-title">{MY_PAGE_SECTION_GRID}</div>
       <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, padding: 12, marginBottom: 14 }}>
-        {MY_PAGE_GRID_ITEMS.map((item) => (
+        {GRID_ITEMS.map((item) => (
           <div
             key={item.key}
             role="button"
@@ -807,7 +824,9 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
               </span>
               <span className="val" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ color: 'var(--ink-3)', fontSize: 13 }}>
-                  {healthBusy ? '处理中…' : healthConnected ? '已连接 · 点击重新授权' : healthConnectInstallOffered() ? '安装健康连接' : healthVendor.canSync ? '连接' : '查看'}
+                  {/* 🔴 构建期门（Guideline 2.3.10）：「安装健康连接」＝安卓系统层组件中文名，
+                      iOS 上恒不可达但字符串仍进二进制 → 一并消除（纪律见 src/globals.d.ts）。 */}
+                  {healthBusy ? '处理中…' : healthConnected ? '已连接 · 点击重新授权' : __TARGET_PLATFORM__ !== 'ios' && healthConnectInstallOffered() ? '安装健康连接' : healthVendor.canSync ? '连接' : '查看'}
                 </span>
                 <span className="arrow">›</span>
               </span>
@@ -831,7 +850,11 @@ export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged,
             <div className="hint" style={{ padding: '0 16px 12px' }}>
               {healthHint}
             </div>
-            {healthVendor.vendor === 'health_connect' && isHealthConnectAvailable() && (
+            {/* 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：本入口指向安卓系统层组件
+                （Health Connect 的中文名「健康连接」），iOS 上 vendor 恒为 apple → 不渲染，
+                但文案与 openHealthConnect 调用点仍会进二进制，故构建期一并消除。
+                理由与写法纪律见 src/globals.d.ts 与 Dashboard 同处注释。 */}
+            {__TARGET_PLATFORM__ !== 'ios' && healthVendor.vendor === 'health_connect' && isHealthConnectAvailable() && (
               <div className="list-line" onClick={() => void openHealthConnect('settings')} onKeyDown={onActivateKey(() => void openHealthConnect('settings'))} role="button" tabIndex={0}>
                 <span>打开健康连接，核对步数共享</span>
                 <span className="arrow">›</span>

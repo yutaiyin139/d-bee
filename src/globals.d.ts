@@ -39,6 +39,34 @@ declare const __APPPAY_SALE_ENABLED__: boolean
 declare const __ALIPAY_SALE_ENABLED__: boolean
 
 /**
+ * 🔴🔴 构建期**目标平台**（2026-12-22 · iOS 第三次拒审 Guideline 2.3.10 整改）。
+ *
+ * 取值 `'ios' | 'android' | 'web'`，由 `D_BEE_TARGET_PLATFORM` 决定（见 vite.config.ts
+ * 的 resolveTargetPlatform；未设置 = `'web'`）。
+ *
+ * ## 为什么不能用运行时的 `platformName()` 代替
+ *
+ * `platformName()` 是**运行时**探测，它只能在界面上隐藏内容，**字符串常量仍留在
+ * bundle 里**。Apple 的审核意见是 *"remove Android references from the **binary**"*，
+ * 静态扫描照样命中。只有构建期常量能让 terser 把整个 false 分支**连同其中的字符串
+ * 一起折叠掉**，真正做到「二进制里不存在」。
+ *
+ * ## 使用纪律
+ *
+ *   · 判平台一律写 `__TARGET_PLATFORM__ === 'ios'` 这种**与字面量直接比较**的形式，
+ *     不要先赋值给变量再比较（`const p = __TARGET_PLATFORM__; if (p === 'ios')`
+ *     会让 terser 折叠失效，安卓字样又回到包里）。
+ *   · 分支里若含安卓专属文案/SDK/chunk，**必须**放在 `=== 'android'` 或
+ *     `!== 'ios'` 的一侧，确保 iOS 构建时被整块消除。
+ *   · `packages/shared` **不得**读本常量：它由 tsc 独立编译，构建期常量穿不进去，
+ *     且其设计约束明写「无环境依赖」。shared 只导出**分平台常量与按平台取值的纯函数**，
+ *     由 src/ 侧把平台传进去。
+ *   · 新增分支后必须跑「iOS 产物零 Android 命中」护栏（tools/ios-binary-cleanliness.test.ts）
+ *     并做红验证——本地绿不等于产物绿（铁律 #13）。
+ */
+declare const __TARGET_PLATFORM__: 'ios' | 'android' | 'web'
+
+/**
  * 微信小程序全局对象（仅在微信小程序运行时由宿主注入）。
  * 这里只声明最小结构用于平台探测，不引入任何类型库；非小程序环境恒为 undefined。
  */

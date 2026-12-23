@@ -1336,16 +1336,21 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
                 onClick={handleConnectHealth}
               >
                 <IconRun color="var(--green)" size={13} />
+                {/* 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：「安装健康连接」是安卓系统层
+                    组件（Health Connect）的中文名。iOS 上 healthConnectInstallOffered() 恒 false
+                    （connect.ts 已构建期短路），界面不会显示——但字符串仍会打进二进制，
+                    属 Apple「移除 Android 引用」的残留，故一并构建期消除（铁律 #13）。
+                    写法纪律见 src/globals.d.ts：必须直接与字面量比较。 */}
                 {healthConnecting
                   ? '处理中…'
-                  : healthConnectInstallOffered()
+                  : __TARGET_PLATFORM__ !== 'ios' && healthConnectInstallOffered()
                     ? '安装健康连接'
                     : healthVendor.canSync
                       ? `连接${healthVendor.label}`
                       : `查看${healthVendor.label}说明`}
               </button>
               <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                {healthConnectInstallOffered()
+                {__TARGET_PLATFORM__ !== 'ios' && healthConnectInstallOffered()
                   ? '安装后，手表和手环的步数才能从系统健康读进来'
                   : healthVendor.canSync
                     ? '同步步数与活动能量，自动计入活动消耗'
@@ -1369,7 +1374,10 @@ export function Dashboard({ profile, onOpenLegal, onOpenPlan, onOpenReport }: Da
         {healthConnectable && healthSyncHint && (
           <div className="notice warn" style={{ margin: '0 0 10px', fontSize: 13 }}>
             {healthSyncHint}
-            {isHealthConnectVendor && isHealthConnectAvailable() && (
+            {/* 🔴 构建期门（Guideline 2.3.10）：「打开健康连接」＝安卓系统层组件入口，
+                iOS 上 isHealthConnectVendor 恒 false（vendor 只可能是 apple）→ 按钮不渲染，
+                但文案仍会进二进制，故一并消除。理由与写法纪律同上。 */}
+            {__TARGET_PLATFORM__ !== 'ios' && isHealthConnectVendor && isHealthConnectAvailable() && (
               <button type="button" className="btn-text" style={{ marginLeft: 8 }} onClick={() => void openHealthConnect('settings')}>
                 打开健康连接
               </button>

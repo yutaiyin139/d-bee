@@ -9,6 +9,8 @@ import type { CapacitorConfig } from '@capacitor/cli'
  *    原生 WebView 若用 `http://localhost` 承载页面，页面不是 Secure Context，
  *    getUserMedia（扫码用）会直接不可用；且 http 与云端 https 混用会触发混合内容拦截。
  *    设为 https 后 Android 侧来源为 `https://localhost`。
+ *    ℹ️ 这个键名是 Capacitor 的固定字段，iOS 工程里也会写，但它只是「WebView scheme」
+ *       的配置项名，不构成 2.3.10 意义上的「Android 引用」（扫描器按词边界放行）。
  *
  * 2. `plugins.CapacitorHttp.enabled = true` ← 阶段 1 的成败关键
  *    云 SDK 以绝对地址 `${endpoint}/.cloud/...` 发请求并携带 apikey 请求头，
@@ -20,7 +22,39 @@ import type { CapacitorConfig } from '@capacitor/cli'
  * 3. webDir 指向 `dist`
  *    与 vite 构建输出一致；`npx cap sync` 会把它拷进两个原生工程。
  *    注意 `dist/` 与原生工程内的 web 资源副本都不入库（见 .gitignore）。
+ *
+ * 4. 🔴🔴 **按目标平台裁剪 `android` / `ios` 段**（2026-12-22 · Guideline 2.3.10 整改）
+ *    `cap sync` 会把本文件解析后写成 `ios/App/App/capacitor.config.json`，
+ *    **该文件随 .ipa 一起分发**。此前它无条件带着字面量 `"android"` 键 +
+ *    `@dbee/alipay` + `@capgo/capacitor-wechat` 两个 Android 专属插件名 ——
+ *    这是 Apple「*remove Android references from the binary*」的第三层残留
+ *    （前两层是 legal 静态页与 JS bundle 里的厂商文案）。
+ *    平台取自 `D_BEE_TARGET_PLATFORM`，由 `tools/build-native.mjs` 注入；
+ *    直接手跑 `npx cap sync` 时该变量为空 → 保留双段（向后兼容）并**大声告警**，
+ *    但 `npm run check:ios-binary` 会在产物里抓到 `"android"` 键 → 红。
  */
+
+/** 目标平台：与 vite.config.ts 的 resolveTargetPlatform() 同口径（空 = 未指定）。 */
+const RAW_PLATFORM = (process.env.D_BEE_TARGET_PLATFORM ?? '').trim().toLowerCase()
+const TARGET_PLATFORM: 'ios' | 'android' | '' =
+  RAW_PLATFORM === 'ios' || RAW_PLATFORM === 'android' ? RAW_PLATFORM : ''
+
+if (RAW_PLATFORM !== '' && TARGET_PLATFORM === '') {
+  throw new Error(
+    `[capacitor] D_BEE_TARGET_PLATFORM 只接受 'ios' / 'android'（或留空），收到 ${JSON.stringify(RAW_PLATFORM)}。` +
+      '请改用 npm run native:sync:ios / native:sync:android。',
+  )
+}
+if (TARGET_PLATFORM === '') {
+  console.warn(
+    '[capacitor] ⚠️ 未指定 D_BEE_TARGET_PLATFORM：将同时写出 android 与 ios 两段插件白名单。\n' +
+      '   这份配置若被 `cap sync ios` 拷进 iOS 工程，capacitor.config.json 会带上\n' +
+      '   字面量 "android" 键与 @dbee/alipay / @capgo/capacitor-wechat —— 随 .ipa 分发，\n' +
+      '   属 App Store Guideline 2.3.10 拒审理由（本项目已因此被拒三次）。\n' +
+      '   🔴 出 iOS 包请用：npm run native:sync:ios（或 node tools/build-native.mjs ios release sync）',
+  )
+}
+
 const config: CapacitorConfig = {
   appId: 'cn.com.dbee.app',
   appName: '自律蜜蜂',
@@ -48,12 +82,24 @@ const config: CapacitorConfig = {
   //   ② 该插件本身也只有 android/ 源码（无 ios/Sources），纳入 iOS 会让 cap sync 找不到实现。
   //   支付宝 SDK 依赖（com.alipay.sdk:alipaysdk-android）随 Android 插件模块引入，
   //   版本钉死在 android/variables.gradle 的 alipaySdkVersion（禁动态 `+`，理由见该处注释）。
-  android: {
-    includePlugins: ['@dbee/origin-proxy', '@dbee/health', '@dbee/alipay', '@capacitor/share', '@capacitor/filesystem', '@capgo/capacitor-wechat', '@capacitor/camera', '@capacitor/app', '@capacitor/preferences', '@capacitor/local-notifications'],
-  },
-  ios: {
-    includePlugins: ['@dbee/origin-proxy', '@capacitor/share', '@capacitor/filesystem', '@dbee/health', '@dbee/iap', '@capacitor/camera', '@capacitor/app', '@capacitor/preferences', '@capacitor/local-notifications'],
-  },
+  //
+  // 🔴 上面两条只是「不纳入 iOS 白名单」，但 `android` 段本身仍会被写进
+  //   ios/App/App/capacitor.config.json —— 键名与插件名都是随包分发的字面量。
+  //   故按 TARGET_PLATFORM 整段裁剪：iOS 构建里 `"android"` 键根本不存在。
+  ...(TARGET_PLATFORM === 'ios'
+    ? {}
+    : {
+        android: {
+          includePlugins: ['@dbee/origin-proxy', '@dbee/health', '@dbee/alipay', '@capacitor/share', '@capacitor/filesystem', '@capgo/capacitor-wechat', '@capacitor/camera', '@capacitor/app', '@capacitor/preferences', '@capacitor/local-notifications'],
+        },
+      }),
+  ...(TARGET_PLATFORM === 'android'
+    ? {}
+    : {
+        ios: {
+          includePlugins: ['@dbee/origin-proxy', '@capacitor/share', '@capacitor/filesystem', '@dbee/health', '@dbee/iap', '@capacitor/camera', '@capacitor/app', '@capacitor/preferences', '@capacitor/local-notifications'],
+        },
+      }),
   plugins: {
     CapacitorHttp: {
       enabled: true,

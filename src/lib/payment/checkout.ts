@@ -43,7 +43,14 @@ export async function getAdapter(provider?: PayProvider): Promise<PaymentAdapter
     const { createIosIapAdapter } = await import('./iosIap')
     return createIosIapAdapter()
   }
-  if (platform === 'android' || platform === 'web') {
+  // 🔴🔴 构建期门（2026-12-22 · Guideline 2.3.10 + 3.1.1）：iOS 包里绝不能出现
+  //   第三方支付通道。此处**直接**比较 `__TARGET_PLATFORM__ !== 'ios'`（不先赋值给变量，
+  //   否则 terser 无法折叠——纪律见 src/globals.d.ts）。iOS 构建下该常量是字面量
+  //   `"ios"`，`"ios" !== 'ios'` 恒 false，terser 把整个分支连同两个
+  //   `await import('./alipay')` / `import('./wechatPay')` 一起消除 → rollup 根本不产出
+  //   alipay/wechatPay chunk（那里面硬编码着支付宝生产 AppID，撞 3.1.1）。
+  //   android/web 构建下 `__TARGET_PLATFORM__ !== 'ios'` 为 true，运行时逻辑与改动前逐字一致。
+  if (__TARGET_PLATFORM__ !== 'ios' && (platform === 'android' || platform === 'web')) {
     if (provider === 'alipay') {
       const { createAlipayAdapter } = await import('./alipay')
       return createAlipayAdapter()

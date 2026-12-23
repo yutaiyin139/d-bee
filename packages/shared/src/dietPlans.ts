@@ -68,10 +68,10 @@ export interface DietDayTotals {
 }
 
 export const DIET_PLAN_FILTERS = [
-  '全部', '减脂', '增肌', '丰胸', '明星同款', '轻断食', '经典', '场景跟吃', '短期急救', '调理养护',
+  '全部', '减脂', '增肌', '身材管理', '明星同款', '轻断食', '经典', '场景跟吃', '短期调整', '调理养护',
 ] as const
 
-export const DIET_PLAN_FEATURED_IDS = ['shape7', 'muscle-fit', 'muscle-std', 'breast'] as const
+export const DIET_PLAN_FEATURED_IDS = ['shape7', 'muscle-fit', 'muscle-std'] as const
 
 export const DIET_MEAL_SLOTS: { id: DietMealSlot; name: string; time: string }[] = [
   { id: 'breakfast', name: '早餐', time: '07:00–09:00' },

@@ -53,21 +53,37 @@ export interface ConnectResult {
   vendor: HealthVendorInfo['vendor']
 }
 
-/** Health Connect 数据源的展示信息（跨品牌统一层，与机型品牌无关） */
-const HEALTH_CONNECT_INFO: HealthVendorInfo = {
-  vendor: 'health_connect',
-  label: '系统健康',
-  canSync: true,
-  tip: '请在系统「健康连接（Health Connect）」里授权后使用。手表或手环要先在自己的健康 App 里打开向健康连接共享步数。',
-}
+/**
+ * Health Connect 数据源的展示信息（跨品牌统一层，与机型品牌无关）。
+ *
+ * 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：iOS 构建下这两个常量的 tip **必须为空串**。
+ * Health Connect 是安卓系统层组件，iOS 包里出现「健康连接（Health Connect）」字样
+ * = Apple 产物扫描命中 2.3.10（扫描器的 `Health\s*Connect` 大小写不敏感，中英文都拦）。
+ * 运行时 `isHealthConnectAvailable()` 恒 false 只保证**界面不显示**，字符串仍在二进制里
+ * —— 铁律 #13：本地绿 ≠ 产物绿。故这里用构建期常量三元，让 terser 把整条含文案的
+ * 分支删掉。写法纪律见 src/globals.d.ts（必须直接与字面量比较）。
+ *
+ * iOS 侧 label/tip 留空而非删常量：`getHealthVendor()` 的返回类型不变，
+ * 调用方（Dashboard/ProfileScreen 的 useMemo）零改动。
+ */
+const HEALTH_CONNECT_INFO: HealthVendorInfo = __TARGET_PLATFORM__ === 'ios'
+  ? { vendor: 'health_connect', label: '', canSync: false, tip: '' }
+  : {
+      vendor: 'health_connect',
+      label: '系统健康',
+      canSync: true,
+      tip: '请在系统「健康连接（Health Connect）」里授权后使用。手表或手环要先在自己的健康 App 里打开向健康连接共享步数。',
+    }
 
 /** 本机还没装健康连接，但系统允许安装。按钮去安装页，不写成「这台手机不支持」。 */
-const HEALTH_CONNECT_INSTALL_INFO: HealthVendorInfo = {
-  vendor: 'health_connect',
-  label: '系统健康',
-  canSync: true,
-  tip: '本机还没有「健康连接」。安装后，在手表或手环的健康 App 里打开向它共享步数，再回到这里点连接。',
-}
+const HEALTH_CONNECT_INSTALL_INFO: HealthVendorInfo = __TARGET_PLATFORM__ === 'ios'
+  ? { vendor: 'health_connect', label: '', canSync: false, tip: '' }
+  : {
+      vendor: 'health_connect',
+      label: '系统健康',
+      canSync: true,
+      tip: '本机还没有「健康连接」。安装后，在手表或手环的健康 App 里打开向它共享步数，再回到这里点连接。',
+    }
 
 /**
  * 品牌识别入口。
@@ -156,21 +172,32 @@ export async function isHealthConnected(expectedVendor?: HealthVendorDb): Promis
  * Android 上 HC 可用时走 HC 分支，与 iOS 分支**完全同构**（授权→写云端→返回）。
  */
 export async function connectHealth(): Promise<ConnectResult> {
-  // HC 能力须在取 vendor 前就绪（probe 幂等，命中缓存零开销）
-  if (isAndroid()) await probeHealthConnectAvailability()
-  if (healthConnectInstallOffered()) {
-    const opened = await openHealthConnect('install')
-    return {
-      ok: false,
-      message: opened
-        ? '已打开「健康连接」的安装页。安装完成，并在手表或手环的健康 App 里打开步数共享后，回到这里再点一次连接。'
-        : '请到应用商店安装「健康连接（Health Connect）」。装好后，在手表或手环的健康 App 里打开向它共享步数，再回来连接。',
-      vendor: 'health_connect',
+  // 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：Health Connect 是安卓系统层组件，
+  //   下面两个 HC 块里的文案（「健康连接（Health Connect）」「请到应用商店安装…」）
+  //   必须整块从 iOS 包中消除。运行时 gate（isHealthConnectAvailable 恒 false）只能
+  //   让界面不显示，字符串照样留在二进制里 → Apple 产物扫描命中即拒。
+  //   写法纪律见 src/globals.d.ts；iOS 构建下 `"ios" !== 'ios'` 恒 false，
+  //   terser 删掉整块（含其中全部字符串），android/web 构建下逻辑逐字不变。
+  if (__TARGET_PLATFORM__ !== 'ios') {
+    // HC 能力须在取 vendor 前就绪（probe 幂等，命中缓存零开销）
+    if (isAndroid()) await probeHealthConnectAvailability()
+    if (healthConnectInstallOffered()) {
+      const opened = await openHealthConnect('install')
+      return {
+        ok: false,
+        message: opened
+          ? '已打开「健康连接」的安装页。安装完成，并在手表或手环的健康 App 里打开步数共享后，回到这里再点一次连接。'
+          : '请到应用商店安装「健康连接（Health Connect）」。装好后，在手表或手环的健康 App 里打开向它共享步数，再回来连接。',
+        vendor: 'health_connect',
+      }
     }
   }
   const v = getHealthVendor()
 
-  if (v.vendor === 'health_connect') {
+  // 🔴 同上：整块构建期门控。iOS 构建下 getHealthVendor() 恒不可能返回
+  //   health_connect（brand.ts 的安卓识别块与 connect.ts 的桥调用都已被折叠），
+  //   本块是不可达代码，但**字符串仍会留在产物里**，故必须显式消除而非依赖不可达。
+  if (__TARGET_PLATFORM__ !== 'ios' && v.vendor === 'health_connect') {
     // probe 已确认可用；防御性复查一次（防止极端时序下缓存被重置）
     if (!isHealthConnectAvailable()) {
       return { ok: false, message: HEALTH_CONNECT_INFO.tip, vendor: 'health_connect' }
@@ -349,7 +376,10 @@ export async function connectHealth(): Promise<ConnectResult> {
  */
 /** 智能设备面板用的当天读数。非 Android / 非 iOS 返回 null。 */
 export async function fetchSmartDeviceReadings(): Promise<SmartDeviceSample | null> {
-  if (isAndroid()) {
+  // 🔴 构建期门（Guideline 2.3.10）：安卓统一层的读数通道整块不进 iOS 包。
+  //   connect.ts 内部已各自短路，这里再门一层是为了让 rollup 连**调用点**一起摇掉，
+  //   产物里不留任何该通道的痕迹（铁律 #13：产物级实证，不是「运行时走不到」）。
+  if (__TARGET_PLATFORM__ !== 'ios' && isAndroid()) {
     await probeHealthConnectAvailability()
     if (!isHealthConnectAvailable()) return null
     return fetchHealthConnectDevices()
@@ -359,17 +389,20 @@ export async function fetchSmartDeviceReadings(): Promise<SmartDeviceSample | nu
 }
 
 export async function syncFromHealth(): Promise<HealthSyncData> {
-  if (isAndroid()) await probeHealthConnectAvailability()
+  if (__TARGET_PLATFORM__ !== 'ios' && isAndroid()) await probeHealthConnectAvailability()
   const v = getHealthVendor()
   if (v.vendor === 'apple') {
     if (!isHealthKitAvailable()) return { steps: 0, activeKcal: 0, status: 'no_plugin' }
     return fetchTodayHealth()
   }
-  if (v.vendor === 'health_connect') {
+  // 🔴 构建期门：安卓统一层分支不进 iOS 包（理由同上）
+  if (__TARGET_PLATFORM__ !== 'ios' && v.vendor === 'health_connect') {
     if (!isHealthConnectAvailable()) return { steps: 0, activeKcal: 0, status: 'no_plugin' }
     return fetchHealthConnectToday()
   }
-  if (v.vendor === 'huawei' || v.vendor === 'xiaomi') {
+  // 🔴 构建期门：安卓厂商 SDK 分支同样不进 iOS 包。iOS 上 brand.ts 的安卓识别块
+  //   已被折叠，v.vendor 恒不可能取到 huawei/xiaomi，但字符串与调用点仍须显式消除。
+  if (__TARGET_PLATFORM__ !== 'ios' && (v.vendor === 'huawei' || v.vendor === 'xiaomi')) {
     if (!isAndroidVendorHealthAvailable()) return { steps: 0, activeKcal: 0, status: 'no_plugin' }
     return fetchAndroidVendorToday()
   }
@@ -399,11 +432,24 @@ export function healthStatusHint(
   vendorLabel: string,
   isHealthConnect = false,
 ): string {
+  /*
+   * 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：两处 `isHealthConnect` 分支的文案
+   *   含「Health Connect」「小米运动健康 / 华为运动健康」——都是安卓侧专名，iOS 包里
+   *   出现即被 Apple 产物扫描命中。
+   *
+   *   为什么不能只靠「iOS 上 isHealthConnect 恒为 false」：参数值只决定运行时走哪个
+   *   分支，**两条分支的字符串都会被打包进二进制**。必须让构建期常量把整条分支删掉。
+   *   写法纪律见 src/globals.d.ts（直接与字面量比较，不得先赋值给变量）。
+   *
+   *   iOS 构建下 `__TARGET_PLATFORM__ !== 'ios'` 恒 false → 短路后只剩非 HC 措辞；
+   *   android/web 构建下行为与改动前**逐字一致**（`isHealthConnect` 仍是唯一判据）。
+   */
   switch (status) {
     case 'denied':
-      return isHealthConnect
-        ? `${vendorLabel}读取权限未开启，步数不会同步。请打开「Health Connect」应用 > 应用权限 > 自律蜜蜂，勾选步数与活动热量。`
-        : `${vendorLabel}读取权限未开启，步数不会同步。请到系统设置 > 健康 > 数据访问权限中勾选「自律蜜蜂」。`
+      if (__TARGET_PLATFORM__ !== 'ios' && isHealthConnect) {
+        return `${vendorLabel}读取权限未开启，步数不会同步。请打开「Health Connect」应用 > 应用权限 > 自律蜜蜂，勾选步数与活动热量。`
+      }
+      return `${vendorLabel}读取权限未开启，步数不会同步。请到系统设置 > 健康 > 数据访问权限中勾选「自律蜜蜂」。`
     case 'error':
       return '读取健康数据时出错，请稍后重试；步数暂时保持上次结果。'
     case 'unavailable':
@@ -411,9 +457,10 @@ export function healthStatusHint(
     case 'not_ready':
       return `${vendorLabel}接入正在申请资质，当前请先手动记录运动。`
     case 'empty':
-      return isHealthConnect
-        ? `今天还没有读到步数。「${vendorLabel}」只是中转层，需要数据源先写入：请确认手机自带健康 App（如小米运动健康 / 华为运动健康）或手环 App 里，已开启向「Health Connect」共享步数，然后点「重新读取」。`
-        : `今天还没有${vendorLabel}数据。确认设备已同步后，会自动读取。`
+      if (__TARGET_PLATFORM__ !== 'ios' && isHealthConnect) {
+        return `今天还没有读到步数。「${vendorLabel}」只是中转层，需要数据源先写入：请确认手机自带健康 App（如小米运动健康 / 华为运动健康）或手环 App 里，已开启向「Health Connect」共享步数，然后点「重新读取」。`
+      }
+      return `今天还没有${vendorLabel}数据。确认设备已同步后，会自动读取。`
     case 'no_plugin':
     case 'ok':
     default:

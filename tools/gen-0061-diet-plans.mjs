@@ -8,7 +8,7 @@ const src = readFileSync(new URL('../packages/shared/src/dietPlanCatalog.ts', im
   .replace(/export const /g, 'const ')
   .replace(/ as const/g, '')
 const { DIET_FOODS, DIET_PLAN_TEMPLATES } = new Function(`${src}\nreturn { DIET_FOODS, DIET_PLAN_TEMPLATES }`)()
-const featured = new Set(['shape7', 'muscle-fit', 'muscle-std', 'breast'])
+const featured = new Set(['shape7', 'muscle-fit', 'muscle-std'])
 
 function q(value) {
   return `'${String(value).replace(/'/g, "''")}'`

@@ -78,7 +78,16 @@ export function detectHealthVendor(): HealthVendorInfo {
     }
   }
 
-  if (isNative()) {
+  // 🔴🔴 构建期门（2026-12-22 · Guideline 2.3.10）：整个安卓厂商识别块必须被 terser
+  //   折叠掉，**不能只靠运行时 isNative() 挡住**。原因：本块里的正则字面量
+  //   /HUAWEI|HarmonyOS/i、/Xiaomi|Redmi|MIUI|HyperOS/i、/OPPO|Realme|OnePlus/i
+  //   与各 tip 字符串（「Health Connect」「Google Play」「android-other」）都是**常量**，
+  //   运行时判断只决定走不走分支，字符串照样留在二进制里 —— Apple 的产物级扫描
+  //   命中即拒（已因此被拒三次，铁律 #13：本地绿 ≠ 产物绿）。
+  //   写法纪律见 src/globals.d.ts：必须**直接**与字面量比较，不得先赋值给变量。
+  //   iOS 构建下 `"ios" !== 'ios'` 恒 false → 整块（含其中全部字符串）被消除，
+  //   isNative 的 import 也随之被 rollup 摇掉；android/web 构建下逻辑逐字不变。
+  if (__TARGET_PLATFORM__ !== 'ios' && isNative()) {
     const ua = userAgent()
     if (/HUAWEI|HarmonyOS/i.test(ua)) {
       return {

@@ -72,6 +72,15 @@ interface AlipayPrepayParams {
 
 /** 支付宝开放平台「移动应用」AppID（构建时注入；未配置返回空串） */
 function alipayAppId(): string {
+  // 🔴🔴 构建期门（2026-12-22 · Guideline 2.3.10 + 3.1.1）：本模块被 PaywallSheet
+  //   **静态 import**（探测 isAlipayAvailable），故无论 checkout 的动态 import 是否折叠，
+  //   alipay.ts 都会进主包；而 `import.meta.env.VITE_ALIPAY_APPID` 被 vite 替换成
+  //   **明文 AppID 字面量**（实测 `2021007122635998` 出现在 index-*.js）——
+  //   iOS 包内含第三方支付通道标识，既撞 2.3.10 又撞 3.1.1。
+  //   iOS 构建下 `__TARGET_PLATFORM__ === 'ios'` 恒真 → 直接 return ''，
+  //   下面那行带 AppID 字面量的代码成为死分支，被 terser 消除（直接比较字面量，
+  //   不先赋值给变量——纪律见 src/globals.d.ts）。iOS 端收款只走 Apple IAP，本就无需支付宝。
+  if (__TARGET_PLATFORM__ === 'ios') return ''
   return ((import.meta.env.VITE_ALIPAY_APPID as string | undefined) ?? '').trim()
 }
 

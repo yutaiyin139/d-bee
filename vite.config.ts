@@ -127,6 +127,59 @@ function assertAppPayClientIds(env: Record<string, string>, sale: 'true' | 'fals
   }
 }
 
+/**
+ * 🔴🔴 构建期**目标平台**标志（2026-12-22 · iOS 第三次拒审 Guideline 2.3.10 整改）。
+ *
+ * ## 为什么必须有它（此前没有，正是本次拒审的结构性成因）
+ *
+ * Apple 审核意见原文：*"Revise the app's binary to remove Android references."*
+ * 关键词是 **binary**——不是「界面上看不到」，是「二进制里不存在」。
+ *
+ * 此前 `native:ios` 与 `native:android` 跑**同一个** `build:native`、写**同一个**
+ * `dist/`、`cap sync` 再把同一份内容拷进两个原生工程，于是 iOS 包里带着：
+ *   · `legal/terms/index.html`「Android 应用：当前版本不提供应用内购买…」
+ *   · `legal/privacy/index.html`「Android 版的厂商运动健康接入（华为、小米）…」
+ *     「微信 OpenSDK for Android」「Android 的 SharedPreferences」
+ *   · JS 主包 15 处 `android` + 华为/小米/OPPO/Health Connect 全套安卓厂商目录
+ *   · `capacitor.config.json` 的字面量 `"android"` 键 + `@dbee/alipay`
+ *   · `assets/alipay-*.js` 内**硬编码的支付宝生产 AppID**（另撞 3.1.1）
+ *
+ * 🔴 运行时 `if (isIOS())` 隐藏**不够**：字符串常量仍留在 bundle 里，
+ *   Apple 的静态扫描照样命中。必须让 **terser 在构建期把整块分支折叠掉**。
+ *
+ * ## 取值纪律（与三个售卖开关同构）
+ *
+ * 只接受 `ios` / `android` / `web`，其余（含拼写错误、空串以外的任意值）一律
+ * **throw 中断构建**——宁可构建失败，也不要发出一个「以为是 iOS 包其实带着
+ * 安卓文案」的产物。空串/未设置 = `web`（保持 `npm run build` 既有行为不变，
+ * Web 端零影响）。
+ *
+ * ## 谁读它
+ *
+ *   · `src/content/legal.ts`      → 渠道/SDK/本地存储段落按平台分叉
+ *   · `src/components/SmartDeviceSheet.tsx` → 设备目录按平台取值（iOS 只见 Apple 健康）
+ *   · `src/lib/payment/checkout.ts`→ iOS 构建不产出 alipay/wechatPay chunk
+ *   · `capacitor.config.ts`        → iOS 工程不写 `"android"` 键与安卓专属插件
+ *   · `tools/gen-legal-static.mjs` → 静态法律页按平台生成
+ *
+ * 🔴 `packages/shared` **不读本常量**：它由 tsc 独立编译，构建期常量穿不进去，
+ *   且其设计约束明写「无环境依赖」。shared 只提供**按平台取值的纯函数与分平台常量**，
+ *   由 src/ 侧把平台传进去——这样 rollup 能把未用到的那份目录整棵摇掉。
+ */
+function resolveTargetPlatform(raw = process.env.D_BEE_TARGET_PLATFORM ?? ''): 'ios' | 'android' | 'web' {
+  const norm = raw.trim().toLowerCase()
+  if (norm === '') return 'web'
+  if (norm !== 'ios' && norm !== 'android' && norm !== 'web') {
+    throw new Error(
+      `[vite] D_BEE_TARGET_PLATFORM 只接受 'ios' / 'android' / 'web'（或留空 = web），收到 ${JSON.stringify(raw)}。` +
+        '该值决定 Android 专属文案与支付渠道是否被编译进产物：' +
+        'iOS 包里出现 Android 字样 = App Store Guideline 2.3.10 拒审（已因此被拒三次）。' +
+        '请改用 npm run build:native:ios / build:native:android，不要手填这个变量。',
+    )
+  }
+  return norm as 'ios' | 'android' | 'web'
+}
+
 /** 支付宝按钮单独开关。默认 false：Android 先只走微信支付。 */
 function resolveAlipaySaleFlag(raw = process.env.D_BEE_ALIPAY_ENABLED ?? 'false'): 'true' | 'false' {
   const norm = raw.trim().toLowerCase()
@@ -203,12 +256,37 @@ export default defineConfig(({ mode }) => {
   const xpaySale = resolveXpaySaleFlag(saleFlag('D_BEE_XPAY_ENABLED', env))
   const apppaySale = resolveApppaySaleFlag(saleFlag('D_BEE_APPPAY_ENABLED', env))
   const alipaySale = resolveAlipaySaleFlag(saleFlag('D_BEE_ALIPAY_ENABLED', env))
+  // 🔴 平台值**不能走 saleFlag()**：那个 helper 是为布尔开关设计的，取不到值时返回
+  //    字符串 'false'（2026-12-22 实测踩坑：`npm run build` 直接 throw
+  //    「只接受 'ios'/'android'/'web'，收到 "false"」，Web 构建全挂）。
+  //    平台留空的语义是 'web'，由 resolveTargetPlatform 自己兜底，故这里只做
+  //    「process.env 优先、.env 文件次之、都没有则传空串」。
+  const targetPlatform = resolveTargetPlatform(
+    process.env.D_BEE_TARGET_PLATFORM?.trim() || env.D_BEE_TARGET_PLATFORM?.trim() || '',
+  )
   validateNativeBuild(mode, env)
   assertAppPayClientIds(env, apppaySale, alipaySale)
+
+  // 🔴 构建日志留痕：原生包的目标平台是**发布决策**，必须在构建输出里看得见。
+  //    产物 grep 中文因 \uXXXX 转义会假阴性，日志是唯一可靠的提示位（既有纪律）。
+  //    iOS 包混进安卓文案已被 Apple 拒审三次，这一行是最后一道人工确认点。
+  if (mode === 'native-release' || mode === 'native-internal') {
+    console.log(
+      `[vite] 🎯 目标平台 D_BEE_TARGET_PLATFORM = ${targetPlatform}` +
+        (targetPlatform === 'web'
+          ? '（⚠️ 未指定平台 = web：Android 专属文案与支付渠道会全部编译进产物，此包不得用于 iOS 提审）'
+          : ''),
+    )
+  }
 
   return {
     define: {
       __APP_VERSION__: JSON.stringify(`v${pkg.version}`),
+      // 🔴 注入**字符串字面量**（带引号），故产物里 `__TARGET_PLATFORM__` 会被替换成
+      //    "ios" / "android" / "web"，`__TARGET_PLATFORM__ === 'ios'` 这类比较在构建期
+      //    即为常量，terser 能把整个 false 分支连同其中的字符串常量一起折叠掉。
+      //    这正是 Guideline 2.3.10 要求的「从二进制移除」，运行时隐藏做不到这一点。
+      __TARGET_PLATFORM__: JSON.stringify(targetPlatform),
       // 🔴 注入**布尔字面量**（不是字符串 'true'），故产物里可直接 grep
       //    `__XPAY_SALE_ENABLED__` 被替换后的 `true`/`false`，用于核对
       //    「发出去的 Web 包到底引不引导下单」——与 mini 的 defineConstants 同理。

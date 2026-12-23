@@ -80,6 +80,11 @@ interface WechatPrepayParams {
 
 /** 微信开放平台「移动应用」AppID（构建时注入；未配置返回空串） */
 function wechatAppId(): string {
+  // 🔴 构建期门（2026-12-22 · Guideline 2.3.10）：理由与 alipay.ts 的 alipayAppId() 逐字同源——
+  //   本模块被 PaywallSheet 静态 import，iOS 包里绝不能带微信 AppID 字面量或
+  //   @capgo/capacitor-wechat（Android 专属插件）。iOS 构建下恒返回空串 →
+  //   isWechatPayAvailable() 恒 false，且 AppID 字面量被 terser 折叠消除。
+  if (__TARGET_PLATFORM__ === 'ios') return ''
   return ((import.meta.env.VITE_WECHAT_APPID as string | undefined) ?? '').trim()
 }
 
