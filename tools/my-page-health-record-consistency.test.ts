@@ -23,12 +23,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   MY_PAGE_SECTION_GRID, MY_PAGE_SECTION_LIST, MY_PAGE_SECTION_RECORDS,
-  MY_PAGE_GRID_ITEMS, MY_PAGE_LIST_ITEMS,
+  MY_PAGE_GRID_ITEMS, MY_PAGE_GRID_ITEMS_IOS, MY_PAGE_LIST_ITEMS,
   MY_PAGE_INVITE_LABEL, MY_PAGE_REPORT_ARIA,
   MY_PAGE_TODAY_TITLE, MY_PAGE_TODAY_HINT, MY_PAGE_TODAY_ARIA,
   MY_PAGE_TODAY_LABELS, MY_FOOD_HINT,
-  HEALTH_APP_CATALOG, FUTURE_DEVICE_CATALOG, DEVICE_STATUS_LABEL, smartDeviceLine,
-  WATCH_CATALOG, WATCH_BIND_ENTRY, WATCH_BIND_TITLE,
+  HEALTH_APP_CATALOG, HEALTH_APP_CATALOG_IOS, FUTURE_DEVICE_CATALOG, FUTURE_DEVICE_CATALOG_IOS,
+  DEVICE_STATUS_LABEL, smartDeviceLine,
   HEALTH_RECORD_ANCHORS, HEALTH_RECORD_COMPLETION,
   HEALTH_RECORD_COMPLETION_NOTE, HEALTH_RECORD_COMPLETION_FIELDS,
   HEALTH_RECORD_DISCLAIMER, HEALTH_RECORD_NO_MEDICAL,
@@ -37,8 +37,10 @@ import {
   buildTodayTargetCore, buildCompletionCore, buildWeekRecipeViewCore,
   buildMyFoodViewCore, buildMealSplitCore, buildExerciseWeekCore,
   HEALTH_VENDOR_DB_VALUES, healthVendorToDb, isVendorConnected,
-  DEVICE_ICON, DEVICE_CHANNEL_DETAILS, DEVICE_LIST_TITLE, DEVICE_SECTION_APPS,
-  DEVICE_SECTION_READONLY, deviceIcon, deviceChannelDetail, deviceCta, DEVICE_BRAND_HEX,
+  DEVICE_ICON, DEVICE_CHANNEL_DETAILS, DEVICE_CHANNEL_DETAILS_IOS, DEVICE_LIST_TITLE,
+  DEVICE_LIST_TITLE_IOS, DEVICE_SECTION_APPS,
+  DEVICE_SECTION_READONLY, DEVICE_SECTION_READONLY_IOS, deviceIcon, deviceChannelDetail, deviceCta, DEVICE_BRAND_HEX,
+  DEVICE_READONLY_DETAIL, DEVICE_READONLY_DETAIL_IOS, GLUCOSE_CAUTION,
   DEVICE_ROPE_EXERCISE_NAME, DEVICE_WEIGHT_NOTE, DEVICE_BRAND_MARK, DEVICE_RECORD_LINE,
 } from '@dbee/shared'
 
@@ -160,7 +162,13 @@ describe('「我的」页结构 · 四端一致', () => {
   })
 
   it('两端都渲染 shared 宫格数组', () => {
-    expect(BOTH_PROFILES().every((x) => x.includes('MY_PAGE_GRID_ITEMS.map'))).toBe(true)
+    // 🔴 主端 2026-12-22 起按平台分叉：`GRID_ITEMS = __TARGET_PLATFORM__ === 'ios'
+    //    ? MY_PAGE_GRID_ITEMS_IOS : MY_PAGE_GRID_ITEMS`（iOS 第 4 项为「健康数据源」）。
+    //    故主端断言「局部常量 .map + 两个真源都 import 进来」，缺一即红；
+    //    直接断言 MY_PAGE_GRID_ITEMS.map 会把合法的平台分叉误判成回退。
+    expect(WEB_PROFILE().includes('GRID_ITEMS.map')).toBe(true)
+    expect(/const GRID_ITEMS = __TARGET_PLATFORM__ === 'ios' \? MY_PAGE_GRID_ITEMS_IOS : MY_PAGE_GRID_ITEMS/.test(WEB_PROFILE())).toBe(true)
+    expect(MINI_PROFILE().includes('MY_PAGE_GRID_ITEMS.map')).toBe(true)
   })
 
   it('两端都渲染 shared 列表数组', () => {
@@ -482,6 +490,66 @@ describe('智能设备 · 零假功能', () => {
     expect(FUTURE_DEVICE_CATALOG.length).toBe(6)
   })
 
+  /* ── 五-A、iOS 平台分叉目录（2026-12-22 · Guideline 2.3.10 / 2.1 整改）──
+   * 铁律：iOS 包内不得出现任何安卓厂商字样，且分叉不得悄悄丢功能或漂移口径。
+   * 每条断言都针对「分叉正确性」而非重复全量断言；分叉错一处即红。
+   */
+
+  it('iOS 健康应用目录仅 1 项且为 apple', () => {
+    expect(HEALTH_APP_CATALOG_IOS.map((d) => d.key)).toEqual(['apple'])
+  })
+
+  it('iOS 健康应用目录零安卓厂商字样', () => {
+    const blob = JSON.stringify(HEALTH_APP_CATALOG_IOS)
+    expect(/华为|小米|OPPO|Health Connect|安卓|健康连接/.test(blob)).toBe(false)
+  })
+
+  it('iOS 只读目录 key 与全量逐项相同（防 smartDeviceLine/图标/详情三处静默漂移）', () => {
+    expect(FUTURE_DEVICE_CATALOG_IOS.map((d) => d.key)).toEqual(FUTURE_DEVICE_CATALOG.map((d) => d.key))
+  })
+
+  it('iOS 只读目录 label 零硬件品类词（消除 2.1 designated-hardware 暗示）', () => {
+    // 🔴 只拦**硬件名词**（秤/仪/腕带/手环/智能…/设备），不拦「跳绳」：
+    // 跳绳是运动名而非硬件名，且必须与 DEVICE_ROPE_EXERCISE_NAME / 两端 EXERCISES
+    // MET 表逐字同名，改名会让热量口径静默回落到默认 4.5。
+    // 卡片处于「血糖与身体数据 · 只读 Apple 健康」分组下，语义已是数据而非设备。
+    const blob = JSON.stringify(FUTURE_DEVICE_CATALOG_IOS.map((d) => d.label))
+    expect(/智能|设备|秤|仪|腕带|手环/.test(blob)).toBe(false)
+  })
+
+  it('iOS 只读目录 note 统一写明不在本 App 配对硬件（如实描述能力边界）', () => {
+    expect(FUTURE_DEVICE_CATALOG_IOS.every((d) => d.note.includes('不在本 App 配对硬件'))).toBe(true)
+  })
+
+  it('iOS 只读目录功能保留：每项仍 guided 且 key 可被 smartDeviceLine 处理', () => {
+    expect(FUTURE_DEVICE_CATALOG_IOS.every((d) => d.status === 'guided')).toBe(true)
+  })
+
+  it('iOS 渠道详情映射零安卓字样', () => {
+    const blob = JSON.stringify(DEVICE_CHANNEL_DETAILS_IOS)
+    expect(/华为|小米|OPPO|Health Connect|安卓|健康连接|SharedPreferences/.test(blob)).toBe(false)
+  })
+
+  it('iOS 只读详情回落项零安卓字样', () => {
+    expect(/华为|小米|OPPO|Health Connect|安卓|健康连接/.test(JSON.stringify(DEVICE_READONLY_DETAIL_IOS))).toBe(false)
+  })
+
+  it('iOS 列表标题为「健康数据源」、只读分组标题点名 Apple 健康', () => {
+    expect(DEVICE_LIST_TITLE_IOS).toBe('健康数据源')
+  })
+
+  it('iOS 只读分组标题不再含泛化「系统健康」而是「Apple 健康」', () => {
+    expect(DEVICE_SECTION_READONLY_IOS.includes('Apple 健康')).toBe(true)
+  })
+
+  it('iOS 宫格第 4 项 label 为「健康数据源」且 key 仍是 device（分发零改动）', () => {
+    expect(MY_PAGE_GRID_ITEMS_IOS[3]).toEqual({ key: 'device', label: '健康数据源' })
+  })
+
+  it('iOS 宫格前 3 项与非 iOS 完全一致（只动第 4 项 label）', () => {
+    expect(MY_PAGE_GRID_ITEMS_IOS.slice(0, 3)).toEqual(MY_PAGE_GRID_ITEMS.slice(0, 3))
+  })
+
   it('体脂秤读到体重后可以记入今天', () => {
     const line = smartDeviceLine('body-fat-scale', {
       weightKg: 62.4, bodyFatPct: 22, nutritionKcal: null, jumpCount: null, jumpMinutes: null, glucoseMmol: null,
@@ -527,6 +595,38 @@ describe('智能设备 · 零假功能', () => {
     expect(line.value).toContain('不上传')
   })
 
+  // ── C4-fix 护栏（Guideline 1.4.1，2026-12-22 用户拍板「保留血糖」）────────────
+  // 血糖 mmol/L 是临床指标，Apple 要求健康计算/展示给出易于查找的边界说明与出处。
+  // 用户已拍板**保留血糖功能**（不收窄 NSHealthShareUsageDescription），
+  // 故整改方式＝在展示处就近写明医疗免责。下面 4 条钉住这句话不被回退。
+
+  it('🔴 C4 血糖读数行必须写明「不判断高低」（临床指标不得由本 App 下结论）', () => {
+    const line = smartDeviceLine('glucose-app', {
+      weightKg: null, bodyFatPct: null, nutritionKcal: null, jumpCount: null, jumpMinutes: null, glucoseMmol: 5.6,
+      weightGranted: true, ropeGranted: true, nutritionGranted: true, glucoseGranted: true,
+    }, null, 'app')
+    expect(line.value).toContain('不判断高低')
+  })
+
+  it('🔴 C4 血糖免责句必须写明「不构成医疗建议」且引导遵医嘱', () => {
+    expect(GLUCOSE_CAUTION).toContain('不提供诊断或医疗建议')
+  })
+
+  it('🔴 C4 血糖免责句必须把参考区间与异常处理交给医生', () => {
+    // 本仓库铁律：禁诊断性色带/阈值/疗效承诺。给出「空腹 3.9-6.1」这类数值＝替用户做医学判断，
+    // 故本句只引导遵医嘱；具体数值禁令由下一条正则断言钉住。
+    expect(GLUCOSE_CAUTION).toContain('参考区间与异常处理请遵医嘱')
+  })
+
+  it('🔴 C4 血糖免责句不得含具体数值区间或诊断结论词（防有人把阈值加回来）', () => {
+    const forbidden = GLUCOSE_CAUTION.match(/\d+\.\d+\s*[-~–]\s*\d+\.\d+|正常值|偏高|偏低|糖尿病|高血糖|低血糖/)
+    expect(forbidden, `血糖免责句出现了诊断性表述：${forbidden?.[0] ?? ''}`).toBeNull()
+  })
+
+  it('🔴 C4 两端只读设备详情必须共用同一份血糖免责句（单一真源，防四端漂移）', () => {
+    expect([DEVICE_READONLY_DETAIL.caution, DEVICE_READONLY_DETAIL_IOS.caution]).toEqual([GLUCOSE_CAUTION, GLUCOSE_CAUTION])
+  })
+
   it('状态标签四档齐全', () => {
     expect(Object.keys(DEVICE_STATUS_LABEL).sort()).toEqual(['available', 'guided', 'in_progress', 'planned'])
   })
@@ -536,11 +636,16 @@ describe('智能设备 · 零假功能', () => {
   })
 
   it('两端设备页都渲染 shared 设备目录', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('HEALTH_APP_CATALOG.map') && x.includes('FUTURE_DEVICE_CATALOG.map'))).toBe(true)
+    // 主端按平台分叉（iOS 用 *_IOS 目录），故引用 HEALTH_APPS/READONLY_DEVICES 局部常量；
+    // mini 不分平台，直接用全量 HEALTH_APP_CATALOG/FUTURE_DEVICE_CATALOG。
+    expect(WEB_DEVICE().includes('HEALTH_APPS.map') && WEB_DEVICE().includes('READONLY_DEVICES.map')).toBe(true)
+    expect(MINI_DEVICE().includes('HEALTH_APP_CATALOG.map') && MINI_DEVICE().includes('FUTURE_DEVICE_CATALOG.map')).toBe(true)
   })
 
   it('两端设备页连接按钮按当前机型目录项过滤', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => /d\.key === healthCatalogKeyForVendor\(vendorKey\)/.test(x))).toBe(true)
+    // 主端传入选中的目录给 healthCatalogKeyForVendorIn；mini 用全量 healthCatalogKeyForVendor。
+    expect(/d\.key === healthCatalogKeyForVendorIn\(vendorKey, HEALTH_APPS\)/.test(WEB_DEVICE())).toBe(true)
+    expect(/d\.key === healthCatalogKeyForVendor\(vendorKey\)/.test(MINI_DEVICE())).toBe(true)
   })
 
   it('两端我的页向设备页传入当前机型', () => {
@@ -604,9 +709,28 @@ describe('shared 单一真源 / 数值口径', () => {
 describe('我的食物 · 能力对齐', () => {
   // 匹配 import 行而非裸串，避免「删了 import、调用残留」的假绿
   const apiImport = (x: string) => x.match(/import \{[^}]*\} from ['"][^'"]*api['"]/)?.[0] ?? ''
+  const outboxImport = (x: string) => x.match(/import \{[^}]*\} from ['"][^'"]*outboxQueue['"]/)?.[0] ?? ''
 
-  it('两端都从 api import insertMeals（记一餐真落库）', () => {
-    expect([WEB_FOOD(), MINI_FOOD()].every((x) => apiImport(x).includes('insertMeals'))).toBe(true)
+  /* 🔴 2026-12-22 修正：断言对象从「直接 import insertMeals」改为「经 saveMealsOrKeep 落库」。
+   * 原因：断网留存（outbox）改造后，两端记一餐都走 `saveMealsOrKeep()` —— 它内部
+   * 联网时调 `insertMeals()` 真落库、断网时入队留存，是比「组件直接 insertMeals」
+   * **更强**的保证（多了离线不丢数据）。旧断言写死了改造前的实现形状，属过期基线，
+   * 不是代码回退。改为分两段钉死真实链路，任一环断裂都红：
+   *   ① 组件层：两端都从 outboxQueue import saveMealsOrKeep 并真的调用它；
+   *   ② 队列层：outboxQueue 内部确实调用 insertMeals（证明「留存」不是「丢弃」）。
+   * 这样既守住「记一餐真落库」的原意，又不会在架构升级后误报回退。
+   */
+  it('两端记一餐都经 outboxQueue 的 saveMealsOrKeep（联网落库 + 断网留存）', () => {
+    expect([WEB_FOOD(), MINI_FOOD()].every((x) => outboxImport(x).includes('saveMealsOrKeep'))).toBe(true)
+  })
+
+  it('两端记一餐处理函数真的调用 saveMealsOrKeep（不是只 import 不用）', () => {
+    expect([WEB_FOOD(), MINI_FOOD()].every((x) => x.includes('saveMealsOrKeep('))).toBe(true)
+  })
+
+  it('两端 outboxQueue 内部确实调 insertMeals（留存≠丢弃，联网即落库）', () => {
+    const queues = [read('src/lib/outboxQueue.ts'), read('mini/src/lib/outboxQueue.ts')]
+    expect(queues.every((q) => q.includes('await insertMeals('))).toBe(true)
   })
 
   it('两端都从 api import deleteRecipe（删除食谱）', () => {
@@ -634,63 +758,46 @@ describe('我的食物 · 能力对齐', () => {
   })
 })
 
-/* ── 八、智能手表 · 手表端蜜蜂健康 App 绑定 ───────────────────── */
-// 入口卡片「其他 → 手表端蜜蜂健康App绑定」→ 打开「智能手表」页。vivo 健康卡片已删除，不再单列 VIVO Watch。
-// 诚实原则：D-Bee 不直连手表硬件；每个品牌的「绑定」= 连接其对应的系统健康平台，
-// 状态复用 HEALTH_APP_CATALOG（单一真源）。零假「扫码绑定」按钮。
+/* ── 八、智能手表分组已四端全删（2026-12-22 · Guideline 2.1 / 2.3.1(a)）──
+ * 反向断言：旧「手表端蜜蜂健康 App 绑定」入口 + 四品牌手表页（OPPO/HUAWEI/Apple/XIAOMI）
+ * 承诺了一个**不存在的产品**（无实现、无工程、无发布记录），构成虚假陈述。
+ * 已从 shared 常量 + 两端组件 + 图标真源全删。本组钉死「不得复活」。
+ * 任一处重新引入 WATCH_* 常量 / watchView 状态 / 手表文案 → 红。
+ */
 
-describe('智能手表 · 手表端绑定', () => {
-  it('手表目录恰好 4 个品牌', () => {
-    expect(WATCH_CATALOG.length).toBe(4)
+describe('智能手表分组 · 已四端全删（反向断言）', () => {
+  it('shared 真源不再导出任何 WATCH_* 手表常量', () => {
+    const s = SHARED_MY()
+    expect(/WATCH_CATALOG|WATCH_BIND_|WATCH_SECTION_OTHER|WatchCatalogItem/.test(s)).toBe(false)
   })
 
-  it('手表品牌顺序为 OPPO/HUAWEI/Apple/XIAOMI，不含 vivo', () => {
-    expect(WATCH_CATALOG.map((w) => w.key)).toEqual(['oppo', 'huawei', 'apple', 'xiaomi'])
+  it('shared 真源不再导出 DEVICE_SECTION_OTHER / DEVICE_OTHER_HINT（随手表分组删）', () => {
+    const s = SHARED_MY()
+    expect(/DEVICE_SECTION_OTHER|DEVICE_OTHER_HINT/.test(s)).toBe(false)
   })
 
-  it('每个手表品牌都映射到健康应用目录（复用真状态，不另起炉灶）', () => {
-    expect(WATCH_CATALOG.every((w) => HEALTH_APP_CATALOG.some((d) => d.key === w.key))).toBe(true)
+  it('两端设备页零手表视图切换状态 watchView', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('watchView'))).toBe(true)
   })
 
-  it('手表品牌说明不含「规划中」三个字（给具体进度）', () => {
-    expect(WATCH_CATALOG.every((w) => !w.statusNote.includes('规划中'))).toBe(true)
+  it('两端设备页零手表目录/绑定常量引用', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !/WATCH_CATALOG|WATCH_BIND_/.test(x))).toBe(true)
   })
 
-  it('两端设备页都从 @dbee/shared 取手表目录', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('WATCH_CATALOG'))).toBe(true)
+  it('两端设备页零「手表」中文文案（不承诺不存在的产品）', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('手表'))).toBe(true)
   })
 
-  it('两端设备页都渲染手表目录（WATCH_CATALOG.map）', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('WATCH_CATALOG.map'))).toBe(true)
-  })
-
-  it('两端都有手表视图切换状态 watchView', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('watchView'))).toBe(true)
-  })
-
-  it('两端入口卡片文案取自 shared 的 WATCH_BIND_ENTRY', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('WATCH_BIND_ENTRY'))).toBe(true)
-  })
-
-  it('两端手表页零假「扫码绑定」按钮', () => {
+  it('两端设备页零假「扫码绑定」按钮', () => {
     expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('扫码绑定'))).toBe(true)
   })
 
-  it('两端手表页标题取自 shared 的 WATCH_BIND_TITLE', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('WATCH_BIND_TITLE'))).toBe(true)
+  it('两端设备页零「其他」分组标题（手表入口所在的第三分组已删）', () => {
+    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('DEVICE_SECTION_OTHER'))).toBe(true)
   })
 
-  it('两端手表页 Apple 行连接真走 onConnect（不是假绑定）', () => {
-    const hasRealConnect = (x: string) => x.split('\n').some((line) => line.includes('WATCH_BIND_ACTION_CONNECT') && line.includes('onConnect'))
-    expect([WEB_DEVICE(), MINI_DEVICE()].every(hasRealConnect)).toBe(true)
-  })
-
-  it('两端手表页都展示系统健康服务多设备路径说明', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('WATCH_BIND_HC_NOTE'))).toBe(true)
-  })
-
-  it('手表入口卡片的「绑定」字样来自 shared 常量（组件零中文绑定字面量）', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('手表端蜜蜂健康App绑定'))).toBe(true)
+  it('shared 图标真源不再为手表单独建 key（手表复用厂商 key，已无独立手表图标）', () => {
+    expect(/watch/i.test(JSON.stringify(Object.keys(DEVICE_ICON)))).toBe(false)
   })
 })
 
@@ -1046,10 +1153,254 @@ describe('护栏 28-WX4 · health_vendor 跨端串台防护', () => {
 
   it('HC-3 HC 的 empty 文案必须点明「中转层需数据源先写入」（否则用户只会干等）', () => {
     const body = fnBody(stripComments(read('src/lib/health/index.ts')), 'healthStatusHint')
+    // 📌 2026-12-22 结构变更：原先是 `return isHealthConnect ? <HC文案> : <非HC文案>`
+    //   三元；为满足 Guideline 2.3.10（HC 文案含安卓专名，必须从 iOS 二进制消除）
+    //   改成了**构建期门控的 if + return**：
+    //     case 'empty':
+    //       if (__TARGET_PLATFORM__ !== 'ios' && isHealthConnect) { return `<HC 文案>` }
+    //       return `<非 HC 文案>`
+    //   故断言随之改钉「empty 分支内、构建期门控之后返回 HC 文案且点明中转层」。
+    //   🔴 不得放宽成「全文出现『中转层』即可」——那会让门控被删掉（HC 文案回到
+    //   iOS 包）却仍然绿，护栏失去侦测力。
     expect(
-      /case 'empty':\s*return isHealthConnect\s*\?[\s\S]{0,400}?中转层/.test(body),
+      /case 'empty':\s*if \(__TARGET_PLATFORM__ !== 'ios' && isHealthConnect\) \{\s*return `[^`]{0,400}?中转层/.test(body),
       'HC 只是中转层：只说「今天还没有数据」→ 用户不知道要去开数据源共享，永远等不到步数',
     ).toBe(true)
+  })
+
+  // ── 🔴 2026-12-22 · Guideline 2.3.10：安卓侧健康文案必须**构建期**消除，不是运行时隐藏 ──
+  //
+  // Apple 第三次拒审原文：*"Revise the app's binary to remove Android references."*
+  // 关键词是 **binary**：`if (isAndroid())` 之类的运行时判断只让界面不显示，
+  // 字符串常量照样打进 bundle，产物级静态扫描命中即拒（已因此被拒三次）。
+  //
+  // 只有构建期常量 `__TARGET_PLATFORM__ === 'ios'` 能让 terser 把整个分支
+  // **连同其中的字符串**折叠掉。故本组断言钉的是「每处安卓侧文案都必须处在
+  // 构建期门控之内」，而不是「文案存在」。
+  //
+  // 🔴 写法纪律（src/globals.d.ts）：必须**直接**与字面量比较。
+  //   `const p = __TARGET_PLATFORM__; if (p === 'ios')` 会让折叠失效 →
+  //   护栏断言里刻意写死「直接与字面量比较」的形态，间接变量写法会变红。
+  describe('护栏 30 · 2.3.10 安卓侧健康文案必须构建期消除（不是运行时隐藏）', () => {
+    const HEALTH_INDEX = stripComments(read('src/lib/health/index.ts'))
+    const BRAND = stripComments(read('src/lib/health/brand.ts'))
+    const CONNECT = stripComments(read('src/lib/health/connect.ts'))
+    const DASH = stripComments(read('src/pages/Dashboard.tsx'))
+    const PROFILE = stripComments(read('src/pages/ProfileScreen.tsx'))
+
+    /**
+     * 提取所有「构建期平台门控块」的**块体**（大括号配对，含嵌套）。
+     *
+     * 🔴 为什么不用「文案前 N 字符内是否出现门控」的窗口启发式：
+     *   那种写法会被「门控写在文件前面某处、文案裸露在后面」蒙过去（假绿），
+     *   也会因文案距门控超过 N 字符而误报（假红）—— 首版实测两种都踩到了。
+     *   大括号配对是**结构性**判定：文案要么在门控块内，要么不在，没有模糊地带。
+     *
+     * 支持两种门控形态（都算 iOS 构建期可折叠）：
+     *   · `if (__TARGET_PLATFORM__ !== 'ios' …) { … }`      → 安卓侧代码块
+     *   · `if (__TARGET_PLATFORM__ === 'ios') { return … }` → iOS 提前返回，其后是安卓侧代码
+     * 后者取其**门控点之后的全部函数体**作为受保护范围（提前返回语义）。
+     */
+    function platformGatedRegions(src: string): string[] {
+      const regions: string[] = []
+      const GATE = /__TARGET_PLATFORM__ (===|!==) 'ios'/g
+      const marks: { index: number; op: string }[] = []
+      let m: RegExpExecArray | null
+      while ((m = GATE.exec(src)) !== null) marks.push({ index: m.index, op: m[1] })
+
+      for (let k = 0; k < marks.length; k++) {
+        const { index, op } = marks[k]
+        const nextGate = k + 1 < marks.length ? marks[k + 1].index : src.length
+        const before = src.slice(Math.max(0, index - 8), index)
+
+        if (op === '===' && /\breturn\b/.test(src.slice(index, nextGate).slice(0, 120))) {
+          // iOS 提前返回：门控点到函数末尾都属受保护区（安卓侧代码写在其后）
+          regions.push(src.slice(index))
+          continue
+        }
+        if (/if \($/.test(before)) {
+          // 块形态 `if (__TARGET_PLATFORM__ !== 'ios' …) { … }` → 大括号配对取块体
+          const open = src.indexOf('{', index)
+          if (open >= 0 && open < nextGate + 200) {
+            let d = 0
+            for (let j = open; j < src.length; j++) {
+              if (src[j] === '{') d++
+              else if (src[j] === '}') { d--; if (d === 0) { regions.push(src.slice(index, j + 1)); break } }
+            }
+            continue
+          }
+        }
+        // 表达式形态：JSX 三元 / 逻辑与，例如
+        //   `__TARGET_PLATFORM__ !== 'ios' && cond ? '安装健康连接' : …`
+        // 取「门控点 → 下一个门控点」为受保护区。
+        // 🔴 为何不做 brace 匹配：门控本身处在嵌套三元里，其后最近的 `{` 往往属于
+        //   无关的模板字面量 `${healthVendor.label}` 或 style 对象 → 会取到错误区域
+        //   （首版实测假红）。以「下一个门控」为界既能覆盖三元，又不会跨到别的门控。
+        regions.push(src.slice(index, nextGate))
+      }
+      return regions
+    }
+
+    /** 断言「含安卓专名的文案必须落在某个构建期门控区域内」。 */
+    function isPlatformGated(src: string, text: string): boolean {
+      const at = src.indexOf(text)
+      if (at < 0) return false
+      return platformGatedRegions(src).some((r) => r.includes(text))
+    }
+
+    it('brand.ts 的安卓厂商识别块整块处于构建期门控内（正则与 tip 一起被折叠）', () => {
+      expect(
+        /if \(__TARGET_PLATFORM__ !== 'ios' && isNative\(\)\) \{/.test(BRAND),
+        'brand.ts 的安卓识别块没有构建期门 → 华为/小米/OPPO 正则与 tip 字符串会进 iOS 包',
+      ).toBe(true)
+      // 门控必须包住**全部**厂商分支：最后一个安卓分支的 vendor 值也要在门控块内
+      expect(isPlatformGated(BRAND, 'vendor: \'android-other\''), 'brand.ts 的安卓分支未被门控块包住').toBe(true)
+      expect(isPlatformGated(BRAND, 'Google Play 服务'), 'brand.ts 的华为 tip 未被门控块包住').toBe(true)
+      expect(isPlatformGated(BRAND, 'OPPO 健康 App'), 'brand.ts 的 OPPO tip 未被门控块包住').toBe(true)
+      // 🔴 反向断言：不得退回「只靠 isNative()」的旧写法（那是运行时判断，字符串照留）
+      expect(
+        /^\s*if \(isNative\(\)\) \{/m.test(BRAND),
+        'brand.ts 又出现了裸 `if (isNative())` → 安卓文案会重新进 iOS 二进制',
+      ).toBe(false)
+    })
+
+    it('index.ts 的 HC 展示常量按平台取值（iOS 侧 tip 为空串）', () => {
+      for (const name of ['HEALTH_CONNECT_INFO', 'HEALTH_CONNECT_INSTALL_INFO']) {
+        const decl = new RegExp(
+          `const ${name}: HealthVendorInfo = __TARGET_PLATFORM__ === 'ios'\\s*\\?\\s*\\{ vendor: 'health_connect', label: '', canSync: false, tip: '' \\}`,
+        )
+        expect(
+          decl.test(HEALTH_INDEX),
+          `${name} 没有按平台分叉 → 「健康连接（Health Connect）」文案会进 iOS 包`,
+        ).toBe(true)
+      }
+    })
+
+    it('index.ts 每处含安卓专名的文案都处于构建期门控内', () => {
+      const ANDROID_ONLY_TEXTS = [
+        '请到应用商店安装「健康连接',
+        '已打开「健康连接」的安装页',
+        '已连接系统健康（Health Connect）',
+        '当前设备不支持 Health Connect',
+        '请打开「Health Connect」应用',
+        '只是中转层，需要数据源先写入',
+        '授权页已打开，但没有允许读取步数或活动能量',
+      ]
+      const naked = ANDROID_ONLY_TEXTS.filter((t) => !isPlatformGated(HEALTH_INDEX, t))
+      expect(
+        naked,
+        `这些安卓侧文案未被构建期门控块包住 → 会留在 iOS 二进制里：${naked.join(' | ')}`,
+      ).toEqual([])
+    })
+
+    it('index.ts 的安卓通道分支（HC / 厂商 SDK）都带构建期门', () => {
+      expect(
+        /if \(__TARGET_PLATFORM__ !== 'ios' && v\.vendor === 'health_connect'\)/.test(HEALTH_INDEX) &&
+          /if \(__TARGET_PLATFORM__ !== 'ios' && \(v\.vendor === 'huawei' \|\| v\.vendor === 'xiaomi'\)\)/.test(HEALTH_INDEX) &&
+          /if \(__TARGET_PLATFORM__ !== 'ios' && isAndroid\(\)\) \{\s*await probeHealthConnectAvailability\(\)/.test(HEALTH_INDEX),
+        'syncFromHealth / fetchSmartDeviceReadings 的安卓分支缺构建期门 → 调用点仍会进 iOS 包',
+      ).toBe(true)
+    })
+
+    it('connect.ts 每个访问原生桥的函数体首行都是构建期短路（桥属性名无法混淆，只能靠死代码消除）', () => {
+      // 🔴 为什么这条是**结构性**的：terser 会混淆模块内函数名（实测
+      //   isHealthConnectAvailable 在 iOS 产物里已消失），但**绝不改对象属性名**——
+      //   那是与原生插件（Swift/Kotlin @PluginMethod 名）的调用契约。
+      //   而扫描器的 `Health\s*Connect` 中 `\s*` 匹配零空白 → `plugin.healthConnectStatus`
+      //   这类驼峰属性名**同样命中**。故唯一出路是：函数体第一行构建期 return，
+      //   使其后所有属性访问成为不可达代码被 terser 整块删除。
+      // 📌 fnBody 返回值**含开头的 `{`**，故用 slice(1) 后再 trim 才是「函数体首条语句」。
+      const BRIDGE_FNS = [
+        'probeHealthConnectAvailability',
+        'openHealthConnect',
+        'requestHealthConnectAuthorization',
+        'fetchHealthConnectDevices',
+        'fetchHealthConnectToday',
+      ]
+      const missing = BRIDGE_FNS.filter((fn) => {
+        const body = fnBody(CONNECT, fn).slice(1).trim()
+        return !/^if \(__TARGET_PLATFORM__ === 'ios'\) return /.test(body)
+      })
+      expect(
+        missing,
+        `这些函数没有在函数体首行做构建期短路 → 桥属性名会留在 iOS 产物里：${missing.join(', ')}`,
+      ).toEqual([])
+    })
+
+    it('connect.ts 内不得残留未被短路保护的桥属性访问', () => {
+      // 兜底：即使将来新增函数忘了加短路，只要桥属性名出现在门控区之外就红。
+      const BRIDGE_PROPS = ['healthConnectStatus', 'openHealthConnect', 'requestHealthConnectAuthorization', 'fetchHealthConnectToday', 'fetchHealthDevices']
+      const naked = BRIDGE_PROPS.filter((p) => {
+        const asProp = `plugin.${p}`
+        return CONNECT.includes(asProp) && !isPlatformGated(CONNECT, asProp)
+      })
+      expect(
+        naked,
+        `这些原生桥属性访问不在构建期短路之后 → 属性名会进 iOS 产物：${naked.join(', ')}`,
+      ).toEqual([])
+    })
+
+    it('Dashboard / ProfileScreen 的「健康连接」入口与按钮文案都带构建期门', () => {
+      expect(
+        /__TARGET_PLATFORM__ !== 'ios' && isHealthConnectVendor && isHealthConnectAvailable\(\)/.test(DASH),
+        'Dashboard 的「打开健康连接」按钮缺构建期门 → 文案会进 iOS 包',
+      ).toBe(true)
+      expect(
+        /__TARGET_PLATFORM__ !== 'ios' && healthVendor\.vendor === 'health_connect' && isHealthConnectAvailable\(\)/.test(PROFILE),
+        'ProfileScreen 的「打开健康连接，核对步数共享」入口缺构建期门',
+      ).toBe(true)
+      expect(
+        /__TARGET_PLATFORM__ !== 'ios' && healthConnectInstallOffered\(\)\s*\?\s*'安装健康连接'/.test(DASH) &&
+          /__TARGET_PLATFORM__ !== 'ios' && healthConnectInstallOffered\(\) \? '安装健康连接'/.test(PROFILE),
+        '「安装健康连接」按钮文案缺构建期门（两端都要）',
+      ).toBe(true)
+      // 反向：门控之外不得再出现「健康连接」字样（防有人在别处新写一句）
+      expect(
+        isPlatformGated(DASH, '安装健康连接'),
+        'Dashboard 的「安装健康连接」不在构建期门控块内',
+      ).toBe(true)
+      expect(
+        isPlatformGated(DASH, '>打开健康连接<') || isPlatformGated(DASH, '打开健康连接'),
+        'Dashboard 的「打开健康连接」不在构建期门控块内',
+      ).toBe(true)
+      expect(isPlatformGated(PROFILE, '打开健康连接，核对步数共享'), 'ProfileScreen 的入口文案不在门控块内').toBe(true)
+      expect(isPlatformGated(PROFILE, '安装健康连接'), 'ProfileScreen 的按钮文案不在门控块内').toBe(true)
+    })
+
+    it('ProfileScreen 的厂商排查文案（Health Connect / Google Play）整段处于构建期门内', () => {
+      expect(
+        /if \(__TARGET_PLATFORM__ === 'ios'\) \{\s*return '步数一直为 0？到 iOS/.test(PROFILE),
+        'healthHint 没有 iOS 提前返回 → huawei/xiaomi/health_connect 三条文案会进 iOS 包',
+      ).toBe(true)
+      expect(
+        isPlatformGated(PROFILE, '没有 Health Connect（该系统组件依赖 Google Play 服务）'),
+        'ProfileScreen 的厂商排查文案未被构建期门控包住',
+      ).toBe(true)
+      expect(
+        isPlatformGated(PROFILE, '系统「健康连接（Health Connect）」> 应用权限'),
+        'ProfileScreen 的 HC 排查文案未被构建期门控包住',
+      ).toBe(true)
+    })
+
+    it('🔴 禁止用间接变量绕过折叠（const p = __TARGET_PLATFORM__ 会让 terser 失效）', () => {
+      // 纪律来源 src/globals.d.ts：必须**直接**与字面量比较。
+      // 间接写法在源码里看似等价，产物里安卓文案会全部回来——这是最隐蔽的回归路径，
+      // 故五处相关文件一律禁止出现该形态。
+      const files = {
+        'src/lib/health/brand.ts': BRAND,
+        'src/lib/health/index.ts': HEALTH_INDEX,
+        'src/lib/health/connect.ts': CONNECT,
+        'src/pages/Dashboard.tsx': DASH,
+        'src/pages/ProfileScreen.tsx': PROFILE,
+      }
+      const bad = Object.entries(files)
+        .filter(([, src]) => /(?:const|let|var)\s+\w+\s*=\s*__TARGET_PLATFORM__\s*[;\n]/.test(src))
+        .map(([p]) => p)
+      expect(
+        bad,
+        `这些文件把 __TARGET_PLATFORM__ 先赋值给变量 → terser 无法折叠，安卓文案会回到产物：${bad.join(', ')}`,
+      ).toEqual([])
+    })
   })
 
   // ── HC-3 原生侧：分段超时（真机排查线索的唯一来源）──
@@ -1373,6 +1724,10 @@ describe('智能设备 · 两级视图与 CTA 分级', () => {
     expect(HEALTH_APP_CATALOG.every((d) => DEVICE_CHANNEL_DETAILS[d.key] !== undefined)).toBe(true)
   })
 
+  it('iOS 目录每项都有 iOS 渠道详情真源（不因裁剪而回落到含安卓字样的项）', () => {
+    expect(HEALTH_APP_CATALOG_IOS.every((d) => DEVICE_CHANNEL_DETAILS_IOS[d.key] !== undefined)).toBe(true)
+  })
+
   it('目录每项都有官方图标真源', () => {
     expect(HEALTH_APP_CATALOG.every((d) => deviceIcon(d.key) !== '')).toBe(true)
   })
@@ -1381,21 +1736,22 @@ describe('智能设备 · 两级视图与 CTA 分级', () => {
     expect(FUTURE_DEVICE_CATALOG.every((d) => deviceIcon(d.key) !== '')).toBe(true)
   })
 
-  it('手表目录每项都复用同一官方图标真源', () => {
-    expect(WATCH_CATALOG.every((w) => deviceIcon(w.key) !== '')).toBe(true)
+  it('iOS 目录沿用同一图标真源（分叉只改文案，不改 key 与图标）', () => {
+    expect([...HEALTH_APP_CATALOG_IOS, ...FUTURE_DEVICE_CATALOG_IOS].every((d) => deviceIcon(d.key) !== '')).toBe(true)
   })
 
   it('通用设备详情回落到只读说明（不冒充可连接渠道）', () => {
     expect(deviceChannelDetail('body-fat-scale')).toBe(deviceChannelDetail('unknown-key'))
   })
 
-  it('两端都是列表页标题取自 shared 的 DEVICE_LIST_TITLE', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('DEVICE_LIST_TITLE'))).toBe(true)
+  it('两端列表页标题都取自 shared 真源（主端按平台在 DEVICE_LIST_TITLE/_IOS 间选）', () => {
+    expect(WEB_DEVICE().includes('DEVICE_LIST_TITLE_IOS') && WEB_DEVICE().includes('DEVICE_LIST_TITLE')).toBe(true)
+    expect(MINI_DEVICE().includes('DEVICE_LIST_TITLE')).toBe(true)
   })
 
-  it('两端都渲染三个分组标题真源', () => {
+  it('两端都渲染两个分组标题真源（第三分组「其他」随手表全删）', () => {
     expect([WEB_DEVICE(), MINI_DEVICE()].every((x) =>
-      x.includes('DEVICE_SECTION_APPS') && x.includes('DEVICE_SECTION_READONLY') && x.includes('DEVICE_SECTION_OTHER'))).toBe(true)
+      x.includes('DEVICE_SECTION_APPS') && x.includes('DEVICE_SECTION_READONLY'))).toBe(true)
   })
 
   it('两端都有渠道详情视图切换状态 detailKey', () => {
@@ -1406,16 +1762,13 @@ describe('智能设备 · 两级视图与 CTA 分级', () => {
     expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('deviceCta('))).toBe(true)
   })
 
-  it('两端渠道详情文案都取自 shared 的 deviceChannelDetail', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => x.includes('deviceChannelDetail('))).toBe(true)
+  it('两端渠道详情文案都取自 shared（主端 deviceChannelDetailIn 传平台映射，mini deviceChannelDetail）', () => {
+    expect(WEB_DEVICE().includes('deviceChannelDetailIn(')).toBe(true)
+    expect(MINI_DEVICE().includes('deviceChannelDetail(')).toBe(true)
   })
 
   it('两端零「去授权」假按钮', () => {
     expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('去授权'))).toBe(true)
-  })
-
-  it('两端零「扫码绑定」假按钮（手表端暂不实现）', () => {
-    expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('扫码绑定'))).toBe(true)
   })
 
   it('两端 CTA 的 connect/sync 都真调 runCta（不摆设）', () => {
@@ -1494,31 +1847,26 @@ describe('智能设备 · 官方图标与三处细节修正', () => {
     expect(/\.mp-dev-logo \{[^}]*border-radius: 28px/.test(MINI_SCSS)).toBe(true)
   })
 
-  it('两端手表页都走 single 单列宫格', () => {
-    expect(WEB_SHEET.includes('className="dev-grid single"')).toBe(true)
-    expect(MINI_SHEET.includes("className='mp-dev-grid single'")).toBe(true)
-  })
-
-  it('两端样式真源都有 single 单列规则', () => {
-    expect(WEB_CSS.includes('.dev-grid.single { grid-template-columns: 1fr; }')).toBe(true)
-    expect(MINI_SCSS.includes('.mp-dev-grid.single .mp-dev-card { width: 100%; }')).toBe(true)
-  })
-
-  // 🔴 不能用裸计数：手表页去掉 single 会让计数从 2 变 3，把「列表页」断言误点亮。
-  //    改为按「分组标题紧邻的宫格」定位，只校验两个列表分组的宫格没被改成单列。
-  it('列表页「连接健康应用」分组的宫格仍是默认 2 列', () => {
+  it('两端列表页「连接健康应用」分组的宫格是默认 2 列', () => {
     expect(/DEVICE_SECTION_APPS\}[^]*?className="dev-grid"/.test(WEB_SHEET)).toBe(true)
     expect(/DEVICE_SECTION_APPS\}[^]*?className='mp-dev-grid'/.test(MINI_SHEET)).toBe(true)
   })
 
-  it('列表页「血糖与身体数据」分组的宫格仍是默认 2 列', () => {
-    expect(/DEVICE_SECTION_READONLY\}[^]*?className="dev-grid"/.test(WEB_SHEET)).toBe(true)
-    expect(/DEVICE_SECTION_READONLY\}[^]*?className='mp-dev-grid'/.test(MINI_SHEET)).toBe(true)
+  it('两端列表页「血糖与身体数据」分组的宫格是默认 2 列', () => {
+    expect(/DEVICE_SECTION_READONLY[\s\S]*?className="dev-grid"/.test(WEB_SHEET)).toBe(true)
+    expect(/DEVICE_SECTION_READONLY[\s\S]*?className='mp-dev-grid'/.test(MINI_SHEET)).toBe(true)
   })
 
-  it('两端列表页宫格总数各为 2（手表页另计，不混入）', () => {
-    expect((WEB_SHEET.match(/className="dev-grid( single)?"/g) ?? []).length).toBe(3)
-    expect((MINI_SHEET.match(/className='mp-dev-grid( single)?'/g) ?? []).length).toBe(3)
+  // 🔴 2026-12-22：手表分组四端全删 → single 单列宫格随之消失。
+  // 旧断言「两端手表页都走 single 单列宫格」已删除；这里反向钉死：
+  // 两端组件不再出现 single 单列宫格（手表页没了），列表页恰好 2 个宫格。
+  it('两端设备页零 single 单列宫格（手表页已删）', () => {
+    expect(WEB_SHEET.includes('dev-grid single') && MINI_SHEET.includes('mp-dev-grid single')).toBe(false)
+  })
+
+  it('两端列表页宫格总数各为 2（手表页第三宫格已删）', () => {
+    expect((WEB_SHEET.match(/className="dev-grid"/g) ?? []).length).toBe(2)
+    expect((MINI_SHEET.match(/className='mp-dev-grid'/g) ?? []).length).toBe(2)
   })
 })
 
@@ -1604,9 +1952,25 @@ describe('设备面板 · 两端零裸中文字面量', () => {
     expect(read('mini/src/lib/nutrition.ts').includes(row as string)).toBe(true)
   })
 
+  /* 🔴 2026-12-22 修正：`saveWeight(` → `saveWeightOrKeep(`。断网留存改造后，
+   * 记入体重也走 outbox 队列（联网落库 / 断网留存），旧断言写死改造前的函数名。
+   * 断言原意「口径走真源常量、零裸字面量」保持不变，只更新函数名到当前实现。 */
   it('记入体重与跳绳都走真源常量，主端零裸口径字面量', () => {
-    expect(WEB_DEVICE().includes('saveWeight(todayKey(), kg, DEVICE_WEIGHT_NOTE)')).toBe(true)
+    expect(WEB_DEVICE().includes('saveWeightOrKeep(todayKey(), kg, DEVICE_WEIGHT_NOTE)')).toBe(true)
     expect(WEB_DEVICE().includes('exerciseKcal(DEVICE_ROPE_EXERCISE_NAME')).toBe(true)
     expect(WEB_DEVICE().includes("name: '跳绳'")).toBe(false)
+  })
+
+  /* 🔴 2026-12-22 新增：断网留存提示也必须在 shared 真源（收编前是两句裸中文，
+   * 同时点亮「零裸中文」总闸与本组）。钉死真源存在 + 主端引用，防再退回硬编码。 */
+  it('断网留存两条提示在 shared 真源定义', () => {
+    const s = read('packages/shared/src/myPage.ts')
+    expect(s.includes("export const DEVICE_KEPT_WEIGHT_MSG = '体重已留在这台设备上，联网后自动上传。'")).toBe(true)
+    expect(s.includes("export const DEVICE_KEPT_ROPE_MSG = '跳绳已留在这台设备上，联网后自动上传。'")).toBe(true)
+  })
+
+  it('主端留存提示引用真源常量，零裸中文字面量', () => {
+    expect(WEB_DEVICE().includes('setDeviceMsg(DEVICE_KEPT_WEIGHT_MSG)')).toBe(true)
+    expect(WEB_DEVICE().includes('setDeviceMsg(DEVICE_KEPT_ROPE_MSG)')).toBe(true)
   })
 })

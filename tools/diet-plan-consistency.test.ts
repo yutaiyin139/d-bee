@@ -34,12 +34,17 @@ describe('饮食计划目录', () => {
     expect(dietPlanTemplates().filter((plan) => dietPlanMatches(plan, '经典')).every((plan) => plan.cat.includes('经典'))).toBe(true)
   })
 
-  it('分类筛选包含推荐位，丰胸只有 breast 一份也能点出来', () => {
+  it('分类筛选包含推荐位，身材管理只有 breast 一份也能点出来', () => {
+    // 🔴 2026-12-22（#31/C2 第五轮）：原分类名「丰胸」是疗效声称（2.3.14 无法验证的产品声明），
+    //    且该计划原 title「拒绝“飞机场”· 丰胸食谱」含身材羞辱词，已改为「胸部训练 · 均衡食谱」
+    //    并移出 featured 精选位（不再出现在计划页首屏「为你推荐」）。分类语义等价迁移到「身材管理」
+    //    （apple7/pear7/fruit7 的 tag 早已标注「身材管理 · 7天」，该词是既有分类词）。
+    //    断言结构不变：单份分类仍必须能被点出来（筛选条是 cat.includes 子串匹配）。
     const plans = dietPlanTemplates()
-    const breast = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '丰胸')
-    expect(plans.filter((plan) => plan.cat === '丰胸').map((plan) => plan.id)).toEqual(['breast'])
-    expect(breast.featured).toEqual([])
-    expect(breast.more.map((plan) => plan.id)).toEqual(['breast'])
+    const shape = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '身材管理')
+    expect(plans.filter((plan) => plan.cat === '身材管理').map((plan) => plan.id)).toEqual(['breast'])
+    expect(shape.featured).toEqual([])
+    expect(shape.more.map((plan) => plan.id)).toEqual(['breast'])
     const muscle = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '增肌')
     expect(muscle.more.map((plan) => plan.id).sort()).toEqual(['muscle-fit', 'muscle-hi', 'muscle-std', 'muscle30', 'shape7'])
     const all = dietPlanGallery(plans, DIET_PLAN_FEATURED_IDS, '全部')
@@ -48,8 +53,24 @@ describe('饮食计划目录', () => {
     expect(all.featured.length + all.more.length).toBe(plans.length)
   })
 
-  it('分类词和原型一致', () => {
-    expect([...DIET_PLAN_FILTERS]).toEqual(['全部', '减脂', '增肌', '丰胸', '明星同款', '轻断食', '经典', '场景跟吃', '短期急救', '调理养护'])
+  it('分类词和整改后的口径一致，不含疗效或急救暗示', () => {
+    // 🔴 「丰胸」（疗效声称）与「短期急救」（医疗紧急处置暗示）已分别改为
+    //    「身材管理」与「短期调整」。这两个词被打进 iOS bundle 的筛选条并在两端计划页渲染，
+    //    属审核员可见内容，不得回退。
+    expect([...DIET_PLAN_FILTERS]).toEqual(['全部', '减脂', '增肌', '身材管理', '明星同款', '轻断食', '经典', '场景跟吃', '短期调整', '调理养护'])
+  })
+
+  it('推荐位不含疗效或身材羞辱导向的计划', () => {
+    // 精选位渲染在计划页首屏「为你推荐」，是审核员打开 App 第一眼看到的内容。
+    // breast（原「丰胸食谱」）已移出；此断言防止它或同类计划被重新加入。
+    const plans = dietPlanTemplates()
+    const RISKY = /丰胸|飞机场|暴瘦|速瘦|急速瘦|极速|掉秤|瘦出|骨感|急救|美白|祛痘|祛湿|痛经|脱发|糖友|稳糖|清肠|排毒|刮油|补血气/
+    const bad = DIET_PLAN_FEATURED_IDS
+      .map((id) => plans.find((p) => p.id === id))
+      .filter((p) => p && RISKY.test([p.title, p.desc, p.tag, p.cat].filter(Boolean).join(' ')))
+      .map((p) => `${p!.id}「${p!.title}」`)
+    expect(bad).toEqual([])
+    expect(DIET_PLAN_FEATURED_IDS).not.toContain('breast')
   })
 
   it('鳕鱼 1 克按 100 克参考量折算，份数最多 12、克数到 500', () => {

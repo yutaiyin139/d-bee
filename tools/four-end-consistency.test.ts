@@ -267,7 +267,12 @@ describe('护栏 3 · 数值口径禁止新增手写舍入（唯一权威 numfmt
       // 趋势图 fmt 仍是 Math.round，useMemo 缩短后行号 733 → 729。
       // 12-15 行号 +4：uiCopy 文案常量 import 新增 4 行（债务本身未变，仍 5 项）
       // 12-15 行号 +2：handleConnectHealth 补 catch（连接失败提示，不吞异常）→ 733 → 735
-      'src/pages/ProfileScreen.tsx:735',
+      // 2026-12-17 33c1048「记录更省事，年卡留存四件事四端对齐」：ProfileScreen 增行使该债
+      //   735 → 739，提交时未同步本快照 → 自 12-17 起即为存量红（非本次 iOS 整改引入）。
+      // 2026-12-22 iOS 2.3.10 整改：ProfileScreen 新增 MY_PAGE_GRID_ITEMS_IOS 平台分叉
+      //   + healthHint 的构建期门控注释 → 739 → 756。三处 Math.round 债务内容逐字节未变，
+      //   纯行号平移（已用 git show HEAD 逐行比对确认，且 `git diff | grep Math.round` 零命中）。
+      'src/pages/ProfileScreen.tsx:756',
     ]
 
     expect(
@@ -1023,10 +1028,75 @@ describe('护栏 11 · mini 记一餐统一录入层（对齐主端 LogSheet）'
     expect(sheet.length > 0, 'mini/src/components/LogSheet.tsx 被删了 → 记一餐逻辑再次分散').toBe(true)
   })
 
-  it('🔴 统一录入层必须含主端 4 模式与草稿 / 判重 / hint / 自动保存链路', () => {
+  /*
+   * 📌 2026-12-22 整改：原先这里钉的是字面串 `type Mode = 'photo' | 'text' | 'manual' | 'free'`。
+   * 33c1048（2026-12-17）**有意**给两端录入层加了 barcode（扫条码）模式：主端现为
+   * `'photo' | 'text' | 'barcode' | 'manual'`，mini 现为 `'photo' | 'text' | 'manual' | 'barcode' | 'free'`
+   * （mini 多一个 free＝手动填写，属小程序端功能覆盖差异）。提交时未同步本护栏 →
+   * 自 12-17 起即为存量红（非回归、非本次 iOS 整改引入）。
+   *
+   * 字面串断言的结构性缺陷：每次新增模式都会失效一次，而失效时看不出是「漏跟」还是
+   * 「只是又加了一格」。故改为**集合语义**：mini 必须覆盖主端全部模式（漏跟＝分叉），
+   * 且 mini 声明的每个模式都必须真正接线渲染（防「类型里有、界面上没有」的死模式）。
+   * 这样新增模式时护栏自动适应，只有真分叉才红。
+   */
+  const mainSheet = byPath('src/pages/LogSheet.tsx')!.code
+  const MODE_DECL_RE = /type Mode = ([^\n;]+)/
+
+  /** 解析 `type Mode = 'a' | 'b' | ...` 为模式数组；解析不到返回 null（由断言报错定位）。 */
+  function parseModes(code: string): string[] | null {
+    const m = MODE_DECL_RE.exec(code)
+    if (!m) return null
+    const parts = m[1].split('|').map((s) => s.trim().replace(/^'|'$/g, '')).filter(Boolean)
+    return parts.length > 0 ? parts : null
+  }
+
+  const mainModes = parseModes(mainSheet)
+  const miniModes = parseModes(sheet)
+
+  it('🔴 两端录入层都必须能解析出 Mode 类型（护栏前提，解析失败 = 断言失去侦测力）', () => {
     expect(
-      /type Mode = 'photo' \| 'text' \| 'manual' \| 'free'/.test(sheet) &&
-        /function settleDraft/.test(sheet) && /function buildRows/.test(sheet) &&
+      mainModes !== null && miniModes !== null,
+      `解析失败 → main=${JSON.stringify(mainModes)} mini=${JSON.stringify(miniModes)}`,
+    ).toBe(true)
+  })
+
+  it('🔴 mini 录入模式必须覆盖主端全部模式（主端有而 mini 漏跟 = 功能分叉）', () => {
+    const missing = (mainModes ?? []).filter((m) => !(miniModes ?? []).includes(m))
+    expect(
+      missing,
+      `主端 LogSheet 有这些录入模式而 mini 没有 → 两端记一餐能力分叉：${missing.join(', ')}`,
+    ).toEqual([])
+  })
+
+  it('🔴 mini 声明的每个模式都必须真正接线渲染（禁止死模式）', () => {
+    const dead = (miniModes ?? []).filter((m) => !new RegExp(`mode === '${m}'`).test(sheet))
+    expect(
+      dead,
+      `mini Mode 类型里声明了但界面上从未渲染 → 用户点不到的死模式：${dead.join(', ')}`,
+    ).toEqual([])
+  })
+
+  it('🔴 主端声明的每个模式都必须真正接线渲染（禁止死模式）', () => {
+    const dead = (mainModes ?? []).filter((m) => !new RegExp(`mode === '${m}'`).test(mainSheet))
+    expect(
+      dead,
+      `主端 Mode 类型里声明了但界面上从未渲染 → 用户点不到的死模式：${dead.join(', ')}`,
+    ).toEqual([])
+  })
+
+  it('🔴 mini 模式切换器 MODES 数组必须与 Mode 类型一一对应（切换器不得漏项/多项）', () => {
+    const declared = [...(miniModes ?? [])].sort()
+    const listed = [...sheet.matchAll(/\{ key: '(\w+)', label:/g)].map((m) => m[1]).sort()
+    expect(
+      listed,
+      `mini MODES 切换器与 Mode 类型不一致（类型有而切换器没有 = 用户进不去；反之 = 死项）`,
+    ).toEqual(declared)
+  })
+
+  it('🔴 统一录入层必须含主端草稿 / 判重 / hint 透传 / 识别即保存链路', () => {
+    expect(
+      /function settleDraft/.test(sheet) && /function buildRows/.test(sheet) &&
         /isDuplicatePhoto\(/.test(sheet) && /summarizePhoto\(/.test(sheet) &&
         /recognizeFoodFromImage\(dataUrl, hint\.trim\(\) \|\| undefined\)/.test(sheet) &&
         /autoSaveRecognized\(\w+\)/.test(sheet),

@@ -57,6 +57,21 @@ const OFFICIAL_QUOTA_TEXTS = [
   '额度用完仍可手动录入、扫码与查看历史记录。本服务免费版永久可用，不承诺服务不中断、无差错。',
 ]
 
+/**
+ * 按 label 取「这些能力怎么算」条目。
+ * 🔴 为什么不用位置索引：2026-12-22 给 CAPABILITY_NOTES 新增「食物营养数值」条目（C1-fix）后，
+ *   原先写死 `[2]`/`[3]` 的两条断言错位报红 —— 索引式断言会因**任何**条目增删而漂移，
+ *   与本会话修的护栏 11（字面量 → 集合化）同型。按 label 定位后，
+ *   条目顺序可自由调整，而断言仍然逐字校验插值结果（强度未降）。
+ * 🔴 找不到时**抛错**而不是返回 undefined：label 被改名/条目被删必须报红，
+ *   不能静默跳过（跳过的护栏等于没有护栏）。
+ */
+function noteByLabel(label: string): string {
+  const hit = CAPABILITY_NOTES.find((n) => n.label === label)
+  if (!hit) throw new Error(`CAPABILITY_NOTES 里找不到 label=${label}（现有：${CAPABILITY_NOTES.map((n) => n.label).join('、')}）`)
+  return hit.text
+}
+
 describe('护栏 25-A · 文案数字必须来自 shared 常量（改常量即变红）', () => {
   it('免费额度条目逐字等于由常量插值的结果', () => {
     expect(quotaNotes(FULL_RECORDING_CAPS)[4].text).toBe(
@@ -65,13 +80,13 @@ describe('护栏 25-A · 文案数字必须来自 shared 常量（改常量即�
   })
 
   it('积分规则条目逐字等于由 HONEY_PRICE 插值的结果', () => {
-    expect(CAPABILITY_NOTES[3].text).toContain(
+    expect(noteByLabel('积分规则')).toContain(
       `${HONEY_PRICE.ai1Scan} 分/次）或 Pro 天数（${HONEY_PRICE.pro1Day} 分/天、${HONEY_PRICE.pro30Day} 分/30 天）`,
     )
   })
 
   it('运动回补条目逐字等于由 ACTIVITY_EATBACK_RATIO 插值的结果', () => {
-    expect(CAPABILITY_NOTES[2].text).toContain(`活动消耗只按 ${ACTIVITY_EATBACK_RATIO * 100}% 计入可吃回额度`)
+    expect(noteByLabel('运动回补')).toContain(`活动消耗只按 ${ACTIVITY_EATBACK_RATIO * 100}% 计入可吃回额度`)
   })
 
   it('shared 文案源文件不含写死的配额数字（3 / 2 / 50 只出现在常量名里）', () => {
