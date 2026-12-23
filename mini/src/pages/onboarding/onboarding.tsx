@@ -215,7 +215,7 @@ export default function Onboarding() {
                 <Button key={g} className={`option ${goal === g ? 'active' : ''}`} onClick={() => setGoal(g)}>
                   <Text className='t'>{GOAL_LABELS[g]}</Text>
                   <Text className='d'>
-                    {g === 'lose' ? '制造热量缺口，稳步掉秤' : g === 'keep' ? '维持当前体重与状态' : '增加热量盈余，增肌增重'}
+                    {g === 'lose' ? '制造热量缺口，稳步减重' : g === 'keep' ? '维持当前体重与状态' : '增加热量盈余，增肌增重'}
                   </Text>
                 </Button>
               ))}
