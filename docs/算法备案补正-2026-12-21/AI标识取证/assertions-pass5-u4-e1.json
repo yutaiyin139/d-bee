@@ -1,0 +1,74 @@
+{
+  "pass": 5,
+  "generated_at": "2026-12-21T14:21:41.121Z",
+  "base": "https://d-bee.cn/app/",
+  "items": [
+    {
+      "id": "U4",
+      "title": "U4 用户权利行使入口（「我的」页数据与隐私：导出全部数据 JSON / 导出饮食记录 CSV / 清空记录 / 注销账号）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\U4-我的页-数据与隐私-导出清空注销入口.png",
+      "status": "OK",
+      "entries": {
+        "has_export_json": true,
+        "has_export_csv": true,
+        "has_clear": true,
+        "has_delete_account": true,
+        "has_feedback": true,
+        "list_lines": [
+          "邀请好友 查看›",
+          "体重管理方案 保持体重›",
+          "健康档案 ›",
+          "本周食谱 ›",
+          "查看完整报告 ↗",
+          "今日目标 摘要 · 点按进方案",
+          "2026-12-13 62 kg",
+          "2026-12-06 62 kg",
+          "导出全部数据（JSON） Pro ›",
+          "导出饮食记录（CSV） Pro ›",
+          "清空全部记录 饮食 / 体重 / 饮水 / 运动›",
+          "注销账号 ›"
+        ]
+      }
+    },
+    {
+      "id": "E1",
+      "title": "E1 投诉举报受理窗口（产品内反馈入口 + 公示邮箱展示位置）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\E1-投诉举报受理窗口-公示邮箱展示位置.png",
+      "status": "OK",
+      "detail": {
+        "emails_on_page": [
+          "dbeeSupport@163.com"
+        ],
+        "has_feedback_section": true
+      }
+    }
+  ],
+  "login_ok": true,
+  "rights_entries": {
+    "has_export_json": true,
+    "has_export_csv": true,
+    "has_clear": true,
+    "has_delete_account": true,
+    "has_feedback": true,
+    "list_lines": [
+      "邀请好友 查看›",
+      "体重管理方案 保持体重›",
+      "健康档案 ›",
+      "本周食谱 ›",
+      "查看完整报告 ↗",
+      "今日目标 摘要 · 点按进方案",
+      "2026-12-13 62 kg",
+      "2026-12-06 62 kg",
+      "导出全部数据（JSON） Pro ›",
+      "导出饮食记录（CSV） Pro ›",
+      "清空全部记录 饮食 / 体重 / 饮水 / 运动›",
+      "注销账号 ›"
+    ]
+  },
+  "emails_on_page": {
+    "emails_on_page": [
+      "dbeeSupport@163.com"
+    ],
+    "has_feedback_section": true
+  }
+}

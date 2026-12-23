@@ -1,0 +1,80 @@
+{
+  "evidence_kind": "CODE_EXECUTION（执行已发布产物 packages/shared/dist/aigc.js，非手写伪造）",
+  "generated_at": "2026-12-21T14:13:15.052Z",
+  "module": "packages/shared/dist/aigc.js",
+  "service_provider": "北京迪蜂科技有限公司",
+  "content_id": "DBEE-20261221141315-A63E33B4896C",
+  "--- 显式标识块（导出 JSON 的 aigc_labeling）---": null,
+  "aigc_labeling": {
+    "content_property": "本文件包含人工智能生成合成内容。其中的 AI 餐食点评、AI 健康计划，以及标记为 ai_generated=true 的饮食记录行（含由 AI 识别/估算的食物名称与营养素数值），均由大语言模型或视觉模型自动生成，可能存在误差，不构成医疗或营养建议，请核对后再作决定。",
+    "service_provider": "北京迪蜂科技有限公司",
+    "service_provider_code": "",
+    "content_id": "DBEE-20261221141315-A63E33B4896C",
+    "labeling_rule": "meal_entries[].ai_generated 由既有 source 列派生：photo / text / barcode 为 true，manual 为 false。其中 barcode 含「扫码命中商品库」与「AI 读包装营养表」两条来路，因 confidence 未落库无法区分，一律从宽判为 true。weight_logs / water_logs / exercise_logs 均为用户手工录入，ai_generated 恒为 false。",
+    "ai_generated_fields": [
+      "meal_entries[].ai_note",
+      "meal_entries[].health_score",
+      "meal_entries[].food_name（仅 ai_generated=true 的行）",
+      "meal_entries[].calories/protein_g/carb_g/fat_g/sodium_mg/fiber_g/added_sugar_g（仅 ai_generated=true 的行，AI 估算值）",
+      "profile.plan_summary"
+    ]
+  },
+  "--- 隐式标识元数据（GB45438-2025 附录 E）---": null,
+  "metadata_key": "AIGC",
+  "metadata_value": "{\"AIGC\":{\"Label\":\"1\",\"ContentProducer\":\"\",\"ProduceID\":\"DBEE-20261221141315-A63E33B4896C\",\"ReservedCode1\":\"\",\"ContentPropagator\":\"\",\"PropagateID\":\"DBEE-20261221141315-A63E33B4896C\",\"ReservedCode2\":\"\"}}",
+  "metadata_value_allowed_single_byte_ascii": false,
+  "counter_example_chinese_name_in_metadata": {
+    "value": "{\"AIGC\":{\"Label\":\"1\",\"ContentProducer\":\"北京迪蜂科技有限公司\",\"ProduceID\":\"DBEE-20261221141315-A63E33B4896C\",\"ReservedCode1\":\"\",\"ContentPropagator\":\"北京迪蜂科技有限公司\",\"PropagateID\":\"DBEE-20261221141315-A63E33B4896C\",\"ReservedCode2\":\"\"}}",
+    "allowed": false,
+    "note": "中文主体名塞进隐式标识必须被判 false（附录 E j) 单字节 ASCII 限制）；产品实际传的是编码（当前空串），未踩此坑"
+  },
+  "--- 逐条 ai_generated 判定（source 派生）---": null,
+  "ai_generated_sources": [
+    "photo",
+    "text",
+    "barcode"
+  ],
+  "derivation_samples": [
+    {
+      "source": "photo",
+      "ai_generated": true
+    },
+    {
+      "source": "text",
+      "ai_generated": true
+    },
+    {
+      "source": "barcode",
+      "ai_generated": true
+    },
+    {
+      "source": "manual",
+      "ai_generated": false
+    },
+    {
+      "source": "null",
+      "ai_generated": false
+    },
+    {
+      "source": "undefined",
+      "ai_generated": false
+    },
+    {
+      "source": "\"\"",
+      "ai_generated": false
+    }
+  ],
+  "--- 法规符合性自检 ---": null,
+  "checks": {
+    "三要素齐备(content_property/service_provider/content_id)": true,
+    "service_provider_code 备案前为空串": true,
+    "content_property 声明含AI生成合成内容": true,
+    "labeling_rule 说明逐条判定口径": true,
+    "ai_generated_fields 逐字段列明": true,
+    "隐式标识值为单字节ASCII(附录E j))": false,
+    "隐式标识 ContentProducer 取编码而非中文名(备案前为空串)": true,
+    "中文名塞进隐式标识会被判不合法(反例校验)": true,
+    "manual 恒判 false": true,
+    "photo/text/barcode 判 true": true
+  }
+}

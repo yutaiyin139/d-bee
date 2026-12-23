@@ -1,0 +1,508 @@
+{
+  "pass": 2,
+  "generated_at": "2026-12-21T14:02:39.150Z",
+  "base": "https://d-bee.cn/app/",
+  "account": "dbeesupport@163.com",
+  "login_ok": true,
+  "viewport": "393x852@2x",
+  "evidence_rule": "真实生产环境 + 官方审核演示账户；DOM 静止后才断言，断言与截图之间不做任何滚动；未做任何图像处理；未做任何生产写操作",
+  "results": [
+    {
+      "id": "S4-健康计划-模型建议AI标识",
+      "title": "S4 健康计划页「模型建议」AI 生成显式标识（HealthPlanSheet.tsx:262）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S4-健康计划-模型建议AI标识.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 1,
+      "note_count": 1,
+      "kind_count": 1,
+      "badges": [
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 47,
+            "y": 604,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        }
+      ],
+      "notes": [
+        {
+          "text": "AI生成人工智能生成建议可能存在误差，不构成医疗或营养建议。",
+          "box": {
+            "x": 37,
+            "y": 595,
+            "w": 320,
+            "h": 70
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(42, 39, 35)",
+          "font_size": "13px",
+          "font_weight": "400"
+        }
+      ],
+      "kinds": [
+        {
+          "text": "人工智能生成",
+          "box": {
+            "x": 113,
+            "y": 604,
+            "w": 90,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "15px",
+          "font_weight": "800"
+        }
+      ],
+      "ai_hint_texts": [],
+      "body_has_ai_generated_zh": true,
+      "body_has_rengong_zh": true,
+      "msg_count": 0,
+      "coach_body_scroll": null,
+      "captured_at": "2026-12-21T13:59:54.198Z",
+      "status": "OK"
+    },
+    {
+      "id": "S1-AI问答-对话区AI标识",
+      "title": "S1 AI 饮食问答：标题角标 + 输入区上方整行说明（CoachSheet.tsx:157/208）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S1-AI问答-对话区AI标识.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 3,
+      "note_count": 1,
+      "kind_count": 1,
+      "badges": [
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 94,
+            "y": 477,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        },
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 32,
+            "y": 533,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        },
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 15,
+            "y": 701,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        }
+      ],
+      "notes": [
+        {
+          "text": "AI生成人工智能生成本页问答由模型实时生成，可能存在误差，不构成医疗或营养建议。",
+          "box": {
+            "x": 0,
+            "y": 694,
+            "w": 393,
+            "h": 81
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(42, 39, 35)",
+          "font_size": "13px",
+          "font_weight": "400"
+        }
+      ],
+      "kinds": [
+        {
+          "text": "人工智能生成",
+          "box": {
+            "x": 80,
+            "y": 701,
+            "w": 90,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "15px",
+          "font_weight": "800"
+        }
+      ],
+      "ai_hint_texts": [
+        "人工智能生成，可能存在误差，不构成医疗或营养建议"
+      ],
+      "body_has_ai_generated_zh": true,
+      "body_has_rengong_zh": true,
+      "msg_count": 1,
+      "coach_body_scroll": {
+        "scrollTop": 0,
+        "scrollHeight": 180
+      },
+      "captured_at": "2026-12-21T14:00:02.793Z",
+      "status": "OK"
+    },
+    {
+      "id": "S1b-AI问答-回复气泡逐条AI标识",
+      "title": "S1b AI 回复气泡逐条「AI生成」角标 + 人工智能生成提示行（CoachSheet.tsx:175/181）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S1b-AI问答-回复气泡逐条AI标识.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 3,
+      "note_count": 1,
+      "kind_count": 1,
+      "badges": [
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 94,
+            "y": 477,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        },
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 32,
+            "y": 533,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        },
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 15,
+            "y": 701,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        }
+      ],
+      "notes": [
+        {
+          "text": "AI生成人工智能生成本页问答由模型实时生成，可能存在误差，不构成医疗或营养建议。",
+          "box": {
+            "x": 0,
+            "y": 694,
+            "w": 393,
+            "h": 81
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(42, 39, 35)",
+          "font_size": "13px",
+          "font_weight": "400"
+        }
+      ],
+      "kinds": [
+        {
+          "text": "人工智能生成",
+          "box": {
+            "x": 80,
+            "y": 701,
+            "w": 90,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "15px",
+          "font_weight": "800"
+        }
+      ],
+      "ai_hint_texts": [
+        "人工智能生成，可能存在误差，不构成医疗或营养建议"
+      ],
+      "body_has_ai_generated_zh": true,
+      "body_has_rengong_zh": true,
+      "msg_count": 1,
+      "coach_body_scroll": {
+        "scrollTop": 0,
+        "scrollHeight": 180
+      },
+      "captured_at": "2026-12-21T14:01:06.747Z",
+      "status": "OK"
+    },
+    {
+      "id": "S3-报告-本期解读AI标识-滚动到标识处",
+      "title": "S3 饮食报告「本期解读」AI 生成显式标识（ReportScreen.tsx:1017/1020，已滚动至标识可视区）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S3-报告-本期解读AI标识-滚动到标识处.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 2,
+      "note_count": 1,
+      "kind_count": 1,
+      "badges": [
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 318,
+            "y": 487,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        },
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 47,
+            "y": 558,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        }
+      ],
+      "notes": [
+        {
+          "text": "AI生成人工智能生成解读可能存在误差，不构成医疗或营养建议。",
+          "box": {
+            "x": 37,
+            "y": 549,
+            "w": 320,
+            "h": 70
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(42, 39, 35)",
+          "font_size": "13px",
+          "font_weight": "400"
+        }
+      ],
+      "kinds": [
+        {
+          "text": "人工智能生成",
+          "box": {
+            "x": 113,
+            "y": 557,
+            "w": 90,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "15px",
+          "font_weight": "800"
+        }
+      ],
+      "ai_hint_texts": [],
+      "body_has_ai_generated_zh": true,
+      "body_has_rengong_zh": true,
+      "msg_count": 0,
+      "coach_body_scroll": null,
+      "captured_at": "2026-12-21T14:01:16.597Z",
+      "status": "OK"
+    },
+    {
+      "id": "S3b",
+      "title": "S3b 饮食报告整页（fullPage，含「本期解读」标识，便于核对上下文）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S3b-报告-整页含解读标识.png",
+      "url": "https://d-bee.cn/app/",
+      "status": "OK(fullPage)",
+      "note": "同刻断言 badge=2 note=1"
+    },
+    {
+      "id": "S2-识别界面AI标识",
+      "title": "S2 拍照/文字识别界面 AI 生成显式标识（LogSheet.tsx:1175/1272）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S2-识别界面AI标识.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 1,
+      "note_count": 1,
+      "kind_count": 1,
+      "badges": [
+        {
+          "text": "AI生成",
+          "box": {
+            "x": 29,
+            "y": 549,
+            "w": 57,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "13px",
+          "font_weight": "800"
+        }
+      ],
+      "notes": [
+        {
+          "text": "AI生成人工智能生成识别结果可能存在误差，请核对份量后再保存。",
+          "box": {
+            "x": 18,
+            "y": 541,
+            "w": 357,
+            "h": 70
+          },
+          "visible": true,
+          "bg": "rgb(253, 241, 218)",
+          "color": "rgb(42, 39, 35)",
+          "font_size": "13px",
+          "font_weight": "400"
+        }
+      ],
+      "kinds": [
+        {
+          "text": "人工智能生成",
+          "box": {
+            "x": 94,
+            "y": 549,
+            "w": 90,
+            "h": 24
+          },
+          "visible": true,
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(150, 96, 10)",
+          "font_size": "15px",
+          "font_weight": "800"
+        }
+      ],
+      "ai_hint_texts": [],
+      "body_has_ai_generated_zh": true,
+      "body_has_rengong_zh": true,
+      "msg_count": 0,
+      "coach_body_scroll": null,
+      "captured_at": "2026-12-21T14:01:28.470Z",
+      "status": "OK"
+    },
+    {
+      "id": "S5-食物库命中-无AI标识反向证据",
+      "title": "S5 反向证据：内置食物库命中条目（source=manual/库内数据，非 AI 生成）不带 AI 标识",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S5-食物库命中-无AI标识反向证据.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 0,
+      "note_count": 0,
+      "kind_count": 0,
+      "badges": [],
+      "notes": [],
+      "kinds": [],
+      "ai_hint_texts": [],
+      "body_has_ai_generated_zh": false,
+      "body_has_rengong_zh": false,
+      "msg_count": 0,
+      "coach_body_scroll": null,
+      "captured_at": "2026-12-21T14:01:42.110Z",
+      "status": "OK_AS_EXPECTED(无标识)",
+      "expected": "本页应无 .ai-badge —— 证明标识范围精准、未过度标识（LogSheet.tsx:1439/1478 的 isAiDraft 门控）"
+    },
+    {
+      "id": "S6-我的页-数据导出入口",
+      "title": "S6 「我的」页数据导出入口（JSON/CSV）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S6-我的页-数据导出入口.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 0,
+      "note_count": 0,
+      "kind_count": 0,
+      "badges": [],
+      "notes": [],
+      "kinds": [],
+      "ai_hint_texts": [],
+      "body_has_ai_generated_zh": false,
+      "body_has_rengong_zh": false,
+      "msg_count": 0,
+      "coach_body_scroll": null,
+      "captured_at": "2026-12-21T14:01:50.930Z",
+      "status": "NO_BADGE_IN_DOM"
+    },
+    {
+      "id": "S7-导出Pro闸门真实文案",
+      "title": "S7 数据导出的 Pro 权益闸门（真实页面文案，未伪造）",
+      "file": "docs\\算法备案补正-2026-12-21\\AI标识取证\\S7-导出Pro闸门真实文案.png",
+      "url": "https://d-bee.cn/app/",
+      "dom_stable": true,
+      "settle_seconds": 1,
+      "badge_count": 0,
+      "note_count": 0,
+      "kind_count": 0,
+      "badges": [],
+      "notes": [],
+      "kinds": [],
+      "ai_hint_texts": [],
+      "body_has_ai_generated_zh": false,
+      "body_has_rengong_zh": false,
+      "msg_count": 0,
+      "coach_body_scroll": null,
+      "captured_at": "2026-12-21T14:02:38.868Z",
+      "status": "NO_BADGE_IN_DOM"
+    },
+    {
+      "id": "S7-S9",
+      "title": "导出 JSON 的 aigc_labeling 标识块",
+      "status": "MISSING_PRO_GATED",
+      "reason": "数据导出是 Pro 功能（src/pages/ProfileScreen.tsx:910 的 openPaywall 闸门）。官方审核演示账户未开通 Pro，download 事件 45s 未触发。🔴 本取证不做任何生产写操作（不发兑换码/不开 Pro/不改库）——给演示账户开 Pro 属生产变更，须用户明确批准后另跑。",
+      "substitute_evidence": "标识块实现为纯客户端单一真相源 buildAigcLabeling()（src/lib/api.ts:909），已由附件 E4b「AIGC 标识三要素源码」真实源码截图覆盖；三要素口径另由 packages/shared/src/aigc.ts 两端同源护栏钉死。",
+      "pro_state": {
+        "has_upgrade_btn": false,
+        "has_pro_badge": false,
+        "has_export_json": true,
+        "has_export_csv": true,
+        "export_line_hint": ""
+      }
+    }
+  ],
+  "page_errors": []
+}
