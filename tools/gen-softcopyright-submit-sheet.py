@@ -8,7 +8,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 SOFTWARE = "自律蜜蜂健康习惯追踪管理软件"
-VERSION = "V1.0"
+VERSION = "V1.0.1"
 CN_BODY = "宋体"
 CN_TITLE = "黑体"
 ASCII_FONT = "Calibri"
@@ -159,7 +159,7 @@ def build():
 def main():
     import os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    out = os.path.join(root, "docs", "软著材料", "补正提交操作单-自律蜜蜂健康习惯追踪管理软件V1.0.docx")
+    out = os.path.join(root, "docs", "软著材料", f"补正提交操作单-自律蜜蜂健康习惯追踪管理软件{VERSION}.docx")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     build().save(out)
     print("OK", out, os.path.getsize(out))

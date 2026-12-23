@@ -23,7 +23,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
 SOFTWARE_NAME = "自律蜜蜂健康习惯追踪管理软件"
-SOFTWARE_VERSION = "V1.0"
+SOFTWARE_VERSION = "V1.0.1"
 
 # (图号, 功能, 入口路径, 操作, 必须拍到, 文件名)
 SHOTS = [

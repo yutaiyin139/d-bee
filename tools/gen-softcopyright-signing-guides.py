@@ -11,7 +11,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 SOFTWARE = "自律蜜蜂健康习惯追踪管理软件"
-VERSION = "V1.0"
+VERSION = "V1.0.1"
 OWNER = "北京迪蜂科技有限公司"
 EDIT_DATE = "2026 年 12 月 6 日"
 RED = (0xB0, 0x20, 0x20)
@@ -140,7 +140,7 @@ def build_signature_guide():
     table(doc, ["签章页栏目", "填写内容", "依据/注意"], [
         ("著作权人", OWNER, "与营业执照名称逐字一致，不得简称"),
         ("软件全称", SOFTWARE, "与说明书封面、页眉、源程序页眉一致"),
-        ("版本号", VERSION, "写作 V1.0，不补为 V1.0.0"),
+        ("版本号", VERSION, "按审核意见统一写作 V1.0.1，与全套材料逐字一致"),
         ("软件主要功能", "按更正后的 19 项版本", "须与说明书 19 节对应；如未获准改表，按系统现有值"),
         ("源程序量", "46,394 行", "与源程序鉴别材料、说明书完全一致"),
         ("法定代表人（签字）", "法人本人黑色中性笔亲笔签名", "不得电子签、印章签、他人代签"),
@@ -293,8 +293,8 @@ def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = os.path.join(root, "docs", "软著材料")
     jobs = [
-        ("签章页填写与用印指引-自律蜜蜂健康习惯追踪管理软件V1.0.docx", build_signature_guide),
-        ("营业执照副本复印件粘贴指引-自律蜜蜂健康习惯追踪管理软件V1.0.docx", build_license_guide),
+        (f"签章页填写与用印指引-自律蜜蜂健康习惯追踪管理软件{VERSION}.docx", build_signature_guide),
+        (f"营业执照副本复印件粘贴指引-自律蜜蜂健康习惯追踪管理软件{VERSION}.docx", build_license_guide),
     ]
     for name, fn in jobs:
         out = os.path.join(out_dir, name)

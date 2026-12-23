@@ -48,7 +48,7 @@ def main() -> int:
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ap = argparse.ArgumentParser()
     ap.add_argument("--docx", default=os.path.join(
-        root, "docs", "软著材料", "软件说明书-自律蜜蜂健康习惯追踪管理软件V1.0.docx"))
+        root, "docs", "软著材料", "软件说明书-自律蜜蜂健康习惯追踪管理软件V1.0.1.docx"))
     ap.add_argument("--img-dir", default=os.path.join(root, "docs", "软著材料", "图"))
     ap.add_argument("--out", default="")
     args = ap.parse_args()

@@ -27,7 +27,7 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
 SOFTWARE_NAME = "自律蜜蜂健康习惯追踪管理软件"
-SOFTWARE_VERSION = "V1.0"
+SOFTWARE_VERSION = "V1.0.1"
 OWNER = "北京迪蜂科技有限公司"
 SOURCE_LINES = "46,394"
 SOURCE_FILES = "223"
@@ -246,7 +246,7 @@ def build_s2(doc):
     table(doc, ["字段", "填写内容", "口径说明"], [
         ("软件全称", SOFTWARE_NAME, "与页眉、说明书封面、文件名逐字一致"),
         ("软件简称", "自律蜜蜂", "对外产品名；说明书第一章写明对应关系"),
-        ("版本号", SOFTWARE_VERSION, "按登记值写作 V1.0，不补为 V1.0.0"),
+        ("版本号", SOFTWARE_VERSION, "按审核意见统一写作 V1.0.1，与全套材料逐字一致"),
         ("软件分类", "应用软件", "—"),
         ("开发完成日期", BLANK, "按实际完成日填写"),
         ("是否已发表", "已发表　□　／　未发表　□", "按真实运营状态勾选，与首次发表日期对应"),
@@ -261,10 +261,11 @@ def build_s2(doc):
               "iPhone（iOS）。")
 
     h2(doc, "（二）运行的硬件环境")
+    para(doc, "运行的硬件环境：安卓智能移动设备（Android 智能移动设备）。")
     numbered(doc, [
+        "移动端：安卓智能移动设备，Android 8.0 及以上。",
         "服务端：x86 架构云服务器，2 核 2GB 内存及以上，部署于腾讯云轻量应用服务器。",
         "网页端：支持现代浏览器的个人计算机或移动设备。",
-        "移动端：Android 8.0 及以上手机、iPhone。",
         "小程序端：运行于微信、支付宝、抖音宿主环境（本次登记范围不含，仅作运行形态说明）。",
     ])
 
@@ -282,10 +283,11 @@ def build_s2(doc):
     ])
 
     h2(doc, "（五）该软件的运行平台 / 操作系统")
+    para(doc, "运行的软件环境（操作系统）：安卓系统（Android）。")
     numbered(doc, [
+        "移动端：安卓系统（Android 8.0 及以上，Capacitor WebView 容器）。",
         "服务端：Ubuntu（Linux），运行时 Node.js 22.22.2。",
         "网页端：Chrome、Safari、Edge、Firefox 等现代浏览器。",
-        "移动端：Android 8.0 及以上、iOS（Capacitor WebView 容器）。",
         "小程序端：微信、支付宝、抖音小程序运行环境。",
     ])
 

@@ -271,7 +271,7 @@ def make_doc(name: str, version: str, head: list[str], tail: list[str],
 def main() -> int:
     ap = argparse.ArgumentParser(description="软著源程序鉴别材料机械提取排版")
     ap.add_argument("--name", default="自律蜜蜂健康习惯追踪管理软件", help="软件全称（须与申请表逐字一致）")
-    ap.add_argument("--version", default="V1.0", help="版本号（首次登记惯例 V1.0）")
+    ap.add_argument("--version", default="V1.0.1", help="版本号（按电子版权认证审核意见统一为 V1.0.1）")
     ap.add_argument("--scope", choices=["main", "all"], default="main",
                     help="main=主工程(src+server+shared+db)；all=另含小程序 mini/src")
     ap.add_argument("--pages", type=int, default=60, help="总页数（默认 60=前30+后30）")
