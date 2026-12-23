@@ -569,3 +569,48 @@ applicationId：wbapp_w6iIU6TqTyHvJxESPTxBTy
    校验脚本 `.cjs` 后缀、dump 超限落盘转存等经验**随云库流程一并停用**。
 7. 备份产物 `db/backups/offsite/*.dump` 含真实健康数据：只报文件名/大小/sha 前 16 位，**绝不 cat/grep 正文**；
    `git status --porcelain db/` 必须为空；**绝不跑 `deploy/deploy-gateway.sh`**（缺 IDENT_PEPPER 会重置 → 全站身份永久失效）。
+
+### 2026-12-18 09:44（第 64 次）· 自建 PG 第 43 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261218-033001.dump`，477,334 B（466.1 KB），SHA256 `0aeecdf27c4afd4f…`，服务器 SHA256SUMS 逐字节校验通过；本地独立复核同值。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-18 09:44），移除 1 份 `dbee-daily-20261118-033001.dump`（209,881 B，mtime 2026-11-18 09:10:59）；存量 **30 份**。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-18.md；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+- 记忆维护：按系统强制要求将项目 MEMORY.md 从 33,784 B 压缩至 4,923 字符，保留现行决策/铁律/状态/指针；历史明细仍以 REFERENCE.md 与每日日志为准。
+
+### 2026-12-19 04:31（第 65 次）· 自建 PG 第 44 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261219-033001.dump`，478,141 B（466.9 KB，较 12-18 daily 477,334 B +807 B / +0.2%，正常区间），sha256 `43d88e8ddd796e2b4082b3cf…b784bcca` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-19 04:31:18），**移除 1 份**（11-19 daily，mtime 2026-11-19 04:31:09 早于 cutoff 约 9 秒，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-20~12-19，11-22/29 weekly、12-01 monthly、12-06/13 weekly；现存最早 11-20 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore backups/`；无 FAILED-2026-12-19.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+
+### 2026-12-20 09:32（第 66 次）· 自建 PG 第 45 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-weekly-20261220-033001.dump`（周日产出周备份），478,922 B（467.7 KB，较 12-19 daily 478,141 B +781 B / +0.2%，正常区间），sha256 `f0d5741b467bb1913e8bea32a60cab71173eb07fe7125f7d6695746a0301f6d8` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-20 09:32:40），**移除 1 份**（11-20 daily，mtime 2026-11-20 09:14:20 早于 cutoff 约 18 分钟，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-21~12-20，11-22/29 weekly、12-01 monthly、12-06/13/20 weekly；现存最早 11-21 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-20.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+- MEMORY.md：本次注入仍被截断（工作记忆核心版），按既定纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动，仅提示手动会话压缩归档。
+
+### 2026-12-21 08:30（第 67 次）· 自建 PG 第 46 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261221-033001.dump`，479,816 B（468.6 KB，较 12-20 weekly 478,922 B +894 B / +0.2%，正常区间），sha256 `343f76390edb72ba…` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-21 08:30:05），**移除 0 份**；`db/backups/offsite/` 存量 **31 份**（11-21~12-21，11-22/29 weekly、12-01 monthly、12-06/13/20 weekly；现存最早 11-21 daily mtime 11-21 09:39:51 晚于 cutoff 约 1.1h 尚未到期 → 明日自动化将首次触发其清理）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-21.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+
+### 2026-12-22 09:25（第 68 次）· 自建 PG 第 47 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261222-033001.dump`，481,007 B（469.7 KB，较 12-21 daily 479,816 B +1,191 B / +0.2%，正常区间），sha256 `ba8f32fca27a68e17…` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-22 09:25:33），**移除 2 份**（11-21 daily mtime 11-21 09:39:51、11-22 weekly mtime 11-22 04:30:54，均滚动到期兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-23~12-22，11-29/12-06/12-13/12-20 weekly、12-01 monthly；现存最早 11-23 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中产物；无 FAILED-2026-12-22.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+- MEMORY.md：本次注入为工作记忆核心版（未截断），按既定纪律（无人值守自动化不擅自大改项目 MEMORY、避开并发写入窗口），本次不动。
+
+### 2026-12-23 04:30（第 69 次）· 自建 PG 第 48 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261223-033001.dump`，483,061 B（471.7 KB，较 12-22 daily 481,007 B +2,054 B / +0.4%，正常区间），sha256 `ee9958084522d712…e0043` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-23 04:30:40），**移除 0 份**（无过期）；`db/backups/offsite/` 存量 **31 份**（11-23~12-23，11-29/12-06/12-13/12-20 weekly、12-01 monthly；现存最早 11-23 daily，mtime 略晚于 cutoff，将于下次触发清理）。
+- 安全：`git status --porcelain db/` 仅 `M db/migrations/0061-diet-plans.sql`（并发会话既存改动，非本次产物）；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-23.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。

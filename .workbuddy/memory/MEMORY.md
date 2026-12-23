@@ -1,83 +1,64 @@
 # D-Bee（自律蜜蜂）· 项目长期记忆（核心版）
 
-> 📚 **详版全在 `REFERENCE.md`**；本文件只留决策、铁律与指针。🔴 **上限约定 12k（决策⑨）但注入实测 ~11k 即截断 → 按 ≤9.5k 自我约束**；历次超限全文已归档 REF（最新：**2026-12-02 09:26 迁入**）。状态默认保守态；**勿写死哈希与「待推 N 个」**。
-> 🔴🔴 **「细节不进 MEMORY」纪律（决策⑨核心，比上限更重要）**：任何超过一行的细节（实测台账、行号表、命令输出、逐条证据、事故复盘）**第一次就直接逐字写进 `REFERENCE.md` 或当日日日志**，MEMORY 只留一行结论+指针。**禁止「先写进 MEMORY 再压缩」**——11-22 那次 13 轮压缩（12788→8975）就是反面教材。
-> 🔴 协作：不乱增复杂度，决策先征求同意（尤其生产变更）；同一任务只在单会话。🔴 **删文件先评估+等确认**（全授权不豁免）。
+> 详版全在 `REFERENCE.md`；本文件只留现行决策、铁律、当前状态与指针。细节（台账/行号/命令输出/逐条证据/事故复盘）第一次直接写 `REFERENCE.md` 或当日日志，禁止先堆进 MEMORY 再压缩。状态默认保守态；勿写死哈希与「待推 N 个」。
+> 协作：不增复杂度，决策先征求同意（尤其生产变更）；同一任务只在单会话。删文件先评估并等明确确认，任何授权均不豁免。
 
-## 权威口径（勿再改动；逐字→REF「11-18 17:30 迁入」）
+## 权威口径
 
-- **Bundle ID `cn.com.dbee.app`**（两端同值）；**版本定版 1.0.0**（Android vc38 / iOS `MARKETING_VERSION` 1.0.0·build 15，12-08 16:42 六处统一）。🔴 **版本真相源＝根 `package.json`**（经 `__APP_VERSION__` 注入 Web+mini）；发版须**六处统一**（清单→REF）。🔴 旧口径 1.7.9/0.8.0/1.0.1 已作废（12-08 16:42「审核方便」回退定版 1.0.0，Android 真·1.0.0 二进制已重打）。
-- **域名**：`d-bee.cn`=自律蜜蜂 Web（隐私政策/webhook/Universal Link/原生 endpoint）；`d-bee.com.cn`=公司官网（开放平台填它）。
-- 🟢 **ICP 已下证**：`-1`=官网、`-2`=自律蜜蜂；🟢 **App 备案（11-18）`-3A`**。🔴 生效代码**任何位置不得出现 `-1`**；真相源=`packages/shared`；🔴 App 备案**仅原生壳 `isNative()` 门控渲染**；🔴 公安备案 **2026-12-06 截止**（`POLICE_BEIAN` 仍空＝合规）；🟠 小程序/算法备案审核中（硬阻断 mini 发版+虚拟支付）。🔴 **公示信息不得只放 `.env`**。
-- 🔴 **原生包禁用 `npm run build`**（白屏）：内测 `build:native:internal`；上架 `VITE_NATIVE_ENDPOINT=https://d-bee.cn npm run build:native`。🔴 原生与 web **共用 `dist/`** 且都**删 `dist/legal/`**（OPPO 硬要求）→ **部署 web 前必重跑 `npm run build`**；自检以 `index.html` 入口 js 为唯一真源。
-- 🔴🔴 **铁律 #13：「已完成」必附生产侧实测证据**；**本地绿 ≠ 线上绿**（隔提交→构建→部署）。取证 5 法→REF。
-- 🔴🔴 **写库字段必须对齐生产库列**：改 patch 先对 `information_schema.columns`；加列后必 `NOTIFY pgrst, 'reload schema'`。🔴 用户报「服务版本不匹配」**不是前端版本问题**，是 schema cache / function 不存在（PGRST204）。
+- Bundle ID `cn.com.dbee.app`；产品定版 **1.0.0**，版本真相源＝根 `package.json`，发版按 REF 清单六处统一。Android versionName 保持 1.0.0（备案值）；iOS 当前 `MARKETING_VERSION=1.0.0`。
+- `d-bee.cn`＝自律蜜蜂 Web/隐私政策/webhook/Universal Link/原生 endpoint；`d-bee.com.cn`＝公司官网（开放平台填它）。
+- ICP 已下证：`-1` 官网、`-2` 自律蜜蜂；App 备案 `-3A`。生效代码任何位置不得出现 `-1`；真相源 `packages/shared`。App 备案仅原生壳 `isNative()` 门控渲染。小程序/算法备案仍在审核，硬阻断 mini 发版与虚拟支付。公示信息不得只放 `.env`。
+- 原生包禁用 `npm run build`（白屏）：内测 `build:native:internal`；上架 `VITE_NATIVE_ENDPOINT=https://d-bee.cn npm run build:native`。原生与 Web 共用 `dist/` 且都删 `dist/legal/`（OPPO 硬要求），部署 Web 前必重跑 `npm run build`；以 `index.html` 入口 JS 为唯一真源。
+- 铁律 #13：「已完成」必须附生产侧实测证据；本地绿 ≠ 线上绿。取证方法见 REF。
+- 写库字段必须对齐生产库列；改 patch 先查 `information_schema.columns`，加列后 `NOTIFY pgrst, 'reload schema'`。「服务版本不匹配」通常是 schema cache/函数不存在（PGRST204），不是前端版本问题。
 
-## 现状（12-17 09:00·🟢🟢 **12-16 全天收敛已 commit+push（HEAD `7c80c37`，远端=本地 0/0，工作区仅记忆/软著脚本未提交）**；🟢🟢 **「我的食物」五类管理全链路落地（12-16 21:15~22:20 用户 9 张参考图→先设计后开发）**：`8ecd7ba`（13 文件 feat）＋`7c80c37`（探针）；`docs/我的食物-功能设计规划-2026-12-16.md`→`packages/shared/src/myFoods.ts`（588 行单一真源）→两端同构 `MyFoodSheet.tsx`（11 视图：收藏/套餐/自定义/包装食品/菜肴）→0075 迁移 `my_foods` 表（owner-only 4 策略）**已 apply 生产**→Web 部署入口 **`index-ilKAwpSY.js`**（CSS `index-Ki_l3HC8.css`，242/242 逐字节一致、三轮 9 路径 200）→`probe-0075-my-foods-e2e.py` 端到端全过（POST 201 owner_id=auth.uid()／塞他人 owner_id→403／recipes 扩列 note+cover+is_public）；护栏 45 文件/1959 项全绿；🔴 文案单一真源收编已于 12-15 落地入库（`6f96ab0` 首轮 + `d745018` 四端统一），新增 `packages/shared/src/uiCopy.ts`（四类文案漂移收编 + 健康连接失败/退款兜底文案 + 终身会员兑换守卫 `LIFETIME_NO_REDEEM`）；🟢 **Web 已上线**入口 **`index-WNZz7v-G.js`**（CSS `index-BBY8XMz0.css`，12-14 17:03 重发含智能设备两级视图 + 官方色图标三处修正；242/242 sha256 逐字节全等〔230＋12 新图标〕、index.html 末位原子切换、公网三轮 200、首轮 HTTP 000 为立即验证假红、legal 三页齐、线上 6 个品牌图标字节与本地一致）；🟢 **Android vc36 已打包归档（未公开发布）**：`release/D-Bee-1.0.0-vc36-dbee.cn-FORMAL-20261213.apk`＝26,287,630 B／MD5 `20401c49…3a7d`／SHA1 `23c0515a…560d`／SHA256 `aa0818e5…1610`；versionName 仍 1.0.0（与 App 备案登记一致）、🔴 versionCode 35→36（`release/` 已有 5 个不同内容的 vc35 包，不复用以免撞车）；入口 `index-Dtk5cmSc.js`、证书三指纹与历版一致＝可覆盖安装、dex 10 插件零 MISSING；🟢 **本包吸收本日五项改动**：① 运动卡不再同时显示「读取出错」＋「还没读到步数」（`healthSyncStatus` 状态感知，`58a9b56`）②③④ 计划页三项（结束/开始后自动回列表、禁止重复开始同一计划＝`dietPlanIsSame`〔id&&title〕、拦截提示改固定条 `.plan-block-toast`，`5c0ff67`＋`c61876a`）⑤ 意见反馈网关直发 163（`POST /.cloud/feedback`，先落库再发信，0073 表 RLS FORCE 仅授 `dbee_app`，用户 24h≤5／全站日≤150）——🔴 **铁律 #13 已清偿**：端到端真发 HTTP 200 id=1、`email_status=sent`；生产邮件通道本就 smtp＋163 授权码齐全 → 未新增任何配置；🟢 护栏 **41 文件/1720 项全绿**（`Test Files`==`ls tools/*.test.ts`=41，防假绿核对通过；新增 `feedback-gateway.test.ts` 15 项，红验证 3 次）；🟢 git 已提交 **`a49fe65`**（`build.gradle` vc36＋apk 基线＋记忆），工作区干净；🟢 **push 成功 `f0edfb7..6f0dbb7`、远端 main=本地 0/0**（🔴 前三次 `Failed to connect github.com:443`／探活三次 000，**未改任何 git 配置**，间隔重试后自行恢复＝纯线路抖动）；🔴 构建须只跑 `cap copy` **跳过 `cap update`**（`android/capacitor-cordova-android-plugins` 1279 文件超 safe-delete 阈值 50、无真实 Cordova 插件）→ 未绕过删除护栏；🔴🔴 **铁律 #13 新欠账＝vc36 物理真机 0 次**；🟢 已于 18:45 `publish-apk.sh --apply` 发布 vc38 到下载页（status=published，见下行）；🔴 vc35 五个包从未公开发布 → 不登记 `supersededApks`、文件原样保留不删；🟢🟢🟢公安备案四单已过审；🟢官网公安号 `京公网安备11010802051565号` 已到手须手工加静态站页脚（🔴勿填 `POLICE_BEIAN`）；🔴 d-bee.cn/App/小程序三号待用户取；🟠🟠第二批安全评估单前置已解锁可发起（🔴先维护版本号再发起）；🟢 mini 已全量 `build:weapp` 出包（12-13 20:20 十四页全刷，含原生控件字体收口）；🔴 iOS 未出包（须 Mac+Xcode）；🔴 生产库留 1 条内部验收反馈记录（`feedback.id=1`，owner 全 9 测试号），清掉须单独确认；🔴 `docs/软著材料/` 80MB gitignore 不入库、本地原地保留；待用户：Q0 真机截图已由用户 12-13 完成（vc38）、D-3/D-5/D-6/D-7 待拍板。详→`2026-12-13.md`「12:05」§)
+## 当前状态（截至 12-23）
 
-- 🟢🟢 **12-14 23:01 定版 1.0.1 ＋ 全部已 push（🔴覆盖本节上方一切「未 commit／未 push」表述）**：`git push origin main` = `03f3d1b..1e5608e`，**远端 main＝本地 HEAD 0/0**（`fetch` 复核，未用 openssl 兜底、无 502/schannel）。三提交：`3b59c0f`（设备两级视图＋积分三段式＋临期提示，38 文件＝14 源码＋24 图标）、`ecd9bc4`（记忆＋护栏补锁）、`1e5608e`（**定版 1.0.1**）。版本 5 处：`package.json` 1.0.0→1.0.1、iOS `MARKETING_VERSION`×2、iOS `CURRENT_PROJECT_VERSION` 15→16×2；🔴 **Android `versionName` 保持 1.0.0 不动**（App 备案登记值，另一套口径，照 `a5e835c` 先例）。native 产物 `index-EIyQAWVj.js`，**v1.0.1 命中 1 / v1.0.0 零残留**，legal 三页齐、12 图标齐、242 文件；护栏 **44 文件/1840 项全绿**（`Test Files`==`ls tools/*.test.ts`==44，防假绿通过）。🔴 iOS 仍未出包（须 Mac+Xcode）。
-- 🟢🟢 **12-15 全天收敛（均已 push，HEAD `e974562`）**：① 四端梳理两轮 + **文案单一真源**落地（`6f96ab0`/`d745018`，`uiCopy.ts` 8 常量，护栏 17/18/19，44 文件/1855 项全绿）② 揪出并修 mini 终身会员可兑 Pro 守卫缺失（`2546dee`）③ 健康连接失败/退款兜底文案四端统一 ④ Web 二次发布入口 `index-HFn1E-gq.js`（9 路径三轮 200）⑤ mini 全量 build:weapp。→`2026-12-15.md`。
-- 🔴🔴 **iOS 二次拒审（12-15 12:58，仍审 build 14 旧包，两条新驳回）**：`2.3.14 Accurate Metadata`（素材含价格）+ `2.1(a) App Completeness`（点登录后无限转圈）。**根因定性**：① build 号未真正升（本地已 1.0.1/build 16，须出新 build ≥17）② 审核员漏看「已有密码?点此用密码登录」小灰字 → 停在验证码通道点「获取验证码」→ 无收信权限永久转圈。**已交付**：无价格素材 v5（`output/review-assets/final-v5/`，22 张像素级直采零裁切，七道校验全过，4 槽位 15 张方案）+ 回复材料包 docx + 三选一英文回信（A1/A2/B）。🔴 代码级根治待拍板（`AuthScreen.tsx:61` 默认 `'otp'`→`'password'`）。→`2026-12-15.md` 16:10/16:40/18:15。
-- 🟢🟢 **Android vc38 / 1.0.0 已公开分发（12-13 18:45）**：`d-bee.cn/download/` → `D-Bee-1.0.0-vc38-dbee.cn-FORMAL-20261213.apk`（26,290,258 B / SHA256 `30f58528…`），`publish-apk.sh --apply` 生产实测全绿（页面 200＋两备案号、APK 200＋Content-Length 相符、服务器 sha256 一致、公网复测 3×200），基线 `status=published`（`69f431e`，🟢已随 `1e5608e` push）。🔴 **文件包哈希 ≠ 签名证书哈希**（证书 `0abe7fc5…` 不随版本变）。取代 vc34（旧包未删、`supersededApks` 未登记）。三哈希→`2026-12-13.md` 18:45。
-- 🟢🟢 **Android vc35 / 真·1.0.0 已重打（12-08 16:42，未公开发布）**：`release/D-Bee-1.0.0-vc35-dbee.cn-FORMAL-20261208.apk` = **26,282,742 B** / sha256 `07ce8b31…61c37`；aapt2 实证 versionCode 35 / **versionName 1.0.0** / label「自律蜜蜂」，签名证书 MD5 `0abe7fc5…` 与历版一致（vc34/旧 1.0.1 包可覆盖安装）；dex 二进制探针 10 插件零 MISSING；内嵌 v1.0.0×4、旧版本 0 处、备案号在；吸收 f62d649 三 commit（饮水积分/饮食体检默认收起/报告食谱加载加速）。🔴 未跑 `publish-apk.sh --apply` → 下载页仍 vc34/1.0.0、基线 status=not_published。🟢 **Web 同日 16:47 用 1.0.0 重发**：入口 `index-D52dMCRa.js`（较旧 `index-CGRMl3L5.js` 漂移因吸收 +3 commit）、legal 三页齐、230 文件 sha256 全等、公网三轮实测全绿（首轮 HTTP 000 系假红）。🔴 构建前置坑：a5e835c 新增 `planPersonalWrite`，必须先 `cd packages/shared && npm run build`，否则 vite 构建失败。🔴 旧 1.0.1/vc35 包从未公开发布、不属分发链被取代者，未登记 supersededApks（护栏 30-D 要求 code 严格递减），文件保留不删。→`2026-12-08.md`。
-- 🔴🔴 **Android 支付卡点已定位（12-08，非 bug）**：服务端全通（`channels` 返 `wechat:false/alipay:true`、三键齐、插件在 vc35 包内），**唯一卡点＝两构建期开关 `D_BEE_APPPAY_ENABLED`/`D_BEE_ALIPAY_ENABLED` 未设→按钮被 terser 折叠**；死锁＝`assertAppPayClientIds` 要求开总闸必填空着的 `VITE_WECHAT_APPID`。三选一（A 放宽校验推荐／B 办微信移动应用 AppID／C 降级），🔴 未改代码待拍板。逐层证据→`docs/Android支付卡点诊断-2026-12-08.md`（若存）/`2026-12-08.md`。
-- 🔴🔴 **iOS 拒审＝Guideline 2.1 Information Needed（12-08，非 bug）**：被拒 `1.0.0(14)`，本机 `1.0.1/build 15` 重传。Apple 要 7 项材料，**唯一真卡点＝物理 iPhone 录屏**（本机无 iPhone/Windows 无 Xcode）；其余大多已备（账号删除 0045 已整改/无 UGC/IAP 未实现如实答/demo 号 `dbeesupport@163.com:888888` 实测可用）。7 项逐条+可粘贴英文回复+录屏脚本+措辞坑→`docs/iOS拒审2.1-信息补充-回复材料包-2026-12-08.md`。健康视角：本轮勿动营养算法/免责话术避免引 1.4.1。
-- 🟢 11-30 上游拉取 +9 commit（饮食计划双端/微信绑手机号/iOS 内购修复/支付迁移 0057~0059），→`2026-11-30.md`。
-- 🟢🟢 **收费链 B2+B3 已上生产（11-23）**：0046→0047 applied、网关 5 文件、`apppay/prepay` 503 占位、B10 自测 156 passed。🔴 **B8 三键仍空＝还不能收钱**（卡支付宝资质仅用户可办）；B9 原生重打已被 vc34 覆盖；B11 真机待办。→`2026-11-23.md`（含「假绿」坑㉓㉔）。
-- 🟢 **官网 `d-bee.com.cn` 已挂下载入口**（11 处链接）。🔴 独立静态站 `/var/www/d-bee-corp` 不在本仓库；⚠️ 主应用对不存在路径返 **200 SPA 首页**——200 ≠ 文件存在，须看 Content-Length/sha256。→`2026-11-23.md`。
-- 🔴🔴 **生产状态**：0052~0055 全 applied；Web 入口以「现状」行为准（历史值 `index-f-S00HjF.js`/`index-CIf_RcMj.js` 均系正常漂移非篡改）；四服务 `NRestarts=0`；`apple/verify` → **503 `iap_not_configured`**（配好 `APPLE_*` 后应变「参数错误」＝env 生效唯一判据）。
-- 🟢🟢 **公安备案四单 12-06 已全部过审**（网站×2＋APP `-3A`＋小程序 `-4X`，W8 部署冻结已解除）。🟢 官网公安号 `京公网安备11010802051565号` 已到手（须手工加官网静态站页脚，🔴 勿填 `POLICE_BEIAN`＝号段错配）；🔴 另三号待用户登录平台取。🔴🔴 **第二批「安全评估单」仍须提交**（房山公安明文 APP/小程序备案必交；先维护版本号再发起，材料＝安评报告+盖章、审核 30 自然日）。全部提交细节/两服务商全称/过审后取号流程→REF「12-05 15:52」+`2026-12-05.md`。
-- 🟢 **vc38 已真机验证（12-13 19:35 用户口述确认；机型与逐项证据待补）**：此前 vc34→vc38 仅有产物侧证据（`assembleRelease` + dexdump 10 插件零 MISSING），铁律 #13 欠账就此结清。🔴 mini / werun 真机仍待验。
-- 🔴🔴 **iOS 提审三层**（全矩阵→`docs/iOS上架-12-06当日执行手册.md`）：层1＝M0 Xcode 真伪判定；层2＝ASC 3 商品（`dbee_lifetime` ¥298 Non-Consumable、ID 永久不可改）+隐私标签+年龄分级+AIGC 两表（只卡中国区上架非 TestFlight）；层3 中国区收费 3–6+ 月、最长边＝第三方盖章合作协议。🟢 App 隐私已 Publish、表单侧近尽头→唯一阻塞＝Mac build（本机无 Mac/Windows）。现 `MARKETING_VERSION=1.0.0 / build 15 / TEAM=7UYA67PFLW`（旧 96BW23KM2C 个人账号已过期）。🔴🔴 **StoreKit 类型矛盾（审核必拒）**：`dbee_pro_monthly/yearly`＝RecurringSubscription 但产品事实＝买断→三选一待拍（改 Non-Renewing／改 Auto-Renewable／🔴首发不开 IAP 推荐）。详版→`2026-12-01.md`、`2026-12-06.md`。
-- 🔴🔴 **Android 健康链路三块已修**（→REF「11-18 17:17」「11-19 10:55」）：**`aggregate()` 非 `readRecords()`**、**`@ActivityCallback` 必须 2 参**、🔴**禁 `Promise.race`**、🔴**品牌文案中性化**（华为字样＝资质驳回理由）、轮询 `live:false` 防 **45011**。
-- 🔴🔴 **收费权威文档（11-19→REF §八/§九）**：🔴**「上线就绪」≠「收费就绪」**（Web 永久不收费）｜🔴生产 `config.mjs` 未升级→填 env 无效、未调 `saveSessionKey()`→mini 必失败｜🟢 **D-11 已闭合**（11-23 B1 基线刷 0048→0055 + 护栏 19-B 断言同步）｜🔴seed `dbee_lifetime` 仍 32800。
-- 🔴 **AIGC**（→`2026-11-21.md`）：GB 45438 强制标识／GB-T 45654 安评；🔴 AI 问答＝合规敞口、隐式标识（`AIGC` 7 键）0 命中待落地；✅ 显式已落地。
-- 🔴 **两隐患**（→`2026-11-27.md`）：①`dbee_lifetime` seed 32800 未随 ¥298 同步（重建库退化）待核；②`apppay.mjs notify` 未处理 REFUND→退款后权益不回收，收款前必补。
-- 🔴 **剩余边界**：mini 导出/通知 + werun；🔴🔴构建只落 `mini/dist`、禁再建 `prebuild-*`；🟢 **12-12 22:45 已全部 commit+push**（本机副本 + 远端同源）；🔴 `docs/软著材料/`（80MB）按用户决定 gitignore、不入库，仅本地留存；🟢 12-12 23:10 修「详情页点开始执行弹层不渲染」已发 Web（入口 `index-CYueY5Be.js`、公网全绿），🔴 **未 commit**、vc35 APK 不含（mini 已于 12-13 20:20 全量 build 补上）。
-- 🔴 **软著补正（12-06 收到补正通知）**：已产出全套五份（源程序 60 页 / 申请表 10 页 / 说明书 26+53 页 / 拍摄脚本 / 补正说明 22 页）+ 提交包 ZIP（~10MB）。🔴 三个硬伤已修：说明书未成文 / 源程序量 / 功能 8→19 项。🔴 8 待拍板（最紧急 #1：致电版权中心确认「补正能否同改申请表」，否则死结须撤回重报）。🔴 签章页+营业执照须用户本人（**2026-03-15 新规：实质审查+禁 AI 生成材料+签章页须本人黑色中性笔手抄承诺+功能描述 500–1300 字**）。🔴 **12-10 22:20 材料已机械刷新**（源程序 42,323→**46,394 行**/203→223 文件，六脚本数字口径+重跑源程序/说明书，页数与旧版全一致，旧值 0 残留）；🔴 刷新中揪出**已上线功能「饮食记录 7 天回收站」说明书完全未提**（migration 0069 四函数已上库+api.ts+Dashboard 接线，非占位）→ 是否补进说明书待拍板（牵动功能项数 19→20 三处）；🔴 纠正「隐式标识死代码」误判：导出物 aigc_labeling 块为活路径、仅 `shared/aigc.ts` 常量死代码。zip 提交包仍 12-06 旧内容未重打。→`2026-12-06.md`/`2026-12-10.md` 22:20
-- 🟢🟢 **上架版权证明可绕开等软著（12-10 查明）**：小米官方 pId=2251 明文「所有应用上架均需提供《计算机软件著作权登记证书》/《APP电子版权证书》/《软件著作权认证证书》**三选一**」→ 走**易版权「APP软著认证电子版权」`yibanquan.com.cn/product/cc.at`＝¥600 / 10-15 工作日 / 无需软著证书**，🟢 **材料零新增**（复用 `docs/软著材料/待提交/01-…说明书.pdf` 53页 + `02-源程序鉴别材料.pdf` **60 页恰好＝前30+后30** + 营业执照 + 经办人身份证）。🔴🔴 **坑：小米文档 pId=1709 给的入口 `product/app.at` 是错的产品**（「登记电子版权」¥1588/60日）→ 照它买**多花 ¥988 多等 45 天**；`approved.at`（核发，最快 1 工作日）**须已有软著证书扫描件＝用不了**。🟢🟢 **名称已定案（12-12 11:30 权利人查证）**：软著登记**全称＝「自律蜜蜂健康习惯追踪管理软件」**（简称「自律蜜蜂」不变）→ 全套已按此名重生成（9 脚本+10 docx/doc/pdf+待提交+今日包），今日认证填报名与材料页眉**统一用全称**；旧的"填简称/两方案"作废。小米 Q1「不接受非安卓版材料」仍适用。备份 `Temp/ruanzhu-rename-backup-20261212-113221/`；详情→`2026-12-12.md`「11:30」。🔴 **12-16 审核意见三改已落地**：版权认证全套材料版本 **V1.0→V1.0.1**（🔴 仅版权口径，产品版仍定版 1.0.0/Android versionName 1.0.0，两套口径勿混）、第 8/9/51 页截图 fig02/03/36 页脚改全称+V1.0.1（真实站点重截+DOM 仅改页脚文本节点）、硬件环境＝**安卓智能移动设备**／软件环境＝**安卓系统**；10 脚本重跑页数无回归，待提交/今日包/新 ZIP `…V1.0.1.zip` 已覆盖，MD 填报表已更新；备份 `Temp/ruanzhu-v101-backup-20261216-132517/`；改动未 commit。→`2026-12-16.md`「13:20」🔴🔴 **拿证后三禁**：①**禁任何编辑/另存/加水印**（含加密数字签名，破坏则商店自动查验失败，只许重命名拷贝）②**双页不可分割**（单页无完整效力）③🔴 **若日后对软著办「变更/补充登记」或「撤销/放弃」→ 该电子版权证书将被吊销且无法上架**。上传小米＝PDF ≤5MB 原件。🔴 **能力边界**：只解版权证明这一关（全安卓渠道通用），**不解算法备案/大模型登记/安全评估/AIGC 标识**（隐式标识仍是死代码），也**不能替代软著**做司法维权/高企/招投标 → **软著不要撤，两条腿走**。→`docs/软著材料/APP电子版权认证证书-办理操作单-2026-12-10.md`
-- 🔴 **退款合规（12-05 方案+确认单，均零代码）**：三档规则（月付按天 / 年付优惠收回 59.18 分/天 / 终身不退）；🔴🔴 **P0＝付费墙缺「购买时确认程序」→ 现法律上必须接受七日无理由全退**（《暂行办法》20 条）；🔴 删「<¥1 不退」违法条款；🔴 推送通道故障致退款靠对账兜底（资损敞口，开售前必修）；🔴 lifetime 退款误伤年付时长缺陷。7 待拍板。→`2026-12-05.md`
-- 🔴🔴 **四条既有铁律（全文→REF）**：①**收款**＝开关默认 false / `settling` **绝不报 error** / **发权益权威信号＝验签回调 `settle_app_payment`**。②**兑换码 0048**＝护栏**永不写明文** / **绝不调 `redeem_by_code`**（真烧码）。③**`psql`/脚本六铁律**＝变更类禁 `2>/dev/null` / 探针**不打印真实 uid** / `SUDO()` **不吞 stderr**。④**写 SQL 前必核列名**（`schema_migrations`→`version`）。
-- 🔴 **工具坑 5–18**（逐字→REF）：最危险＝⑫红验证必先跑**无变异对照组** ⑬变异锚点 assert **命中恰 1** ⑭**手搭 classpath `javac` 假绿，只认真 Gradle**。
-- 🔴🔴 **工具坑 19–22（逐字→REF「2026-11-22 18:20 迁入」+`2026-11-23.md`）**：⑲**绝不用 `io.open(path,'w')` 读改写既有文件**（`'w'` 即截断）→用 `'a'`/Write/Edit。⑳**工具 FS 视图 ≠ 真实 Windows FS**→「本地/真库验证」结论必须 bash/PowerShell 二次确认；**工具返回成功 ≠ 真实发生**；**grep 命中 ≠ 结构存在**。㉑**`git checkout HEAD -- <未提交文件>` = 覆盖式删除**→未提交的记忆/文档禁用 checkout 回退。㉒**Git Bash 传 POSIX 远端路径给 Windows 原生 exe 必被 MSYS 转换**→哨兵前缀 `RDIR@@` 方案（→REF）。
-- 🔴🔴 **审计发现（→`2026-11-16.md`）**：REF 含 `SMS_MASTER_CODE` 真实值→**应轮换待拍板**；`/var/www/d-bee` 生效远少于实有。｜🔴 **改 `packages/shared/src` 必重跑其 build 再验门禁**。
+- 12-17 全天已收敛并 push，HEAD `33c1048`，远端=本地；12-18~12-23 连续 6 天零新增提交。mini「我的食物」按 Web 同构对齐；记录更省事/年卡留存/outbox 等四端统一；含 0076 `outbox-client-key` 迁移。
+- 🔴🔴 **12-22 iOS 第三次拒审（1.0.1 build 16，Submission `7b81ba10`，iPad Air M3）四驳回定位+整改大改**：2.3.14 / 2.3.10 / 1.4.1 / 2.1 全部定位到产物级根因（**提交的 .ipa 是 12-08 构建、比 dist 旧 9 天**）。整改已落地并产物级实证：2.3.10 健康厂商层平台折叠（`__TARGET_PLATFORM__` 构建期 define + terser 死代码折叠，双 scope 扫描 0 BLOCK）；1.4.1 C1 食物库来源上浮/C3 Mifflin-St Jeor 补文献/C4 血糖免责（用户拍板保留血糖，新增 `GLUCOSE_CAUTION`）/C5 独立 §七「数据来源与参考」；新增产物级护栏 `tools/ios-binary-cleanliness.test.ts`（25 断言）+ `tools/build-native.mjs` 写 `dist/.build-manifest.json` 防「以为构建 iOS 包其实 Web 包」+ `assertDistMatchesPlatform()`。全量套件 **49 文件/2078 项全绿**。🔴 未 commit/push、iOS 仍未出包（须 Mac+Xcode≥26 出新 build ≥17）。定位报告 `docs/iOS第三次拒审-四条根因定位与整改方案-2026-12-22.md`。
+- 12-22 剩余待办：C2（16 个疾病/症状导向计划依据联网核实，绝不伪造引用）、R1（三张无价 IAP 促销图，`make_promo.py` 价格硬编码在像素里）/R2/R3（ASC 元数据）。🔴 已核实「手表端蜜蜂健康 App」产品不存在（照抄竞品 UI 造的入口，四端都该删，构成 2.3.1(a) 虚假陈述）。
+- 12-21 高产出文档日（零 commit、零生产变更）：①**算法备案二次驳回（7 条）逐条核实+定稿**，报告 docx V3→V4（含截图版）；4 个第三方备案号经官方公示核实真实。②小红书宣传物料 5 张合规图文 + 发布文案，🔴 发布受阻待用户手动上传。详→12-21 日志。
+- 「我的食物」五类管理全链路已落地：`docs/我的食物-功能设计规划-2026-12-16.md` → `packages/shared/src/myFoods.ts` 单一真源 → Web/mini 同构 `MyFoodSheet.tsx` → 0075 `my_foods`（owner-only 4 策略，已 apply 生产）。端到端探针通过，护栏曾 45 文件/1959 项全绿。
+- 文案单一真源已落地：`packages/shared/src/uiCopy.ts`，四类文案漂移、健康连接失败/退款兜底、终身会员兑换守卫统一。
+- Web 已上线；现行入口以生产 `index.html` 为准（MEMORY 不写死哈希）。Android vc38/1.0.0 已公开分发且真机验证；vc39 已打包未公开（`release/D-Bee-1.0.0-vc39-dbee.cn-FORMAL-20261217.apk`），0076 未 apply 生产，vc39 物理真机 0 次。
+- 🔴 当前欠账：**工作树约 79 项未提交改动（本机唯一副本，12-22 整改大改 + 12-21 文档日 + 12-17 vc39/软著脚本等，须 commit/push）**；6 项护栏断言已修（12-22）；0076 未上生产；vc39 未真机；iOS 未出包（须 Mac+Xcode）。
+- iOS 二次拒审（12-15）：2.3.14 素材含价格 + 2.1(a) 登录无限转圈。无价格素材 v5、回复材料包与英文回信已交付；代码级根治待拍板（`AuthScreen.tsx` 默认 OTP→密码登录）。12-08 的 2.1 拒审另需物理 iPhone 录屏与 7 项材料。
+- Android 支付卡点已定位：构建期开关未开导致按钮被折叠，且微信 AppID 空形成死锁；三选一待拍（放宽校验推荐／办微信移动应用 AppID／维持降级）。
+- 收费链 B2+B3 已上生产，但支付宝资质/三键未齐＝还不能收钱。Web 永久不收费；「上线就绪」≠「收费就绪」。
 
-## 下一步 / 待拍板（逐字→REF「11-18 17:30 迁入」）
+## 下一步 / 待拍板
 
-- 🔴 **分端下一步**：iOS＝**先回 2.1 拒审**（物理 iPhone 录屏+补 7 项）→重传 build 15→TestFlight→S1–S7 配 `APPLE_*`；Android＝真机验 **vc34/vc35**（最优先，顺带公安备案 Q0 截图）→HC-0→华为线软著→AppGallery→Health Kit。🔴🔴 **鸿蒙「永久锁」旧结论已推翻（12-10）**：APK 确失效（**2026-07-15 起 AppGallery 鸿蒙分类强制 `.app`(HAP)、拒 APK/AAB**），但 **Capacitor 已鸿蒙化＝无需重写**（`CPF-Ionic/openHarmony-capacitor` + CLI **`hionic`**；社区实测 **Capacitor 8.5.3 与 D-Bee 逐字一致**；🟢 **`hionic buildapp/open` 限定 Windows＝本机可做**，对比 iOS 无 Mac 不能；🟢 6 官方插件全有鸿蒙化仓库，🔴 wechat/health/iap 3 个需自研 ArkTS 移植）。🔴 **三硬阻断**：①须出 HAP ②**AIGC 三件套不齐**（算法备案补正中/大模型登记未办/安全评估未办，**不可互相替代**；AGC「AI 功能声明」必选「涉及·文本」）③**虚拟商品强制华为 IAP Kit、明文禁支付宝/微信**（与 Android「先开支付宝」冲突）。🔴 App 备案 `-3A` 须办**变更追加「鸿蒙」平台**（原接入商阿里云，**切忌重新新报＝判重复驳回**）；🔴🔴「三方一致」：应用名须备案/软著/AGC 逐字一致→鸿蒙填 **`自律蜜蜂`**（🔴 软著全称 12-12 更正为「自律蜜蜂健康习惯追踪管理软件」，与备案/上架简称「自律蜜蜂」不一致，须补变更证明）。🟢 **建议现在不启动移植**（资质未齐＋vc35 零真机＋Android 支付未拍板），**唯一值得现在做＝华为企业开发者账号+AGC 占位防名称被抢（0.5 天）**；顺序＝Android 真机+支付宝→iOS 过审→算法备案/软著下证→鸿蒙。🟢 图标已按规格生成 4 个全绿（`output/huawei-appgallery-assets/`）。**全景→`docs/鸿蒙上架-材料清单与操作步骤全景-2026-12-10.md` + `2026-12-10.md` 20:55 段**。**只有用户本人能做**（软著/Mac+iPhone/mini 发版/公安备案/ASC/支付资质/AIGC）。🔴 **12-08 首要待办（按优先级）**：① commit/push 全部未入库改动（77 项，本机唯一副本）🔴 **①-b 新增前置（12-11）**：`tools/server-apply-0071.sh` 应用 0071 到生产（蜜糖/额度/饮水口径；🔴 不先做则重打包发版后前后端不一致，脚本无 `--check` 档、须先 `BEGIN…ROLLBACK` 探针或按脚本内置回滚）② 回 iOS 2.1 拒审（物理 iPhone 录屏，唯一硬卡点）③ Android 支付三选一拍板（A 放宽校验推荐）④ 致电版权中心确认软著补正能否同改申请表 ⑤ 用户取公安备案三号+图标 ⑥ 🟠**第二批安全评估单**（12-09 11:55 提为高优先：先维护版本号 1.0.0/vc35 再发起；材料＝盖章安评报告+DeepSeek/阿里云盖章协议；3 决策点待用户定）。
-- 🟠 **待拍板**：D-1~D-13（→REF §九，🔴D-3 最重要；**D-5/D-6/D-7 未拍**）+ **11-22 新增 12 项**（→docs §六：AIGC 三件套/公安备案/M0/0056 生产应用/commit 43 项/docker 死代码三选一）。未进文档：隐私政策 §五+`LEGAL_UPDATED`、mini 同意窗载体、护栏 A9/A10。🔴**12-01 新增待拍板**：iOS 用个人账号 `96BW23KM2C` 还是换组织账号（与备案主体「北京迪蜂科技有限公司」一致性，坐实 PROVIDER_NAME_MISMATCH 风险）。🔴 **12-06 新增待拍板**：StoreKit 商品类型三选一（首发不开 IAP 推荐）/ 软著补正 8 项 / 退款 7 决策点（P0 补购买时确认程序最紧急）。🔴 **12-08 新增待拍板**：Android 支付三选一（A 放宽 `assertAppPayClientIds`+红验证→双闸重打 vc36 推荐／B 办微信移动应用 AppID／C 维持降级）；iOS 2.1 拒审回法（录屏本人执行，AIGC 授权附件是否现成）。
-- 🔴 **11-12 两条（→REF「11-19 10:55 迁入」）**：①16px 在 `styles.css:83`，Web/Android/mini ✅ **iOS ❌**（待 Mac 重打）②对标薄荷 §1.2+**PCM #3 立项**（🔴 仅 REF 有，勿删）。
-- ⚠️ **已决不再讨论**：云库回迁自托管（**停用实例**不可逆）/ 老用户不迁移 / 存量 newbie bonus / App 名=`自律蜜蜂` / 凭据不打进终端 / mini 微信虚拟支付 / Android 微信+支付宝 APP 支付 / Web 暂不收费、ICP 经营许可证不办 / **不做**渠道首月半价。
-- 三条主线：**开发**；**备份两层**（cron 03:30 `pg_dump -Fc`+异地拉取，真实健康数据**严禁 git add**）；**运营**（每周提醒）。
+- iOS：**第三次拒审（12-22）四驳回**，2.3.10/1.4.1（C1/C3/C4/C5）已整改+产物级实证，2.3.14 待 R1 促销图/ASC 文案，2.1 是误判但由 UI 造成（须删手表入口等）；待 C2/R1 收敛 → 出新 build ≥17 → 回信。StoreKit 类型矛盾必须决策（首发不开 IAP 推荐）。
+- Android：先拍板支付三选一；再决定 0076 生产应用、vc39 真机与发布。健康链路三块已修：`aggregate()` 非 `readRecords()`、`@ActivityCallback` 两参、禁 `Promise.race`、品牌文案中性化、轮询 `live:false` 防 45011。
+- 合规：公安备案四单已过审；第二批安全评估单仍须提交（先维护版本号，材料=安评报告+盖章，约 30 自然日）。AIGC 显式标识已落地，隐式标识/算法备案/大模型登记仍未闭合。🔴 算法备案二次驳回（12-21，7 条）材料已备（`docs/算法备案补正-2026-12-21/`，报告 V4 含截图版），待用户补 S/M/U/E/H 编号截图 + 据实数据 + 签字盖章后重提；三处缺口已给默认决策（编码留空书面说明/机审不动网关用领域封闭重写作等效证据/人工审核三表台账）。
+- 软著补正材料与 APP 电子版权认证材料已备；版权认证版本 V1.0.1 与产品版 1.0.0 是两套口径。拿证后禁止编辑/另存/加水印，双页不可分割。软著不要撤，两条腿走。
+- 鸿蒙：APK 路径已失效，但 Capacitor 已鸿蒙化（`hionic`，Windows 可做）；须 HAP、AIGC 三件套、华为 IAP Kit，且 App 备案须变更追加「鸿蒙」。资质未齐前不启动移植。
+- 其他：退款 7 决策点（P0=购买时确认程序）；D-1~D-13 及新增决策见 REF §九；隐私政策/LEGAL_UPDATED、mini 同意窗载体等待拍板。
+- 已决不再讨论：云库回迁自托管、老用户不迁移、存量 newbie bonus、App 名=自律蜜蜂、凭据不进终端、mini 微信虚拟支付、Android 微信+支付宝 APP 支付、Web 暂不收费/不办 ICP 经营许可证、不做渠道首月半价。
 
-## 已定技术路线（勿再讨论；全文→REF）
+## 已定技术路线
 
-Capacitor 8.5.3 混合壳；React18+Vite5+TS；Windows 出 Android、Mac mini M4 出 iOS；Node≥22 / JDK21 / Xcode≥26 / **AGP 8.13.0 + Gradle 8.14.3 + Kotlin 2.2.20 + minSdk 26**（🔴 单一真源 `android/variables.gradle:28`）。健康数据源只读系统平台（→REF）。
-**决策（10-22 起）**：①主体=有限责任公司 ②未提交产物入库 ③LLM=DeepSeek ④短信=aliyun ⑤网关=Node ⑥Apple 验签放 Node 网关（弃 pg_net）⑦收款路由见「已决不再讨论」。🔴 **凭据只存本地 `.env`**。
-🔴 **⑧架构体系不使用 Docker（11-22 用户裁定，架构级）**：生产 PG 17.11 = ubuntu **apt 原生**、网关裸 Node+nginx；**禁止**为「起个 PG 验证」引入容器（`wsl.exe` 被安全策略禁用）。**DB 迁移真库验证唯一正解 = 生产 PG `BEGIN…ROLLBACK` 单事务探针**（`tools/server-apply-0056.sh` + `apply-apple-txn-anonymize-prod.py`，带 `--check`）。`tools/local-pg-selftest{,-0056}.sh`＝**架构性死代码**，🔴**待用户三选一处置，我未擅自删**。详→`2026-11-22.md` 17:45。
-🔴 **⑨记忆上限**：见文件头（12k 约定 / 实测注入更早截断 → 按 ≤9.5k 约束）。
+Capacitor 8.5.3；React18+Vite5+TS；Windows 出 Android、Mac mini M4 出 iOS；Node≥22 / JDK21 / Xcode≥26 / AGP 8.13.0 + Gradle 8.14.3 + Kotlin 2.2.20 + minSdk 26（真源 `android/variables.gradle`）。主体=有限责任公司；LLM=DeepSeek；短信=aliyun；网关=Node；Apple 验签放 Node 网关。凭据只存本地 `.env`。
+- 架构不使用 Docker：生产 PG 17.11 为 apt 原生，网关裸 Node+nginx。DB 迁移真库验证唯一正解＝生产 PG `BEGIN…ROLLBACK` 单事务探针；`tools/local-pg-selftest*` 是待处置死代码，未擅自删。
+- 改 `packages/shared/src` 必重跑其 build 再验门禁。vitest 强制串行；跑完核对 `Test Files` == `ls tools/*.test.ts`；mini 类型检查单独跑；禁硬编码日期（`todayKey()`）；小程序验收以体验版为准。护栏新增/放宽必红验证。
+- 两条唯一权威：数值口径 `src/lib/numfmt.ts`；nginx 只反代 `/.cloud/` 与 `/auth/`，其余 POST 返 405（405 不能判路由存在）。数据面追 `resolveEndpoint`。
 
-## 架构铁律（12 条全文→REF:840）
+## 数据库与部署高危铁律
 
-最易踩：⑤**StoreKit 2 服务端核销成功才 `finish()`**；③云端请求走 `OriginProxy` 注入 SDK `options.fetch`、勿 patch window.fetch；⑩原生包禁用 `npm run build`；⑧iOS 付费墙禁硬编码价兜底；⑪`addListenerNative` 三路设防。
+- 发权益函数必须 SECURITY DEFINER + 入参白名单；涉权益表 REVOKE authenticated 的 INSERT/UPDATE/DELETE（RLS 挡不住直写）。兑换码护栏永不写明文，绝不调 `redeem_by_code`。
+- 删号/身份改动走 PostgREST SECDEF RPC，不信 owner_id，只信 `auth.uid()`；0045 为范式。0056 后 `apple_transactions` 从 `v_tables` 移除，删号改匿名化，webhook 反查须排除 `anon:%`。
+- 🔴🔴 `deploy-gateway.sh` 是全站永久锁死级地雷：缺 `IDENT_PEPPER` 会 rand_hex 重置→全站身份永久失效；只读/备份也绝不跑。改网关只能手术式脚本，默认 dry-run，断言 `gateway.env` sha256 不变，禁整搬本地 `app.mjs`，重启前 ESM 预检。
+- `APPLE_*` 只配三键；绝不配 `APPLE_SANDBOX=1`（网关起不来）；`APPLE_WEBHOOK_SECRET` 是死键。nginx reload 有优雅退出窗口，立即验证会假红，须延迟重试且脚本可重入。
+- 两隐患：`dbee_lifetime` seed 32800 未随 ¥298 同步；`apppay.mjs notify` 未处理 REFUND，退款后权益不回收，收款前必补。
 
-## 云数据库安全铁律（最高优先级；逐字→REF「11-18 17:30 迁入」）
+## 备份与安全
 
-- 发权益函数必须 **SECURITY DEFINER + 入参白名单**；**涉权益表必须 REVOKE authenticated 的 INSERT/UPDATE/DELETE**（RLS 挡不住直写）。
-- **0039 闸门**：权益函数只改自建 migrations 单库；🔴 云库废弃后**不再双库同步**（`db/cloud-patch-0039/` 仅存档勿执行）。nginx 唯一生效模板=`nginx.selfhost.conf.example`，改 nginx 只走 `deploy.sh APPLY_NGINX_CONF=1` 或 `switch-nginx-selfhost.sh`；`set_config` 混函数须 `WITH s AS MATERIALIZED`。
-- 🔴 **删号/身份类改动走 PostgREST SECDEF RPC，别改网关**（`app_users` FORCE RLS + 无 DELETE）；0045 范式＝不带 owner_id、只信 `auth.uid()`、`p_confirm` 闸门、`REVOKE PUBLIC/anon`+`GRANT authenticated`、新增含 `owner_id` 表须同步 `v_tables`。🔴 **0056 后 `apple_transactions` 从 `v_tables` 移除**（16 张）→ 删号改匿名化，`owner_id='anon:'||md5(v_owner)`，webhook 反查须带 `NOT LIKE 'anon:%'`。
+- 数据面权威源＝服务器自建 PostgreSQL `dbee`；WorkBuddy 云库与 genie-baas MCP 已废弃。备份两层：服务器 cron 03:30 `pg_dump -Fc` 到 `/var/backups/dbee/`；本地自动化只做第 2 层异地拉取。
+- 异地脚本 `deploy/pull-latest-backup.py`：必须用 `.env` 的 `USER=ubuntu` + `SSH_PWD`（`DBEE_USER=dbee_app` 是过时值）；脚本探测 SHA256SUMS、按时间戳取最新、getsudo 拉取、逐字节校验、幂等、shred 服务器 /tmp。
+- `db/backups/offsite/*.dump` 含真实健康数据（PIPL 敏感），严禁 git add 或移出项目；严禁 cat/grep dump 正文。保留策略：Python 按 mtime 删除早于 30 天的 `.dump`，禁用 shell 通配符删。失败写 `FAILED-YYYY-MM-DD.md`，不得伪造成功。
 
-## 部署最高危（全量→REF「部署侧坑」）
+## 指针
 
-- 🔴🔴 **`deploy-gateway.sh` 是全站永久锁死级地雷**（缺 `IDENT_PEPPER` 即 `rand_hex` 重置 → 全站身份永久失效）；**只读/备份也绝不跑它**。改网关一律手术式脚本（`apply-llm-feature-walls.py` / `apply-apple-iap-env.py` 默认 dry-run、须 `--apply`）：断言 `gateway.env` sha256 不变、**绝不整搬本地 `app.mjs`**（ESM 顶层即崩）、重启前 **ESM 预检**。
-- 🔴🔴 **`APPLE_*` 只配三键**（`APPLE_BUNDLE_ID`/`APPLE_SHARED_SECRET`/`APPLE_ALLOWED_ENVS=Sandbox,Production`）：🔴**绝不配 `APPLE_SANDBOX=1`**（`config.mjs:506-508`→`:383-385` `throw` → **网关起不来**）；🔴**`APPLE_WEBHOOK_SECRET` 是死键**（webhook 安全全靠 JWS x5c 证书链 `iap.mjs`）。
-- 🔴🔴 **「状态谎报」比失败更危险**：bash heredoc 内不得把 Python 常量名当 shell 变量（`set -u` 崩在赋值行→回滚不执行却打印「已回滚」）。**报了回滚就必须真回滚过**。
-- 🔴 视觉链路 `BASE_URL`/`MODEL`/`API_KEY` 须**成对更换**且同步 `gateway.env.template`+`.secrets.local`（否则静默回退）。
-- 🔴🔴 **nginx reload 有优雅退出窗口**→立即验证会「假红」，修法 `sleep 8`+重试 3 次、脚本必须可重入。验收三坑（`gateway.env` 0640 需 `sudo -n` / 临时账号须 `trap cleanup EXIT` / Windows 禁 `wsl.exe`）。
-
-## 环境备忘（全节逐字→REF「11-18 17:30 迁入」）
-
-- **连接/路径**：SSH `150.158.51.106`、`USER=ubuntu`+`SSH_PWD`；验收打 `https://d-bee.cn/` **别打 IP**；`db/backups/offsite/*.dump` 含真实健康数据**严禁 git add**；push 遇 `schannel`→单次 `-c http.sslBackend=openssl`；遇 `502`/`CONNECT tunnel failed`/HTTP 000＝**代理故障别改 git 配置绕**。
-- **两条唯一权威**：数值口径 `src/lib/numfmt.ts`（禁自写 `toFixed`）；nginx **只反代 `/.cloud/` 与 `/auth/`** → 其余 POST 返 **405，405 不能判路由存在**。
-- **防假绿**：vitest 强制串行，跑完核对 `Test Files` 数 == `ls tools/*.test.ts`；mini 类型检查单独跑；禁硬编码日期（取 `todayKey()`）；**小程序验收以体验版为准**。护栏断言四铁律＝①一 `it()` 一断言②匹配「实际使用」③`stripComments()` 后做④两端同源须 `every()`；新增/放宽**必红验证**。
-- **产物判读**：mini 中文 `\uXXXX`（`unicode_escape`，勿 `latin1`）/Web UTF-8；`VITE_*` grep 命中≠生效；裸串碰撞用完整 CTA 短语；数据面追 `resolveEndpoint`。
+- 历史细节与事故：`.workbuddy/memory/REFERENCE.md`、`.workbuddy/memory/YYYY-MM-DD.md`。
+- 备份机制：`db/BACKUP.md`；服务器 cron：`deploy/dbee-backup.sh`；异地拉取：`deploy/pull-latest-backup.py`。
+- iOS 上架：`docs/iOS上架-12-06当日执行手册.md`；鸿蒙：`docs/鸿蒙上架-材料清单与操作步骤全景-2026-12-10.md`；软著：`docs/软著材料/APP电子版权认证证书-办理操作单-2026-12-10.md`。
