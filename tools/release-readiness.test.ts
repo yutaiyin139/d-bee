@@ -162,27 +162,29 @@ describe('护栏 19-A · 平台侧三档商品基线（补 §1.4 零断言空白
 })
 
 describe('护栏 19-B · 生产水位与支付 env 登记（补 §1.4 零断言空白 #3 #4）', () => {
-  // 🔴 2026-11-23 刷新：生产实测水位 0055（`SELECT max(version),count(*)` → 0055|55，
-  //    序列 0001–0055 连续，仅 0046/0047 跳号空洞）。原断言写死 '0048' 与生产相反。
-  //    意图不变 —— 钉住「跳号空洞不得被静默抹平」：只要 0046/0047 还是未应用，
-  //    就不许有人把它们改成 true 而不走迁移评审。依据→.workbuddy/memory/2026-11-23.md 12:36。
-  it('0046/0047 登记为未应用且水位为 0055（跳号空洞不得被静默抹平）', () => {
+  // 🔴 2026-12-23 刷新（只读 SSH 实证，依据→.workbuddy/memory/2026-12-23.md）：
+  //    生产实测 0046/0047/0065 均 applied、max(version)=0076、xpay/apppay/iap 三网关
+  //    .mjs 生产 sha256 与本地逐字一致。此前基线登记 false（11-23 应用前快照）已与生产相反。
+  //    意图不变 —— 钉住「登记必须与最近一次生产实证一致，不许无实证地漂移」：
+  //    0046/0047 现已应用＝开 D_BEE_XPAY_ENABLED / D_BEE_ALIPAY_ENABLED 的资损级前提已满足，
+  //    若有人无生产实证把它们改回 false（或把水位改小）即触发本断言报警。
+  it('0046/0047 登记为已应用且水位为 0076（与 2026-12-23 生产实证一致）', () => {
     expect(
-      BASELINE.production.migration0046Applied === false &&
-        BASELINE.production.migration0047Applied === false &&
-        BASELINE.production.schemaMigrationLevel === '0055',
+      BASELINE.production.migration0046Applied === true &&
+        BASELINE.production.migration0047Applied === true &&
+        BASELINE.production.schemaMigrationLevel === '0076',
     ).toBe(true)
   })
 
-  it('0047（APP 支付结算底座）登记为未应用（未应用时严禁开 D_BEE_APPPAY_ENABLED）', () => {
-    expect(BASELINE.production.migration0047Applied).toBe(false)
+  it('0047（APP 支付结算底座）登记为已应用（开 D_BEE_APPPAY_ENABLED / D_BEE_ALIPAY_ENABLED 的资损级前提）', () => {
+    expect(BASELINE.production.migration0047Applied).toBe(true)
   })
 
-  it('网关 xpay / apppay / iap 均登记为未部署', () => {
+  it('网关 xpay / apppay / iap 均登记为已部署（生产 sha256 与本地逐字一致）', () => {
     expect(
-      !BASELINE.production.gatewayXpayDeployed &&
-        !BASELINE.production.gatewayAppPayDeployed &&
-        !BASELINE.production.gatewayIapDeployed,
+      BASELINE.production.gatewayXpayDeployed &&
+        BASELINE.production.gatewayAppPayDeployed &&
+        BASELINE.production.gatewayIapDeployed,
     ).toBe(true)
   })
 
@@ -213,8 +215,28 @@ describe('护栏 19-B · 生产水位与支付 env 登记（补 §1.4 零断言�
     expect(appKeys.every((k) => BASELINE.env.required.includes(k))).toBe(true)
   })
 
-  it('支付 env 登记为未配置且零已配置 key', () => {
-    expect(BASELINE.env.status === 'not_configured' && BASELINE.env.configured.length === 0).toBe(true)
+  // 🔴 2026-12-23 刷新：只读实证 /etc/dbee/gateway.env → 支付宝三键 + xpay 五键 +
+  //    APPLE_BUNDLE_ID/SHARED_SECRET 已 set，微信 APP 支付六键仍 MISSING（用户拍板暂缓）。
+  //    故 status 由 not_configured 改为 partial_configured，configured 钉住实证清单。
+  //    意图不变 —— 防「把计划写成已就绪」与「无实证漂移」：configured 必须是 required 的子集，
+  //    且逐字等于最近一次 SSH 实证结果；微信六键不在 configured 里＝D_BEE_APPPAY_ENABLED 须保持 false。
+  it('支付 env 登记为部分配置，configured 逐字等于 2026-12-23 实证清单且均为 required 子集', () => {
+    const expected = [
+      'ALIPAY_APP_ID', 'ALIPAY_PRIVATE_KEY', 'ALIPAY_PUBLIC_KEY',
+      'XPAY_OFFER_ID', 'XPAY_APP_KEY', 'XPAY_PUSH_TOKEN', 'XPAY_PUSH_AES_KEY',
+      'WECHAT_SESSION_ENC_KEY', 'APPLE_BUNDLE_ID', 'APPLE_SHARED_SECRET',
+    ]
+    expect(BASELINE.env.status).toBe('partial_configured')
+    expect([...BASELINE.env.configured].sort()).toEqual([...expected].sort())
+    expect(BASELINE.env.configured.every((k) => BASELINE.env.required.includes(k))).toBe(true)
+  })
+
+  it('微信 APP 支付六键未配置（D_BEE_APPPAY_ENABLED 须保持 false，与「微信暂缓」拍板一致）', () => {
+    const wechatAppKeys = [
+      'WECHAT_PAY_APPID', 'WECHAT_PAY_MCHID', 'WECHAT_PAY_SERIAL_NO',
+      'WECHAT_PAY_PRIVATE_KEY', 'WECHAT_PAY_APIV3_KEY', 'WECHAT_PAY_PLATFORM_CERT',
+    ]
+    expect(wechatAppKeys.every((k) => !BASELINE.env.configured.includes(k))).toBe(true)
   })
 
   it('基线文件禁止写入任何凭据值（只登记 key 名与有无）', () => {
