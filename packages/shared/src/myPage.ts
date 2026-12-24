@@ -168,6 +168,60 @@ export function healthCatalogKeyForVendorIn(vendor: string, catalog: DeviceCatal
 }
 
 /**
+ * 🔴 按当前设备收敛「可能连接的健康应用」（2026-12-23 用户拍板）。
+ *
+ * ## 用户诉求（原话摘录）
+ * 「android手机 apple健康就应该不显示，苹果手机上 google 的系统健康就应该没用；
+ *   华为手机，oppo、小米的运动健康是不是可以不显示；反之依然。」
+ *
+ * ## 拍板口径（AskUserQuestion 两项）
+ * ① 收敛粒度＝「当前厂商 + 安卓通用层 2 项」：安卓机同时显示本厂商项与
+ *    系统健康（Health Connect，跨品牌统一层，装了就真能用）；
+ *    🔴 华为特判只显 1 项——华为无 GMS 装不了系统健康（brand.ts:101-109 三重锁），
+ *    列出通用层就是「点了必然失败的假按钮」（铁律 #13 零假功能）；
+ * ② Web（普通浏览器，vendor='web'）返回空数组——组件据此隐藏宫格、
+ *    只留 SMART_DEVICE_WEB_HINT 一句说明，不列一堆点了没反应的项。
+ *
+ * ## 真值表（vendor → 可见 key，按目录原序）
+ *   apple              → [apple]
+ *   wechat-miniprogram → [weapp]
+ *   web                → []（组件显示 Web 提示句）
+ *   huawei             → [huawei]（特判：无通用层）
+ *   health_connect     → [health_connect]（门面已确认通用层可用，厂商项无意义）
+ *   xiaomi / oppo      → [health_connect, 厂商项]（目录序：通用层在前）
+ *   vivo / android-other / 未知值 → [health_connect]（目录无对应厂商项，filter 自然收敛）
+ *
+ * ## 🔴 iOS 产物安全（Guideline 2.3.10 · 本函数会被 iOS 构建引用、进产物）
+ * 函数体只允许出现**已通过产物扫描验证**的字面量形态：
+ *   · 'huawei' / 'xiaomi' / 'oppo' / 'health_connect'：扫描器只拦中文厂商名与
+ *     `Health\s*Connect`（\s* 不匹配下划线），下划线 key 安全 ——
+ *     healthVendorToDb() 的同形字面量早已在 iOS 产物里且扫描 exit 0；
+ *   · 🔴 **禁止写 'android-other' 字面量**：`android` 一词规则（词边界、大小写
+ *     不敏感）只豁免 `"android"` 的平台探测代码形态，目录值形态一律 BLOCK。
+ *     故其它安卓 vendor 走兜底分支（keys 数组含 vendor 传入值，目录里没有该项
+ *     时 filter 自然收敛为 [health_connect]），源码零该字面量。
+ * 护栏钉死：my-page-health-record-consistency.test.ts 对本函数体做
+ * `android` 一词扫描 + 真值表断言。
+ */
+export function healthAppsVisibleForVendor(
+  vendor: string,
+  catalog: DeviceCatalogItem[],
+): DeviceCatalogItem[] {
+  // 非安卓侧：单渠道直返（iOS 目录本就只有 apple，filter 是恒等）
+  if (vendor === 'apple') return catalog.filter((d) => d.key === 'apple')
+  if (vendor === 'wechat-miniprogram') return catalog.filter((d) => d.key === 'weapp')
+  if (vendor === 'web') return []
+  // 华为特判：无 GMS → 通用层装不上、厂商 SDK 资质未获批，只显自身引导项
+  if (vendor === 'huawei') return catalog.filter((d) => d.key === 'huawei')
+  // 其余安卓侧：通用层恒显 + 本厂商项（目录里有才显；health_connect 自身即只剩通用层，
+  // includes 天然去重，无需特判比较）。
+  // 🔴 用数组 includes 而非 Set：本函数被 mini（Taro/微信小程序运行时）与主端同时消费，
+  //   数组是最保守形态，零 ES6 集合 polyfill 依赖。
+  const keys = ['health_connect', vendor]
+  return catalog.filter((d) => keys.includes(d.key))
+}
+
+/**
  * 更多设备。不在应用里逐个配对硬件，只读系统健康里已经同步的当天读数。
  * status 用 guided：能读、能把体重和跳绳记入今天，但不是「现在可连接」的直连。
  */

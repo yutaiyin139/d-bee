@@ -3,7 +3,9 @@ import { View, Text, Image, ScrollView } from '@tarojs/components'
 import {
   SMART_DEVICE_SECTION_STATUS, SMART_DEVICE_NOT_CONNECTED,
   SMART_DEVICE_CONNECTED, SMART_DEVICE_LABEL_STEPS, SMART_DEVICE_LABEL_ACTIVITY,
+  SMART_DEVICE_WEB_HINT,
   DEVICE_STATUS_LABEL, HEALTH_APP_CATALOG, FUTURE_DEVICE_CATALOG, healthCatalogKeyForVendor,
+  healthAppsVisibleForVendor,
   HEALTH_RECORD_LOAD_ERROR, HEALTH_RECORD_LABELS, HEALTH_RECORD_UNITS,
   DEVICE_LIST_TITLE, DEVICE_SECTION_APPS, DEVICE_SECTION_READONLY,
   DEVICE_BACK, DEVICE_GUIDE_LINK, DEVICE_STATUS_LINE, DEVICE_TODAY_LINE,
@@ -67,6 +69,12 @@ export function SmartDeviceSheet({
   const activeKcal = liveActive != null && liveActive > 0 ? Math.round(liveActive) : estimated
 
   const currentCatalogKey = healthCatalogKeyForVendor(vendorKey)
+  /* 🔴 2026-12-23 与主端同拍板：健康应用宫格按当前设备收敛（shared 单一真源）。
+   * mini 端 vendorKey 恒为 'wechat-miniprogram'（门面 getHealthVendor() 硬编码），
+   * 过滤后只剩「微信运动」一项 —— 小程序里 Apple 健康/安卓厂商渠道本就物理不可连，
+   * 列出来就是点了必然失败的假项。'web' 分支在 mini 不可达，但保留同构写法，
+   * 口径与主端逐字一致（护栏钉两端同函数同真源）。 */
+  const visibleApps = healthAppsVisibleForVendor(vendorKey, HEALTH_APP_CATALOG)
   const channel = HEALTH_APP_CATALOG.find((d) => d.key === detailKey)
   const readonlyItem = FUTURE_DEVICE_CATALOG.find((d) => d.key === detailKey)
   const detail = deviceChannelDetail(detailKey)
@@ -166,20 +174,24 @@ export function SmartDeviceSheet({
               </View>
 
               <Text className='mp-section'>{DEVICE_SECTION_APPS}</Text>
-              <View className='mp-dev-grid'>
-                {HEALTH_APP_CATALOG.map((d) => (
-                  <View className='mp-dev-card' key={d.key} onClick={() => setDetailKey(d.key)}>
-                    <Image className='mp-dev-icon' src={deviceIconAsset(d.key)} mode='aspectFit' />
-                    <View className='mp-dev-card-main'>
-                      <Text className='mp-dev-name'>{d.label}</Text>
-                      <Text className={d.status === 'available' && d.key === currentCatalogKey ? 'mp-dev-status ok' : 'mp-dev-status'}>
-                        {d.key === healthCatalogKeyForVendor(vendorKey) ? DEVICE_CURRENT_VENDOR_PREFIX : ''}{DEVICE_STATUS_LABEL[d.status]}
-                      </Text>
+              {visibleApps.length > 0 ? (
+                <View className='mp-dev-grid'>
+                  {visibleApps.map((d) => (
+                    <View className='mp-dev-card' key={d.key} onClick={() => setDetailKey(d.key)}>
+                      <Image className='mp-dev-icon' src={deviceIconAsset(d.key)} mode='aspectFit' />
+                      <View className='mp-dev-card-main'>
+                        <Text className='mp-dev-name'>{d.label}</Text>
+                        <Text className={d.status === 'available' && d.key === currentCatalogKey ? 'mp-dev-status ok' : 'mp-dev-status'}>
+                          {d.key === currentCatalogKey ? DEVICE_CURRENT_VENDOR_PREFIX : ''}{DEVICE_STATUS_LABEL[d.status]}
+                        </Text>
+                      </View>
+                      <Text className='mp-dev-arrow'>›</Text>
                     </View>
-                    <Text className='mp-dev-arrow'>›</Text>
-                  </View>
-                ))}
-              </View>
+                  ))}
+                </View>
+              ) : (
+                <Text className='mp-helper center'>{SMART_DEVICE_WEB_HINT}</Text>
+              )}
 
               <Text className='mp-section'>{DEVICE_SECTION_READONLY}</Text>
               <View className='mp-dev-grid'>

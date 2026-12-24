@@ -42,6 +42,8 @@ import {
   DEVICE_SECTION_READONLY, DEVICE_SECTION_READONLY_IOS, deviceIcon, deviceChannelDetail, deviceCta, DEVICE_BRAND_HEX,
   DEVICE_READONLY_DETAIL, DEVICE_READONLY_DETAIL_IOS, GLUCOSE_CAUTION,
   DEVICE_ROPE_EXERCISE_NAME, DEVICE_WEIGHT_NOTE, DEVICE_BRAND_MARK, DEVICE_RECORD_LINE,
+  // 🔴 2026-12-23 智能过滤：按当前设备收敛健康应用宫格的单一真源（见下方新护栏组）。
+  healthAppsVisibleForVendor, SMART_DEVICE_WEB_HINT,
 } from '@dbee/shared'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -635,17 +637,22 @@ describe('智能设备 · 零假功能', () => {
     expect([WEB_DEVICE(), MINI_DEVICE()].every((x) => !x.includes('绑定'))).toBe(true)
   })
 
-  it('两端设备页都渲染 shared 设备目录', () => {
-    // 主端按平台分叉（iOS 用 *_IOS 目录），故引用 HEALTH_APPS/READONLY_DEVICES 局部常量；
-    // mini 不分平台，直接用全量 HEALTH_APP_CATALOG/FUTURE_DEVICE_CATALOG。
-    expect(WEB_DEVICE().includes('HEALTH_APPS.map') && WEB_DEVICE().includes('READONLY_DEVICES.map')).toBe(true)
-    expect(MINI_DEVICE().includes('HEALTH_APP_CATALOG.map') && MINI_DEVICE().includes('FUTURE_DEVICE_CATALOG.map')).toBe(true)
+  it('两端设备页都渲染 shared 设备目录（健康应用宫格用设备过滤后的 visibleApps）', () => {
+    // 🔴 2026-12-23：健康应用宫格改为按当前设备过滤后的 visibleApps.map
+    //   （见 healthAppsVisibleForVendor 真值表护栏组）；只读设备宫格仍全量渲染
+    //   （WEB=READONLY_DEVICES 平台分叉常量，MINI=FUTURE_DEVICE_CATALOG）。
+    expect(WEB_DEVICE().includes('visibleApps.map') && WEB_DEVICE().includes('READONLY_DEVICES.map')).toBe(true)
+    expect(MINI_DEVICE().includes('visibleApps.map') && MINI_DEVICE().includes('FUTURE_DEVICE_CATALOG.map')).toBe(true)
   })
 
-  it('两端设备页连接按钮按当前机型目录项过滤', () => {
-    // 主端传入选中的目录给 healthCatalogKeyForVendorIn；mini 用全量 healthCatalogKeyForVendor。
-    expect(/d\.key === healthCatalogKeyForVendorIn\(vendorKey, HEALTH_APPS\)/.test(WEB_DEVICE())).toBe(true)
-    expect(/d\.key === healthCatalogKeyForVendor\(vendorKey\)/.test(MINI_DEVICE())).toBe(true)
+  it('两端设备页「本机型」前缀按当前机型目录项过滤（定义 + 渲染处双钉）', () => {
+    // 🔴 2026-12-23：宫格 JSX 由内联 healthCatalogKeyForVendor*(…) 调用改为引用
+    //   currentCatalogKey 变量（消除每行重复计算），故此处同时钉「定义来自 vendor 函数」
+    //   与「渲染处引用该变量」两段 —— 比原单条内联正则更强（改任一段都红）。
+    expect(WEB_DEVICE().includes('const currentCatalogKey = healthCatalogKeyForVendorIn(vendorKey, HEALTH_APPS)')
+      && WEB_DEVICE().includes('d.key === currentCatalogKey')).toBe(true)
+    expect(MINI_DEVICE().includes('const currentCatalogKey = healthCatalogKeyForVendor(vendorKey)')
+      && MINI_DEVICE().includes('d.key === currentCatalogKey')).toBe(true)
   })
 
   it('两端我的页向设备页传入当前机型', () => {
@@ -658,6 +665,98 @@ describe('智能设备 · 零假功能', () => {
 
   it('mini 今日目标摘要复用 hint 弱化字体', () => {
     expect(/<Text className='hint'>\{MY_PAGE_TODAY_HINT\}<\/Text>/.test(MINI_PROFILE())).toBe(true)
+  })
+})
+
+/* ── 五-B、健康应用宫格按当前设备智能过滤（2026-12-23 用户拍板）─────────
+ *
+ * 用户诉求：「android手机 apple健康就应该不显示，苹果手机上 google 的系统健康
+ * 就应该没用；华为手机，oppo、小米的运动健康是不是可以不显示；反之依然。」
+ * 拍板口径（AskUserQuestion）：① 收敛粒度＝当前厂商+安卓通用层 2 项，华为特判
+ * 只显 1 项（无 GMS 装不了通用层）；② Web 隐藏宫格、只留一句说明。
+ *
+ * 单一真源：shared `healthAppsVisibleForVendor(vendor, catalog)`（纯函数）。
+ * 🔴 该函数会被 iOS 构建引用进产物，而 shared 由 tsc 独立编译、读不到
+ * __TARGET_PLATFORM__，无法构建期折叠 → 函数体里的字符串字面量**全部**进 iOS 包。
+ * 故本组除真值表外，必须钉「函数体（剥注释后）零 android 一词 / 零中文厂商名」
+ * —— 这是 Guideline 2.3.10 产物级红线在源码侧的前置闸（铁律 #13）。
+ */
+describe('智能设备 · 健康应用按当前设备过滤（五-B）', () => {
+  const keys = (vendor: string, catalog = HEALTH_APP_CATALOG): string[] =>
+    healthAppsVisibleForVendor(vendor, catalog).map((d) => d.key)
+
+  it('过滤真值表：apple → 仅 Apple 健康（安卓手机不列，反之 iPhone 不列安卓项）', () => {
+    expect(keys('apple')).toEqual(['apple'])
+  })
+
+  it('过滤真值表：微信小程序 → 仅微信运动', () => {
+    expect(keys('wechat-miniprogram')).toEqual(['weapp'])
+  })
+
+  it('过滤真值表：web（普通浏览器）→ 空数组（组件隐藏宫格只留说明句）', () => {
+    expect(keys('web')).toEqual([])
+  })
+
+  it('过滤真值表：华为 → 仅自身 1 项（无 GMS 装不了系统健康，列通用层＝假按钮）', () => {
+    expect(keys('huawei')).toEqual(['huawei'])
+  })
+
+  it('过滤真值表：系统健康（Health Connect）可用 → 仅通用层 1 项（厂商项无意义）', () => {
+    expect(keys('health_connect')).toEqual(['health_connect'])
+  })
+
+  it('过滤真值表：小米 → 通用层+自身 2 项（目录序：通用层在前）', () => {
+    expect(keys('xiaomi')).toEqual(['health_connect', 'xiaomi'])
+  })
+
+  it('过滤真值表：OPPO → 通用层+自身 2 项', () => {
+    expect(keys('oppo')).toEqual(['health_connect', 'oppo'])
+  })
+
+  it('过滤真值表：其它安卓（android-other/vivo）→ 仅通用层（目录无对应厂商项）', () => {
+    // 🔴 传值而非字面量断言：源码里不许出现 'android-other' 字符串（见下方产物安全条），
+    //   护栏里同样只用变量拼接构造，防止有人以为「源码可以写」。
+    const other = ['android', 'other'].join('-')
+    expect(keys(other)).toEqual(['health_connect'])
+    expect(keys('vivo')).toEqual(['health_connect'])
+  })
+
+  it('过滤真值表：未知 vendor → 仅通用层（防御：目录没有的 key 自然收敛）', () => {
+    expect(keys('some-future-vendor')).toEqual(['health_connect'])
+  })
+
+  it('iOS 目录（仅 apple）过滤恒等：apple → apple，任何其它 vendor → 空', () => {
+    // iOS 构建下传入的是 HEALTH_APP_CATALOG_IOS：apple 命中唯一项；
+    // 其余 vendor 在 iOS 上运行时不可达（brand.ts 安卓块已折叠），防御性为空。
+    expect(keys('apple', HEALTH_APP_CATALOG_IOS)).toEqual(['apple'])
+    expect(keys('xiaomi', HEALTH_APP_CATALOG_IOS)).toEqual([])
+  })
+
+  it('🔴 过滤函数体（剥注释后）零 android 一词（该字面量会进 iOS 产物 → 2.3.10 命中）', () => {
+    const body = fnBody(stripComments(read('packages/shared/src/myPage.ts')), 'healthAppsVisibleForVendor')
+    expect(body.length, '找不到 healthAppsVisibleForVendor 函数体 —— 真源被删或改名').toBeGreaterThan(0)
+    expect(body.match(/(?<![A-Za-z])android(?![A-Za-z])/gi), '函数体出现 android 一词：其它安卓 vendor 必须走 default 兜底，禁止写该字面量').toBeNull()
+  })
+
+  it('🔴 过滤函数体（剥注释后）零中文厂商名与 Health Connect 字样（同为 iOS 产物 BLOCK 项）', () => {
+    const body = fnBody(stripComments(read('packages/shared/src/myPage.ts')), 'healthAppsVisibleForVendor')
+    expect(body.match(/华为|荣耀|小米|OPPO|vivo|Health\s*Connect|安卓|鸿蒙/gi), '函数体出现扫描器 BLOCK 的厂商字样').toBeNull()
+  })
+
+  it('两端组件都调用同一过滤真源（不得各写一份过滤规则）', () => {
+    expect(WEB_DEVICE().includes('healthAppsVisibleForVendor(vendorKey, HEALTH_APPS)')).toBe(true)
+    expect(MINI_DEVICE().includes('healthAppsVisibleForVendor(vendorKey, HEALTH_APP_CATALOG)')).toBe(true)
+  })
+
+  it('两端 Web 空态都渲染 shared 真源说明句（隐藏宫格≠静默消失，须给一句解释）', () => {
+    // 拍板口径②：web 隐藏宫格、仅留 SMART_DEVICE_WEB_HINT。两端都钉：
+    // 判空分支 + 真源引用（文案本身零裸中文，由第十九组总闸覆盖）。
+    expect(WEB_DEVICE().includes('visibleApps.length > 0') && WEB_DEVICE().includes('SMART_DEVICE_WEB_HINT')).toBe(true)
+    expect(MINI_DEVICE().includes('visibleApps.length > 0') && MINI_DEVICE().includes('SMART_DEVICE_WEB_HINT')).toBe(true)
+  })
+
+  it('shared 真源定义了 Web 空态说明句（与 deviceCta 的 hint 共用，单一口径）', () => {
+    expect(read('packages/shared/src/myPage.ts').includes("export const SMART_DEVICE_WEB_HINT = '在 App 中可连接健康应用'")).toBe(true)
   })
 })
 

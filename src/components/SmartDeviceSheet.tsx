@@ -3,7 +3,8 @@ import { Sheet } from './Sheet'
 import {
   SMART_DEVICE_SECTION_STATUS, SMART_DEVICE_NOT_CONNECTED,
   SMART_DEVICE_CONNECTED, SMART_DEVICE_LABEL_STEPS, SMART_DEVICE_LABEL_ACTIVITY,
-  DEVICE_STATUS_LABEL, healthCatalogKeyForVendorIn,
+  SMART_DEVICE_WEB_HINT,
+  DEVICE_STATUS_LABEL, healthCatalogKeyForVendorIn, healthAppsVisibleForVendor,
   HEALTH_RECORD_LOAD_ERROR, HEALTH_RECORD_LABELS, HEALTH_RECORD_UNITS,
   DEVICE_LIST_TITLE, DEVICE_LIST_TITLE_IOS, DEVICE_SECTION_APPS,
   DEVICE_SECTION_READONLY, DEVICE_SECTION_READONLY_IOS,
@@ -157,6 +158,13 @@ export function SmartDeviceSheet({
   const activeKcal = liveActive != null && liveActive > 0 ? Math.round(liveActive) : estimated
 
   const currentCatalogKey = healthCatalogKeyForVendorIn(vendorKey, HEALTH_APPS)
+  /* 🔴 2026-12-23 用户拍板：健康应用宫格按当前设备收敛（安卓手机不列 Apple 健康，
+   * 华为机不列 OPPO/小米/系统健康——无 GMS 装不了，反之依然）。
+   * 过滤规则单一真源在 shared 的 healthAppsVisibleForVendor()；
+   * Web（vendor='web'）返回空 → 宫格整体隐藏，只留 SMART_DEVICE_WEB_HINT 一句说明，
+   * 不列一堆点了没反应的假项（铁律 #13 零假功能）。
+   * iOS 构建下 HEALTH_APPS 本就是 *_IOS 目录（仅 apple），过滤是恒等，行为零变化。 */
+  const visibleApps = healthAppsVisibleForVendor(vendorKey, HEALTH_APPS)
   const channel = HEALTH_APPS.find((d) => d.key === detailKey)
   const readonlyItem = READONLY_DEVICES.find((d) => d.key === detailKey)
   const detail = deviceChannelDetailIn(detailKey, CHANNEL_DETAILS, READONLY_FALLBACK)
@@ -261,20 +269,26 @@ export function SmartDeviceSheet({
           </div>
 
           <div className="section-title">{DEVICE_SECTION_APPS}</div>
-          <div className="dev-grid">
-            {HEALTH_APPS.map((d) => (
-              <div className="dev-card" key={d.key} onClick={() => setDetailKey(d.key)} role="button" tabIndex={0}>
-                <img className="dev-icon" src={ICON_BASE + deviceIcon(d.key)} alt="" width={40} height={40} />
-                <div className="dev-card-main">
-                  <span className="dev-card-name">{d.label}</span>
-                  <span className={d.status === 'available' && d.key === currentCatalogKey ? 'dev-card-status ok' : 'dev-card-status'}>
-                    {d.key === healthCatalogKeyForVendorIn(vendorKey, HEALTH_APPS) ? DEVICE_CURRENT_VENDOR_PREFIX : ''}{DEVICE_STATUS_LABEL[d.status]}
-                  </span>
+          {visibleApps.length > 0 ? (
+            <div className="dev-grid">
+              {visibleApps.map((d) => (
+                <div className="dev-card" key={d.key} onClick={() => setDetailKey(d.key)} role="button" tabIndex={0}>
+                  <img className="dev-icon" src={ICON_BASE + deviceIcon(d.key)} alt="" width={40} height={40} />
+                  <div className="dev-card-main">
+                    <span className="dev-card-name">{d.label}</span>
+                    <span className={d.status === 'available' && d.key === currentCatalogKey ? 'dev-card-status ok' : 'dev-card-status'}>
+                      {d.key === currentCatalogKey ? DEVICE_CURRENT_VENDOR_PREFIX : ''}{DEVICE_STATUS_LABEL[d.status]}
+                    </span>
+                  </div>
+                  <span className="dev-arrow">›</span>
                 </div>
-                <span className="dev-arrow">›</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            /* Web（普通浏览器）：本机连不了任何健康应用，宫格整体隐藏、只留一句说明。
+             * 文案取 shared 真源 SMART_DEVICE_WEB_HINT，零裸中文（护栏第十九组总闸）。 */
+            <div className="helper">{SMART_DEVICE_WEB_HINT}</div>
+          )}
 
           <div className="section-title">{SECTION_READONLY}</div>
           <div className="dev-grid">
