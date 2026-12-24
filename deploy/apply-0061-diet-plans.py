@@ -83,22 +83,8 @@ def main() -> int:
         _i, o, e = cli.exec_command(cmd, timeout=timeout)
         return o.channel.recv_exit_status(), o.read().decode("utf-8", "replace"), e.read().decode("utf-8", "replace")
 
-    remote_dir = "/tmp/dbee-mig-0061"
-    try:
-        sh(f"rm -rf '{remote_dir}' && mkdir -p '{remote_dir}' && chmod 700 '{remote_dir}'")
-        sftp = cli.open_sftp()
-        sftp.put(SQL_LOCAL, f"{remote_dir}/{SQL_NAME}")
-        sftp.close()
-        print("═══ ① 迁移 ═══")
-        rc, out, err = sh(
-            f"sudo -n -u postgres psql -d dbee -v ON_ERROR_STOP=1 -f - < '{remote_dir}/{SQL_NAME}'"
-        )
-        if rc != 0:
-            print("[x] 迁移失败")
-            tail = (err or out).strip().splitlines()
-            if tail:
-                print(tail[-1][:240])
-            return 3
+    def verify() -> bool:
+        """9 值验收查询 + 判定。返回 True=全部通过。"""
         rc, out, err = sh(
             "sudo -n -u postgres psql -d dbee -v ON_ERROR_STOP=1 -tA <<'SQL'\n"
             "SELECT 'MIG=' || count(*) FROM schema_migrations WHERE version = '0061';\n"
@@ -116,7 +102,7 @@ def main() -> int:
         if err.strip():
             print(err.strip().splitlines()[-1][:200])
         text = out
-        ok = (
+        return rc == 0 and (
             "MIG=1" in text
             and "FOODS=85" in text
             and "PLANS=84" in text
@@ -127,7 +113,40 @@ def main() -> int:
             and "AUTH_RUN_INSERT=t" in text
             and "AUTH_RUN_DELETE=f" in text
         )
-        if rc != 0 or not ok:
+
+    remote_dir = "/tmp/dbee-mig-0061"
+    try:
+        # ── 幂等预检：0061 已部署则跳过迁移，仅复验 9 值 ──
+        rc, out, err = sh(
+            "sudo -n -u postgres psql -d dbee -tA <<'SQL'\n"
+            "SELECT count(*) FROM schema_migrations WHERE version = '0061';\n"
+            "SQL"
+        )
+        already = rc == 0 and out.strip().splitlines()[-1].strip() == "1"
+        if already:
+            print("═══ ① 已部署（幂等跳过迁移）═══")
+            print("schema_migrations 已含 0061，跳过重复写入，直接复验 9 值。")
+            if verify():
+                print("验收通过（已部署状态，无需再跑迁移）")
+                return 0
+            print("[x] 已部署但复验未通过（数据可能被改动，人工核查）")
+            return 3
+
+        sh(f"rm -rf '{remote_dir}' && mkdir -p '{remote_dir}' && chmod 700 '{remote_dir}'")
+        sftp = cli.open_sftp()
+        sftp.put(SQL_LOCAL, f"{remote_dir}/{SQL_NAME}")
+        sftp.close()
+        print("═══ ① 迁移 ═══")
+        rc, out, err = sh(
+            f"sudo -n -u postgres psql -d dbee -v ON_ERROR_STOP=1 -f - < '{remote_dir}/{SQL_NAME}'"
+        )
+        if rc != 0:
+            print("[x] 迁移失败")
+            tail = (err or out).strip().splitlines()
+            if tail:
+                print(tail[-1][:240])
+            return 3
+        if not verify():
             print("[x] 迁移验收未通过")
             return 3
         print("验收通过")
