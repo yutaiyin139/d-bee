@@ -614,3 +614,10 @@ applicationId：wbapp_w6iIU6TqTyHvJxESPTxBTy
 - 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-23 04:30:40），**移除 0 份**（无过期）；`db/backups/offsite/` 存量 **31 份**（11-23~12-23，11-29/12-06/12-13/12-20 weekly、12-01 monthly；现存最早 11-23 daily，mtime 略晚于 cutoff，将于下次触发清理）。
 - 安全：`git status --porcelain db/` 仅 `M db/migrations/0061-diet-plans.sql`（并发会话既存改动，非本次产物）；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-23.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
 - 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+
+### 2026-12-24 09:16（第 70 次）· 自建 PG 第 49 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261224-033001.dump`，484,633 B（473.3 KB，较 12-23 daily 483,061 B +1,572 B / +0.3%，正常区间），sha256 `ea4b5f09b575e2d040f97b7e741f52551bc33efbb423e1bff5e0c2d38393d9e0` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-24 09:16:06），**移除 2 份**（11-23 daily、11-24 daily＝此前登记的单日 +42KB 异常份，已自然滚动到期；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-25~12-24，11-29/12-06/12-13/12-20 weekly、12-01 monthly；现存最早 11-25 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-24.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。

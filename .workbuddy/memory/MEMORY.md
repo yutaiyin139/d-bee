@@ -12,24 +12,27 @@
 - 铁律 #13：「已完成」必须附生产侧实测证据；本地绿 ≠ 线上绿。取证方法见 REF。
 - 写库字段必须对齐生产库列；改 patch 先查 `information_schema.columns`，加列后 `NOTIFY pgrst, 'reload schema'`。「服务版本不匹配」通常是 schema cache/函数不存在（PGRST204），不是前端版本问题。
 
-## 当前状态（截至 12-23）
+## 当前状态（截至 12-23 晚）
 
-- 12-17 全天已收敛并 push，HEAD `33c1048`，远端=本地；12-18~12-23 连续 6 天零新增提交。mini「我的食物」按 Web 同构对齐；记录更省事/年卡留存/outbox 等四端统一；含 0076 `outbox-client-key` 迁移。
+- 12-23 全天高产出日已收敛并 push，HEAD `3efc286`，远端=本地（0/0）。含 12-22 iOS 第三次拒审整改大改、12-21 算法备案补正文档日、软著脚本同步等 10 commit（`dbfeb56`→`3efc286`）。
+- 🟢 **Android 支付宝收费已开启（12-23 重大里程碑，vc41）**：`release/D-Bee-1.0.0-vc41-…-20261223.apk`＝26,348,719 B，首个 `D_BEE_ALIPAY_ENABLED=true` 构建（微信 APP 支付保持暂缓，与 env 六键全 MISSING 吻合）。前置资损级阻塞已全实证解除：0047/0046 已 applied、🟢 0065 已 applied（12-05 退款权益回收红线已闭合）、三网关 .mjs 生产 sha256 与本地一致、支付宝三键+xpay 五键 set。双开关解耦产物级实证生效（legal 折叠后只显「支付宝」）。🔴 vc41 未公开发布（下载页仍 vc38）、物理真机 0 次（用户联调）、支付宝 1 分钱真机链路未走。mini 微信收费暂缓（缺微信平台侧进件+道具发布，代码/迁移/网关/env 四层已就绪）。
+- 12-23 另收敛：Web 用 1.0.0 重发（入口 `index-BUQHFVUv.js`）；Android vc40 打包（0076 已 apply 生产，versionCode 40）；mini 重建（104 文件）；智能设备宫格按厂商收敛健康应用（`healthAppsVisibleForVendor` 真值表：华为只显自身/iPhone 只 Apple 健康/Web 隐藏宫格留说明）。工作区剩 7 处未提交＝智能设备收敛 4 文件 + 护栏 + 基线 + `build.gradle` vc41 + 日志（待用户指示提交）。
+- 🔴🔴 **12-22 iOS 第三次拒审（1.0.1 build 16，Submission `7b81ba10`，iPad Air M3）四驳回定位+整改大改**：2.3.14 / 2.3.10 / 1.4.1 / 2.1 全部定位到产物级根因（**提交的 .ipa 是 12-08 构建、比 dist 旧 9 天**）。整改已落地并产物级实证：2.3.10 健康厂商层平台折叠（`__TARGET_PLATFORM__` 构建期 define + terser 死代码折叠，双 scope 扫描 0 BLOCK）；1.4.1 C1 食物库来源上浮/C3 Mifflin-St Jeor 补文献/C4 血糖免责（用户拍板保留血糖，新增 `GLUCOSE_CAUTION`）/C5 独立 §七「数据来源与参考」；新增产物级护栏 `tools/ios-binary-cleanliness.test.ts`（25 断言）+ `tools/build-native.mjs` 写 `dist/.build-manifest.json` 防「以为构建 iOS 包其实 Web 包」+ `assertDistMatchesPlatform()`。🔴 iOS 仍未出包（须 Mac+Xcode≥26 出新 build ≥17）。定位报告 `docs/iOS第三次拒审-四条根因定位与整改方案-2026-12-22.md`。
 - 🔴🔴 **12-22 iOS 第三次拒审（1.0.1 build 16，Submission `7b81ba10`，iPad Air M3）四驳回定位+整改大改**：2.3.14 / 2.3.10 / 1.4.1 / 2.1 全部定位到产物级根因（**提交的 .ipa 是 12-08 构建、比 dist 旧 9 天**）。整改已落地并产物级实证：2.3.10 健康厂商层平台折叠（`__TARGET_PLATFORM__` 构建期 define + terser 死代码折叠，双 scope 扫描 0 BLOCK）；1.4.1 C1 食物库来源上浮/C3 Mifflin-St Jeor 补文献/C4 血糖免责（用户拍板保留血糖，新增 `GLUCOSE_CAUTION`）/C5 独立 §七「数据来源与参考」；新增产物级护栏 `tools/ios-binary-cleanliness.test.ts`（25 断言）+ `tools/build-native.mjs` 写 `dist/.build-manifest.json` 防「以为构建 iOS 包其实 Web 包」+ `assertDistMatchesPlatform()`。全量套件 **49 文件/2078 项全绿**。🔴 未 commit/push、iOS 仍未出包（须 Mac+Xcode≥26 出新 build ≥17）。定位报告 `docs/iOS第三次拒审-四条根因定位与整改方案-2026-12-22.md`。
 - 12-22 剩余待办：C2（16 个疾病/症状导向计划依据联网核实，绝不伪造引用）、R1（三张无价 IAP 促销图，`make_promo.py` 价格硬编码在像素里）/R2/R3（ASC 元数据）。🔴 已核实「手表端蜜蜂健康 App」产品不存在（照抄竞品 UI 造的入口，四端都该删，构成 2.3.1(a) 虚假陈述）。
 - 12-21 高产出文档日（零 commit、零生产变更）：①**算法备案二次驳回（7 条）逐条核实+定稿**，报告 docx V3→V4（含截图版）；4 个第三方备案号经官方公示核实真实。②小红书宣传物料 5 张合规图文 + 发布文案，🔴 发布受阻待用户手动上传。详→12-21 日志。
 - 「我的食物」五类管理全链路已落地：`docs/我的食物-功能设计规划-2026-12-16.md` → `packages/shared/src/myFoods.ts` 单一真源 → Web/mini 同构 `MyFoodSheet.tsx` → 0075 `my_foods`（owner-only 4 策略，已 apply 生产）。端到端探针通过，护栏曾 45 文件/1959 项全绿。
 - 文案单一真源已落地：`packages/shared/src/uiCopy.ts`，四类文案漂移、健康连接失败/退款兜底、终身会员兑换守卫统一。
 - Web 已上线；现行入口以生产 `index.html` 为准（MEMORY 不写死哈希）。Android vc38/1.0.0 已公开分发且真机验证；vc39 已打包未公开（`release/D-Bee-1.0.0-vc39-dbee.cn-FORMAL-20261217.apk`），0076 未 apply 生产，vc39 物理真机 0 次。
-- 🔴 当前欠账：**工作树约 79 项未提交改动（本机唯一副本，12-22 整改大改 + 12-21 文档日 + 12-17 vc39/软著脚本等，须 commit/push）**；6 项护栏断言已修（12-22）；0076 未上生产；vc39 未真机；iOS 未出包（须 Mac+Xcode）。
+- 🔴 当前欠账：**工作树剩 7 处未提交改动（12-23 智能设备按厂商收敛 4 文件 + 护栏 30 + apk 基线 + `build.gradle` vc41 + 记忆，待用户指示提交）**；0076 已 apply 生产（12-23）；vc41 支付宝包未真机/未公开发布；iOS 未出包（须 Mac+Xcode 出 build ≥17）；C2/R1/R2/R3 整改收尾（12-22）。
 - iOS 二次拒审（12-15）：2.3.14 素材含价格 + 2.1(a) 登录无限转圈。无价格素材 v5、回复材料包与英文回信已交付；代码级根治待拍板（`AuthScreen.tsx` 默认 OTP→密码登录）。12-08 的 2.1 拒审另需物理 iPhone 录屏与 7 项材料。
 - Android 支付卡点已定位：构建期开关未开导致按钮被折叠，且微信 AppID 空形成死锁；三选一待拍（放宽校验推荐／办微信移动应用 AppID／维持降级）。
 - 收费链 B2+B3 已上生产，但支付宝资质/三键未齐＝还不能收钱。Web 永久不收费；「上线就绪」≠「收费就绪」。
 
 ## 下一步 / 待拍板
 
-- iOS：**第三次拒审（12-22）四驳回**，2.3.10/1.4.1（C1/C3/C4/C5）已整改+产物级实证，2.3.14 待 R1 促销图/ASC 文案，2.1 是误判但由 UI 造成（须删手表入口等）；待 C2/R1 收敛 → 出新 build ≥17 → 回信。StoreKit 类型矛盾必须决策（首发不开 IAP 推荐）。
-- Android：先拍板支付三选一；再决定 0076 生产应用、vc39 真机与发布。健康链路三块已修：`aggregate()` 非 `readRecords()`、`@ActivityCallback` 两参、禁 `Promise.race`、品牌文案中性化、轮询 `live:false` 防 45011。
+- iOS：**第三次拒审（12-22）四驳回**，2.3.10/1.4.1（C1/C3/C4/C5）已整改+产物级实证，2.3.14 待 R1 促销图/ASC 文案，2.1 是误判但由 UI 造成（须删手表入口等，手表分组 12-22 已四端全删）；待 C2/R1 收敛 → 出新 build ≥17 → 回信。StoreKit 类型矛盾必须决策（首发不开 IAP 推荐）。
+- Android：**支付宝收费已开（vc41 打包，12-23）**，待真机 1 分钱联调（装包→付费墙→支付宝按钮→下单→prepay 签名→收银台→notify 验签→settle→权益到账→退款回收）后单独批准公开发布（下载页仍 vc38）；微信 APP 支付暂缓（六键空）。健康链路三块已修：`aggregate()` 非 `readRecords()`、`@ActivityCallback` 两参、禁 `Promise.race`、品牌文案中性化、轮询 `live:false` 防 45011。
 - 合规：公安备案四单已过审；第二批安全评估单仍须提交（先维护版本号，材料=安评报告+盖章，约 30 自然日）。AIGC 显式标识已落地，隐式标识/算法备案/大模型登记仍未闭合。🔴 算法备案二次驳回（12-21，7 条）材料已备（`docs/算法备案补正-2026-12-21/`，报告 V4 含截图版），待用户补 S/M/U/E/H 编号截图 + 据实数据 + 签字盖章后重提；三处缺口已给默认决策（编码留空书面说明/机审不动网关用领域封闭重写作等效证据/人工审核三表台账）。
 - 软著补正材料与 APP 电子版权认证材料已备；版权认证版本 V1.0.1 与产品版 1.0.0 是两套口径。拿证后禁止编辑/另存/加水印，双页不可分割。软著不要撤，两条腿走。
 - 鸿蒙：APK 路径已失效，但 Capacitor 已鸿蒙化（`hionic`，Windows 可做）；须 HAP、AIGC 三件套、华为 IAP Kit，且 App 备案须变更追加「鸿蒙」。资质未齐前不启动移植。
