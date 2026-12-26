@@ -86,6 +86,8 @@ export default function Paywall() {
   //   PRODUCTS[].name），本页不再出现第二份档位判断副本。
   const [okMsg, setOkMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  // 免费版说明默认收起：打开升级页先看到订阅档位，需要时再展开完整清单。
+  const [freeOpen, setFreeOpen] = useState(false)
 
   // ── 虚拟支付相关状态（仅 XPAY_SALE_ENABLED 时渲染对应 UI）──
   const [selectedId, setSelectedId] = useState<ProductId | null>(null)
@@ -327,16 +329,35 @@ export default function Paywall() {
         ))}
       </View>
 
-      <View className='pay-card'>
-        <View className='pay-badge pay-badge-free'>
-          <Text>免费版</Text>
-        </View>
-        {FREE_ITEMS.map((t) => (
-          <View className='pay-line muted' key={t}>
-            <Text className='tick'>·</Text>
-            <Text className='pay-line-text'>{t}</Text>
+      <View className='pay-card pay-card-free'>
+        <View
+          className='pay-free-toggle'
+          onClick={() => setFreeOpen((v) => !v)}
+        >
+          <View className='pay-badge pay-badge-free'>
+            <Text>免费版</Text>
           </View>
-        ))}
+          <View className='pay-free-toggle-meta'>
+            <Text className='pay-free-toggle-count'>共 {FREE_ITEMS.length} 条</Text>
+            <View className='pay-free-toggle-action'>
+              <Text
+                className='pay-free-toggle-caret'
+                style={{ transform: freeOpen ? 'rotate(0deg)' : 'rotate(-90deg)' }}
+              >▾</Text>
+              <Text>{freeOpen ? '收起' : '展开'}</Text>
+            </View>
+          </View>
+        </View>
+        {freeOpen ? (
+          <View className='pay-free-items'>
+            {FREE_ITEMS.map((t) => (
+              <View className='pay-line muted' key={t}>
+                <Text className='tick'>·</Text>
+                <Text className='pay-line-text'>{t}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       {/* P1.5：次数怎么算。扫条码不占额度；包装营养表读取仍然没有，所以必须传 MINI_RECORDING_CAPS。 */}

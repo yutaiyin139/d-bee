@@ -97,6 +97,56 @@
       }
     }
 
+    &.pay-card-free {
+      padding: 24px 28px;
+
+      .pay-free-toggle {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .pay-badge {
+        margin-bottom: 0;
+      }
+
+      .pay-free-toggle-meta {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+      }
+
+      .pay-free-toggle-count {
+        margin-right: 12px;
+        font-size: 22px;
+        color: $ink-3;
+      }
+
+      .pay-free-toggle-action {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        padding: 8px 16px;
+        border: 1px solid $line-2;
+        border-radius: 999px;
+        background: $surface;
+        font-size: 22px;
+        color: $ink-2;
+      }
+
+      .pay-free-toggle-caret {
+        margin-right: 6px;
+        font-size: 20px;
+        line-height: 1;
+        transition: transform 0.25s ease;
+      }
+
+      .pay-free-items {
+        margin-top: 16px;
+      }
+    }
+
     .pay-line {
       display: flex;
       align-items: flex-start;
