@@ -86,6 +86,8 @@ export default function Paywall() {
   //   PRODUCTS[].name），本页不再出现第二份档位判断副本。
   const [okMsg, setOkMsg] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  // 免费版权益默认收起，打开升级页时一屏能看到订阅档位；点标题再展开。
+  const [freeOpen, setFreeOpen] = useState(false)
 
   // ── 虚拟支付相关状态（仅 XPAY_SALE_ENABLED 时渲染对应 UI）──
   const [selectedId, setSelectedId] = useState<ProductId | null>(null)
@@ -327,11 +329,20 @@ export default function Paywall() {
         ))}
       </View>
 
-      <View className='pay-card'>
-        <View className='pay-badge pay-badge-free'>
-          <Text>免费版</Text>
+      <View className={`pay-card pay-card-free ${freeOpen ? 'is-open' : ''}`}>
+        <View
+          className='pay-free-toggle'
+          onClick={() => setFreeOpen((v) => !v)}
+        >
+          <View className='pay-badge pay-badge-free'>
+            <Text>免费版</Text>
+          </View>
+          <View className='pay-free-toggle-action'>
+            <Text className={`pay-free-chevron ${freeOpen ? '' : 'is-folded'}`}>▾</Text>
+            <Text>{freeOpen ? '收起' : '展开'}</Text>
+          </View>
         </View>
-        {FREE_ITEMS.map((t) => (
+        {freeOpen && FREE_ITEMS.map((t) => (
           <View className='pay-line muted' key={t}>
             <Text className='tick'>·</Text>
             <Text className='pay-line-text'>{t}</Text>

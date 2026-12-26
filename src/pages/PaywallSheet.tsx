@@ -81,6 +81,8 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
   const [payingProvider, setPayingProvider] = useState<PayProvider | null>(null)
   // Android/Web：用户选中的商品 id（先选商品，再选微信/支付宝支付方式）；iOS 无此概念
   const [selectedId, setSelectedId] = useState<ProductId | null>(null)
+  // 免费版权益默认收起，打开升级页时一屏能看到订阅档位；点标题再展开。
+  const [freeOpen, setFreeOpen] = useState(false)
   // 商店本地化价格（iOS 打开付费墙时经 DbeeIap.getProducts 拉取）；
   // key = ProductId（'proMonthly' 等），value = 本地化价格文案（如 "¥18.00"）。
   const [storePrice, setStorePrice] = useState<Record<string, string>>({})
@@ -143,6 +145,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
       setSelectedId(null)
       setErr('')
       setHint('')
+      setFreeOpen(false)
     }
   }, [paywall.open])
 
@@ -329,59 +332,6 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
         ))}
       </div>
 
-      {/* 三档权益对比 */}
-      <div className="pay-card pay-card-pro">
-        <div className="pay-badge">
-          <IconCrown color="#6b4a08" size={16} />
-          Pro / 终身
-        </div>
-        {PRO_ITEMS.map((t) => (
-          <div className="pay-line" key={t}>
-            <span className="tick">✓</span>
-            {t}
-          </div>
-        ))}
-      </div>
-
-      <div className="pay-card">
-        <div className="pay-badge pay-badge-free">免费版</div>
-        {FREE_ITEMS.map((t) => (
-          <div className="pay-line muted" key={t}>
-            <span className="tick">·</span>
-            {t}
-          </div>
-        ))}
-      </div>
-
-      <TransparencyNotes title={TRUST_NOTES_TITLE} notes={TRUST_NOTES} />
-
-      {/* 「管理订阅」入口（iOS 3.1.2 硬要求）。
-          🔴 刻意放在 {!lifetime && ...} 购买区之外 = iOS 端**无论是否会员都渲染**：
-          审核员用的是演示账户（非订阅态），入口若只对会员可见，审核员看不到 = 仍判缺失。
-          月会员未到期仍可购买年卡或终身；只有终身会员才隐藏购买区。 */}
-      {isIOS() && (
-        <>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ width: '100%', marginTop: 12, fontSize: 13 }}
-            disabled={busy || payingId !== null}
-            onClick={() => void manageSubscriptions()}
-          >
-            管理订阅
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ width: '100%', marginTop: 12, fontSize: 13 }}
-            disabled={busy || payingId !== null}
-            onClick={() => void restore()}
-          >
-            {busy ? <span className="spinner" /> : '恢复购买'}
-          </button>
-        </>
-      )}
-
       {!lifetime && (
         <>
           {/* iOS 商店价格未就绪：明确告知并提供重试，禁止以硬编码价发起购买 */}
@@ -406,8 +356,9 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
                 : '当前暂无可用支付通道。你可以在已开放购买的客户端开通会员，或在下方输入兑换码解锁。'}
             </div>
           ))}
-          {/* 商品选择：iOS 点商品直接内购；Android/Web 先选中商品，再在下方选微信/支付宝 */}
-          <div className="pay-grid" style={{ marginTop: 18 }}>
+          {/* 商品选择放在权益清单前面：免费版默认收起后，打开升级页即可看到订阅档位。
+              iOS 点商品直接内购；Android/Web 先选中商品，再在下方选微信/支付宝 */}
+          <div className="pay-grid" style={{ marginTop: 8 }}>
             {PRODUCTS.map((p) => (
               <button
                 key={p.id}
@@ -493,7 +444,76 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
               )}
             </div>
           )}
+        </>
+      )}
 
+      {/* 三档权益对比 */}
+      <div className="pay-card pay-card-pro" style={{ marginTop: 14 }}>
+        <div className="pay-badge">
+          <IconCrown color="#6b4a08" size={16} />
+          Pro / 终身
+        </div>
+        {PRO_ITEMS.map((t) => (
+          <div className="pay-line" key={t}>
+            <span className="tick">✓</span>
+            {t}
+          </div>
+        ))}
+      </div>
+
+      <div className={`pay-card pay-card-free ${freeOpen ? 'is-open' : ''}`}>
+        <button
+          type="button"
+          className="pay-free-toggle"
+          onClick={() => setFreeOpen((v) => !v)}
+          aria-expanded={freeOpen}
+          aria-label={freeOpen ? '收起免费版说明' : '展开免费版说明'}
+        >
+          <span className="pay-badge pay-badge-free">免费版</span>
+          <span className="pay-free-toggle-action">
+            <span className={`pay-free-chevron ${freeOpen ? '' : 'is-folded'}`} aria-hidden="true">▾</span>
+            {freeOpen ? '收起' : '展开'}
+          </span>
+        </button>
+        {freeOpen && FREE_ITEMS.map((t) => (
+          <div className="pay-line muted" key={t}>
+            <span className="tick">·</span>
+            {t}
+          </div>
+        ))}
+      </div>
+
+      <TransparencyNotes title={TRUST_NOTES_TITLE} notes={TRUST_NOTES} />
+
+      {/* 「管理订阅」入口（iOS 3.1.2 硬要求）。
+          🔴 刻意放在 {!lifetime && ...} 购买区之外 = iOS 端**无论是否会员都渲染**：
+          审核员用的是演示账户（非订阅态），入口若只对会员可见，审核员看不到 = 仍判缺失。
+          月会员未到期仍可购买年卡或终身；只有终身会员才隐藏购买区。 */}
+      {isIOS() && (
+        <>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ width: '100%', marginTop: 12, fontSize: 13 }}
+            disabled={busy || payingId !== null}
+            onClick={() => void manageSubscriptions()}
+          >
+            管理订阅
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ width: '100%', marginTop: 12, fontSize: 13 }}
+            disabled={busy || payingId !== null}
+            onClick={() => void restore()}
+          >
+            {busy ? <span className="spinner" /> : '恢复购买'}
+          </button>
+        </>
+      )}
+
+      {!lifetime && (
+        <>
           {/* 兑换码输入（仅 web/Android）：iOS 下隐藏，避免 Apple 3.1.1 认定绕过 IAP。
               蜂蜜兑换（邀请中心）不受影响，那是 earned 积分，属 3.1.1 允许的虚拟货币。 */}
           {!isIOS() && (
