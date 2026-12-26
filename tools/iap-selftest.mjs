@@ -19,7 +19,7 @@
  *   · 换账号重放他人收据 → 409 txn_taken_by_other
  *   · 恢复购买（restore- 前缀，无订单）→ 成功
  *   · webhook SUBSCRIBED/DID_RENEW → 续订核销；REFUND → 撤销权益
- *   · webhook 验签失败 → 400；owner_unresolved → processed:false
+ *   · webhook 验签失败 → 400；owner_unresolved 留痕并返回 503 等待重送
  *
  * 运行：node tools/iap-selftest.mjs
  */
@@ -236,7 +236,13 @@ async function startServer({ cfg = baseCfg, routes = {}, verifyJwsImpl } = {}) {
   const { server } = createApp({
     cfg, pool, gatewayPool: pool, logger,
     enableDbProxy: false, enableLlm: false,
-    fetchImpl, verifyJwsImpl,
+    fetchImpl,
+    verifyJwsImpl: verifyJwsImpl && ((jws) => {
+      const payload = verifyJwsImpl(jws)
+      return jws === 'outer'
+        ? { notificationUUID: '10000000-0000-4000-8000-000000000001', ...payload }
+        : payload
+    }),
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const { port } = server.address()
@@ -477,7 +483,7 @@ section('Webhook · SUBSCRIBED 但 owner 未解析')
     return { notificationType: 'SUBSCRIBED', data: { bundleId: BUNDLE_ID, environment: 'Production', signedTransactionInfo: 'TXN' } }
   } })
   const r = await post(s.url, '/.cloud/payment/apple/notifications', { signedPayload: 'outer' })
-  assert('→ 200 但 processed=false（owner_unresolved）', r.status === 200 && r.body?.processed === false, JSON.stringify(r.body))
+  assert('→ 503 允许 Apple 重送（owner_unresolved）', r.status === 503 && r.body?.error === 'notification_retry', JSON.stringify(r.body))
   assert('通知已留痕 error=owner_unresolved', s.pool.notifications.at(-1)?.error === 'owner_unresolved')
   await s.close()
 }

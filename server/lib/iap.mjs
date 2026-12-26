@@ -357,7 +357,8 @@ export function createIapHandlers(deps) {
       const code = r?.error ?? 'settle_failed'
       logger.warn(`[iap] JWS 核销被拒 owner=${ownerId} txn=${transactionId} code=${code}`)
       const status = code === 'txn_taken_by_other' ? 409 : 402
-      return cloudError(res, status, code === 'txn_taken_by_other' ? '该交易已被其他账号核销' : '支付核销失败，请联系客服', code)
+      return cloudError(res, status, code === 'txn_taken_by_other' ? '该交易已被其他账号核销'
+        : code === 'apple_revoked' ? '该交易已退款或撤销' : '支付核销失败，请联系客服', code)
     }
 
     logger.info(
@@ -488,7 +489,8 @@ export function createIapHandlers(deps) {
         // 「交易已归属他人」是重放攻击特征，warn 级留痕便于事后追查
         logger.warn(`[iap] 核销被拒 owner=${ownerId} txn=${txn.transaction_id} code=${code}`)
         const status = code === 'txn_taken_by_other' ? 409 : 402
-        return cloudError(res, status, code === 'txn_taken_by_other' ? '该交易已被其他账号核销' : '支付核销失败，请联系客服', code)
+        return cloudError(res, status, code === 'txn_taken_by_other' ? '该交易已被其他账号核销'
+          : code === 'apple_revoked' ? '该交易已退款或撤销' : '支付核销失败，请联系客服', code)
       }
 
       logger.info(
@@ -526,6 +528,9 @@ export function createIapHandlers(deps) {
       }
 
       const type = String(payload?.notificationType ?? 'UNKNOWN')
+      if (typeof payload?.notificationUUID !== 'string' || !payload.notificationUUID.trim()) {
+        return cloudError(res, 400, '通知缺少标识', 'missing_notification_uuid')
+      }
       const bundleId = payload?.data?.bundleId
       if (bundleId && bundleId !== cfg.appleBundleId) {
         logger.warn(`[iap] 通知 bundleId 不匹配: got=${bundleId} type=${type}`)
@@ -543,21 +548,29 @@ export function createIapHandlers(deps) {
       }
       const txnId = txn?.transactionId != null ? String(txn.transactionId) : null
       const origTxnId = txn?.originalTransactionId != null ? String(txn.originalTransactionId) : null
+      const isGrant = type === 'SUBSCRIBED' || type === 'DID_RENEW'
+      const isRevoke = type === 'REFUND' || type === 'REVOKE'
+      if ((isGrant || isRevoke) && (!txnId?.trim() || (isGrant && !txn?.productId))) {
+        return cloudError(res, 400, '通知缺少有效的签名交易', 'missing_signed_transaction')
+      }
+      if (txn?.bundleId && txn.bundleId !== cfg.appleBundleId) {
+        return cloudError(res, 400, '交易 bundleId 不匹配', 'bundle_mismatch')
+      }
 
-      // ③ 分类型处理。任何业务失败都不给 Apple 回错误码（避免无限重试），
-      //    统一落库 apple_notifications 留痕，processed=false + error 说明原因。
+      // 只有业务效果和通知留痕均已持久化才确认。两步均幂等：
+      // 若业务已提交但留痕失败，Apple 重送不会重复发放或撤销。
       let processed = false
       let procError = null
+      let retryable = false
       try {
-        if (type === 'SUBSCRIBED' || type === 'DID_RENEW') {
+        if (isGrant) {
           // 新购/续订：与客户端 verify 同一个核销函数（按 transaction_id 幂等）。
           // 续订通知是权益顺延的**权威来源** —— 客户端不在线也能续上。
           //
           // 环境白名单（与 verify 路径同口径）：通知虽由 Apple JWS 验签背书，
           // 但沙盒环境同样会发 DID_RENEW —— APPLE_SANDBOX=false 的生产部署
           // 若照单全收，TestFlight/审核员的沙盒订阅就能在生产白拿真权益。
-          // 注意：REFUND/REVOKE 分支**刻意不校验** —— 撤销权益是防御性动作，
-          // 宁可多撤不可漏撤，沙盒退款通知也应生效。
+          // REFUND/REVOKE 不受新购环境开关影响，仍能精确撤销以前的沙盒交易。
           const nEnv = String(payload?.data?.environment ?? '')
           if (!cfg.appleAllowedEnvs?.has(nEnv)) {
             // 不抛错、仍走下方统一落库：processed=false + err 留痕，
@@ -565,14 +578,13 @@ export function createIapHandlers(deps) {
             procError = 'environment_mismatch'
             logger.warn(`[iap] 通知 environment 不在白名单: type=${type} got=${nEnv || '<缺失>'} want=${[...(cfg.appleAllowedEnvs ?? [])].join('/')} txn=${txnId ?? '-'}`)
           } else {
-            if (!txn?.productId) throw new Error('通知缺少交易信息')
             const { rows } = await pool.query(
               `SELECT public.settle_apple_purchase($1,$2,$3,$4,$5,$6,$7,$8,$9) AS r`,
               [
                 // 通知里没有「我们的用户」概念：owner 以首次核销该
                 // original_transaction_id 的记录为准（settle 函数内按
                 // original_txn 反查；查不到说明用户从未在客户端核销过，
-                // 落库为待认领状态，等客户端下次 verify 时对齐）。
+                // 留痕并要求 Apple 重送；客户端 verify 后即可对齐）。
                 null,
                 null,
                 String(txn.productId),
@@ -585,28 +597,32 @@ export function createIapHandlers(deps) {
               ],
             )
             const r = rows[0]?.r
-            if (r?.error === 'owner_unresolved') {
-              // 用户还没在客户端核销过这笔订阅 → 只记通知，不发权益（没人可发）
-              procError = 'owner_unresolved'
-            } else if (r?.error) {
-              throw new Error(String(r.error))
+            // 退款先到时，给该交易发权益不是正确的重试行为。
+            processed = r?.settled === true || r?.error === 'apple_revoked'
+            if (!processed) {
+              procError = r?.error || 'settle_failed'
+              retryable = true
             }
-            processed = !procError
           }
-        } else if (type === 'REFUND' || type === 'REVOKE') {
+        } else if (isRevoke) {
           const { rows } = await pool.query(
             `SELECT public.revoke_apple_purchase($1,$2,$3) AS r`,
             [txnId, origTxnId, type.toLowerCase()],
           )
-          processed = !!rows[0]?.r?.revoked
-          if (!processed) procError = 'txn_not_found'
+          const r = rows[0]?.r
+          processed = r?.revoked === true || r?.deferred === true
+          if (!processed) {
+            procError = r?.error || 'revoke_failed'
+            retryable = true
+          }
         } else {
           // EXPIRED / DID_CHANGE_RENEWAL_STATUS / GRACE_PERIOD 等：
           // 权益过期由 pro_until 自然驱动，无需写库；留痕即可。
           processed = true
         }
       } catch (err) {
-        procError = err?.message || String(err)
+        procError = 'notification_processing_failed'
+        retryable = true
         logger.error(`[iap] 通知处理失败 type=${type} txn=${txnId}: ${err?.stack || err}`)
       }
 
@@ -621,9 +637,11 @@ export function createIapHandlers(deps) {
         ])
       } catch (err) {
         logger.error(`[iap] 通知落库失败 type=${type}: ${err?.message || err}`)
+        retryable = true
       }
 
       logger.info(`[iap] 通知 type=${type} sub=${payload?.subtype ?? '-'} txn=${txnId ?? '-'} processed=${processed}${procError ? ` err=${procError}` : ''}`)
+      if (retryable) return cloudError(res, 503, '通知暂未完成，请重试', 'notification_retry')
       return { status: 200, body: { ok: true, processed } }
     },
   }
