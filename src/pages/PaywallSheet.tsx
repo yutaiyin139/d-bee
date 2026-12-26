@@ -84,6 +84,9 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
   // 商店本地化价格（iOS 打开付费墙时经 DbeeIap.getProducts 拉取）；
   // key = ProductId（'proMonthly' 等），value = 本地化价格文案（如 "¥18.00"）。
   const [storePrice, setStorePrice] = useState<Record<string, string>>({})
+  // 免费版说明默认收起：打开升级页先看到订阅档位，需要时再展开完整清单。
+  // 刻意不记忆展开偏好；每次打开付费墙都回到收起。
+  const [freeOpen, setFreeOpen] = useState(false)
   // iOS 商品价格状态（HIG / App Store 3.1.2）：
   //   loading → 拉取中；ok → 用商店真实价格；error → 拉取失败。
   // 拉取失败时**禁止购买**而不是回退硬编码价：商店价才是唯一合法成交价，
@@ -143,6 +146,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
       setSelectedId(null)
       setErr('')
       setHint('')
+      setFreeOpen(false)
     }
   }, [paywall.open])
 
@@ -343,14 +347,38 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
         ))}
       </div>
 
-      <div className="pay-card">
-        <div className="pay-badge pay-badge-free">免费版</div>
-        {FREE_ITEMS.map((t) => (
-          <div className="pay-line muted" key={t}>
-            <span className="tick">·</span>
-            {t}
+      <div className="pay-card pay-card-free">
+        <button
+          type="button"
+          className="pay-free-toggle"
+          aria-expanded={freeOpen}
+          aria-controls="paywall-free-items"
+          aria-label={`${freeOpen ? '收起' : '展开'}免费版说明`}
+          onClick={() => setFreeOpen((v) => !v)}
+        >
+          <span className="pay-badge pay-badge-free">免费版</span>
+          <span className="pay-free-toggle-meta">
+            <span className="hint">共 {FREE_ITEMS.length} 条</span>
+            <span className="pay-free-toggle-action">
+              <span
+                className="pay-free-toggle-caret"
+                aria-hidden="true"
+                style={{ transform: freeOpen ? 'rotate(0deg)' : 'rotate(-90deg)' }}
+              >▾</span>
+              {freeOpen ? '收起' : '展开'}
+            </span>
+          </span>
+        </button>
+        {freeOpen && (
+          <div id="paywall-free-items">
+            {FREE_ITEMS.map((t) => (
+              <div className="pay-line muted" key={t}>
+                <span className="tick">·</span>
+                {t}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
 
       <TransparencyNotes title={TRUST_NOTES_TITLE} notes={TRUST_NOTES} />

@@ -2164,6 +2164,67 @@ select {
   background: var(--bg-2);
 }
 
+.pay-card-free {
+  padding: 12px 16px;
+}
+
+.pay-free-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pay-free-toggle .pay-badge {
+  margin-bottom: 0;
+}
+
+.pay-free-toggle-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pay-free-toggle-meta .hint {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pay-free-toggle-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pay-free-toggle-caret {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  transition: transform 0.25s ease;
+}
+
+.pay-card-free #paywall-free-items {
+  margin-top: 12px;
+}
+
 .pay-line {
   display: flex;
   gap: 9px;
