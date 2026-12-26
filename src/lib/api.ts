@@ -1369,14 +1369,13 @@ export async function verifyPaymentOrder(
   orderNo: string,
   providerTxnId: string,
   receipt: string,
+  expectedOwnerId?: string,
 ): Promise<boolean> {
   // iOS + 自托管网关：优先走网关的 Apple 验签端点（server/lib/iap.mjs）。
   // 数据库 RPC 的 apple 分支是 TODO 空实现（0029 pg_net 方案已作废，
-  // 10-22 决策 #6：验签落在 Node 网关），对 iOS 恒返 false，因此仅作回退。
+  // 10-22 决策 #6：验签落在 Node 网关），不回退到另一次会话读取。
   if (platformName() === 'ios') {
-    const gw = await verifyViaGateway(orderNo, providerTxnId, receipt)
-    if (gw !== null) return gw
-    // gw === null：网关端点不存在/未配置（云端旧网关、503）→ 回退 RPC
+    return (await verifyViaGateway(orderNo, providerTxnId, receipt, expectedOwnerId)) === true
   }
   // Android + 自托管网关：走 apppay 查单端点（server/lib/apppay.mjs）。
   // 数据库 RPC 的 wechat/alipay 分支在 0047 改为「查单」语义：paid 由服务端
@@ -1406,10 +1405,9 @@ export async function verifyPaymentOrder(
  *
  * 返回值语义：
  *   · true / false —— 网关明确给出了核销结果（成功 / 业务性失败如 bundle 不符、
- *     交易被他人核销、Apple 状态码异常），调用方直接采信，**不再**回退 RPC
- *     （RPC 对 iOS 恒 false，回退只会把「409 重放」这类明确拒绝变成含糊失败）。
+ *     交易被他人核销、Apple 状态码异常），调用方直接采信。
  *   · null —— 网关通道本身不可用（端点 404/405 = 旧版网关；503 = 未配
- *     APPLE_BUNDLE_ID；网络/鉴权异常），调用方应回退 RPC 保持旧行为。
+ *     APPLE_BUNDLE_ID；网络/鉴权异常），交易留待重试。
  *
  * 端点契约（server/lib/iap.mjs）：
  *   POST {endpoint}/.cloud/payment/apple/verify
@@ -1423,11 +1421,14 @@ async function verifyViaGateway(
   orderNo: string,
   providerTxnId: string,
   receipt: string,
+  expectedOwnerId?: string,
 ): Promise<boolean | null> {
   try {
     const { data: session } = await cloud.auth.getSession()
     const accessToken = session?.accessToken
-    if (!accessToken) return null // 未登录：RPC 也会因 auth.uid() 为空而 false
+    if (!accessToken) return null
+    // 比对与发请求使用同一次会话快照，避免前一次核对后切号、凭证却发到新账号。
+    if (expectedOwnerId && session.user?.id !== expectedOwnerId) return false
 
     // 原生端 WebView 的 fetch 会被 CORS/Origin 校验拦住，须走 originProxy
     // 插件在原生层转发（与 cloud.ts 注入 SDK 的同一实现）；Web 端返回
@@ -1446,17 +1447,17 @@ async function verifyViaGateway(
       }),
     })
 
-    // 网关通道不可用的情形 → 回退 RPC
+    // 网关通道不可用，保留交易待重试。
     if (resp.status === 404 || resp.status === 405 || resp.status === 503) return null
 
     if (resp.ok) {
-      const body = (await resp.json().catch(() => null)) as { settled?: boolean } | null
-      return body?.settled === true
+      const body = (await resp.json().catch(() => null)) as { settled?: boolean; transaction_id?: string } | null
+      return body?.settled === true && body.transaction_id === providerTxnId
     }
     // 其余 4xx/5xx：网关明确拒绝（402 验签失败 / 409 重放 / 502 Apple 不可达）
     return false
   } catch {
-    // 网络层异常（插件缺失、DNS、超时）→ 回退 RPC，不让支付因通道问题硬失败
+    // 网络层异常（插件缺失、DNS、超时）→ 交易留待重试。
     return null
   }
 }

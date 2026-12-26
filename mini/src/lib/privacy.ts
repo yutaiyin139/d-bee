@@ -10,8 +10,7 @@
  *   对应信息类型，真机上 `chooseImage` 会直接失败：
  *     `chooseImage:fail api scope is not declared in the privacy agreement`（errno 112）
  *   —— 拍照识别是小程序的核心转化路径，这条失败等于主功能不可用。
- *   开发者工具因为 `project.config.json` 的 `urlCheck:false` 等旁路，**测不出来**，
- *   只在真机/体验版暴露。
+ *   `urlCheck` 校验的是合法域名，不能验证真机隐私弹窗或后台声明，仍须在体验版验证。
  *
  * 🔴 代码能做什么、不能做什么（务必分清，别以为改完代码就合规了）：
  *   能做：① 在调隐私接口**之前**主动触发授权弹窗，避免「先扣额度再拍照失败」的白扣；

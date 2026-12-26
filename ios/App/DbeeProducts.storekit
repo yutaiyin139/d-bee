@@ -10,7 +10,7 @@
       "internalID" : "91000001",
       "localizations" : [
         {
-          "description" : "一次购买，全部功能永久解锁",
+          "description" : "一次购买，全部 Pro 功能永久解锁，无需续费",
           "displayName" : "D-Bee 终身会员",
           "locale" : "zh_CN"
         }
@@ -48,7 +48,7 @@
           "introductoryOffer" : null,
           "localizations" : [
             {
-              "description" : "AI 识别不限次、长报告与深度分析",
+              "description" : "AI 拍照识别不限次数、AI 问答不限流、饮食报告扩展到 30 天 + 数据导出",
               "displayName" : "Pro 月订阅",
               "locale" : "zh_CN"
             }
@@ -73,7 +73,7 @@
           "introductoryOffer" : null,
           "localizations" : [
             {
-              "description" : "AI 识别不限次、长报告与深度分析（约 ¥10.7/月）",
+              "description" : "与月订阅权益完全相同，一次订阅 12 个月，可随时取消自动续订",
               "displayName" : "Pro 年订阅",
               "locale" : "zh_CN"
             }

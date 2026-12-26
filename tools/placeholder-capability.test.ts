@@ -267,8 +267,10 @@ describe('护栏 29-B · 能力为 false 时入口必须诚实（角标 / 说明
     expect(/const\s+canBuy\s*=\s*XPAY_SALE_ENABLED\s*&&\s*isXpaySupported\(\)/.test(code(MINI_PAYWALL))).toBe(true)
   })
 
-  it('mini 宿主不支持分支给出兑换码 / iOS App 的真实替代路径', () => {
-    expect(/当前微信版本暂不支持在线购买/.test(code(MINI_PAYWALL))).toBe(true)
+  it('mini 宿主不支持时只提示免费功能或免费兑换码，不引导其他渠道购买', () => {
+    const mini = code(MINI_PAYWALL)
+    expect(mini).toMatch(/当前微信客户端暂不支持小程序内购买。你可继续使用免费功能，或在下方输入免费兑换码。/)
+    expect(mini).not.toMatch(/(?:可|去|前往|或)在?\s*iOS App 内(?:开通会员|购买)/)
   })
 
   it('Web 引导区块的两个渠道各自包在门控内（开关关时零处「去下单」字样）', () => {

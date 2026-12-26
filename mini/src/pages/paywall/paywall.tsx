@@ -1,19 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { View, Text, Input, Button } from '@tarojs/components'
 import Taro, { useLoad, useRouter } from '@tarojs/taro'
 import { IconCrown, IconGift } from '../../components/Icons'
 import { getEntitlement, redeemByCode } from '../../lib/api'
 import {
-  AI_REDEEM_DAILY_LIMIT,
-  FREE_DAILY_AI,
-  FREE_HONEY_PRO_ITEM,
-  FREE_NO_ADS_ITEM,
-  FREE_REPORT_DAYS,
-  PRO_REPORT_DAYS,
+  FREE_ITEMS,
+  PRO_ITEMS,
   PRODUCTS,
   isPro,
   isLifetime,
   priceTag,
+  purchaseProductName,
   proNoticeText,
   proUntilText,
   redeemSuccessText,
@@ -51,8 +48,7 @@ import './paywall.scss'
  *     App Store 订阅（StoreKit 2 自动续期）的合规披露，照抄过来就是虚假宣传
  *     （用户会以为不取消就一直被扣钱，实际不会）；
  *   · 明确写「一次性购买，不自动续费，到期后需手动续购」。
- * 档位名沿用 shared `PRODUCTS`（月订阅 / 年订阅 / 终身买断）以保持四端一致，
- * 但在下方「购买说明」里把续费机制讲清楚，避免「订阅」二字引起误解。
+ * 档位 ID 和权益共用 `PRODUCTS`，一次性时长用「Pro 月卡 / Pro 年卡」。
  *
  * 解锁方式：微信虚拟支付购买；或兑换码（邀请/活动免费获得）。权益写入云端
  * entitlements，换设备同样生效。
@@ -67,37 +63,7 @@ import './paywall.scss'
  * 差异：小程序端无全局 usePlan，页内自拉取 entitlement 判断 pro/lifetime。
  */
 
-const FREE_ITEMS = [
-  `每日 ${FREE_DAILY_AI} 次免费 AI 拍照识别（识别成功才扣次数）`,
-  `积分可再兑换拍照识别，每日最多 ${AI_REDEEM_DAILY_LIMIT} 次（50 积分/次）`,
-  FREE_HONEY_PRO_ITEM,
-  '扫条码不限次数永久免费',
-  '文字描述识别、手动录入、体重饮水运动记录全部免费',
-  '饮食体检与公式体重方案免费，不消耗拍照次数',
-  'AI 问答不限次数（每分钟限 3 次防刷）',
-  `饮食报告看近 ${FREE_REPORT_DAYS} 天`,
-  '连续打卡 7 天再送拍照次数',
-  FREE_NO_ADS_ITEM,
-]
-// 扫条码已补上：只匹配「我的食物」和食物库同名条目，不连外部商品库，不占拍照次数。
-// 包装营养表读取仍然没有，额度文案继续用 MINI_RECORDING_CAPS，不能写成已有。
-// 🔴 P0-C（2026-11-03）：「完善资料再送拍照次数」删去——两端代码均无此发放逻辑
-//   （grantPhotoBonus 只有 'streak7' 一种 reason），属虚假承诺。「手动录入」保留——
-//   P0-D 已在首页补齐真实入口（「记一餐」→ 手动录入），承诺自此为真。
-
-const PRO_ITEMS = [
-  'AI 拍照识别不限次数',
-  'AI 问答不限流',
-  '长文本 AI 复盘（本期解读）无限次',
-  '解读刚记下的一餐',
-  '更改目标后可重新生成建议',
-  `饮食报告扩展到 ${PRO_REPORT_DAYS} 天 + 数据导出`,
-]
-// 🔴 2026-11-13 与主端同步：删去未独立上线的「长期膳食规划」「宏量营养素深度分析」。
-// 🔴 2026-11-15 恢复「+ 数据导出」：mini 导出已实装（mini/src/lib/share.ts 的
-//   isExportAvailable=true，走 getFileSystemManager().writeFileSync + shareFileMessage
-//   转发文件到聊天），与主端 PRO_ITEMS 自此逐字一致，端能力差异清零。
-//   扫条码已与主端同句。包装营养表仍是端能力差异，不写进本页权益。
+// 扫条码不占用拍照次数。包装营养表仍是端能力差异，由 MINI_RECORDING_CAPS 如实展示。
 
 /** entitlements.source 的展示名（跨端购买来源，不展示原始枚举值给用户） */
 const SOURCE_LABELS: Record<string, string> = {
@@ -124,6 +90,7 @@ export default function Paywall() {
   // ── 虚拟支付相关状态（仅 XPAY_SALE_ENABLED 时渲染对应 UI）──
   const [selectedId, setSelectedId] = useState<ProductId | null>(null)
   const [payingId, setPayingId] = useState<ProductId | null>(null)
+  const purchaseInFlight = useRef(false)
   const [hint, setHint] = useState('')          // settling / pending 的温和提示（非错误）
   const [payUnsupported, setPayUnsupported] = useState('') // 宿主不支持 / 服务端未配凭据
 
@@ -204,7 +171,9 @@ export default function Paywall() {
    *   · error       → 才是真正的错误
    */
   async function handleBuy(id: ProductId) {
-    if (payingId) return
+    if (!canBuy || lifetime || purchaseInFlight.current) return
+    purchaseInFlight.current = true
+    let leavingAfterSuccess = false
     setErr('')
     setHint('')
     setPayUnsupported('')
@@ -215,14 +184,22 @@ export default function Paywall() {
       if (res.status === 'ok') {
         // 🔴 文案按所买档位给：买月卡却提示「终身会员已生效」= 向用户谎报
         //   他买到了什么，事后极易被当成欺诈投诉。名称取 shared PRODUCTS（单一真相源）。
-        const name = PRODUCTS.find((p) => p.id === id)?.name ?? '会员'
+        const product = PRODUCTS.find((p) => p.id === id)
+        const name = product ? purchaseProductName(product, false) : '会员'
         const msg = `${name}已开通，权益已生效 🐝`
         setOkMsg(msg)
         // 🔴 与 submitCode 同一处置：页内提示在顶部、用户视线在底部购买按钮，
         //   且 1.4s 后 navigateBack 会销毁本页。应用级 toast 才能在返回后仍被看见
         //   （duration 3000 → 返回后还有约 1.6s 读完档位文案）。
         Taro.showToast({ title: msg, icon: 'none', duration: 3000 })
-        setTimeout(() => { setOkMsg(''); Taro.navigateBack() }, 1400)
+        leavingAfterSuccess = true
+        setTimeout(() => {
+          setOkMsg('')
+          void Taro.navigateBack().catch(() => {
+            purchaseInFlight.current = false
+            setPayingId(null)
+          })
+        }, 1400)
         return
       }
       if (res.status === 'cancelled') return // 静默
@@ -232,14 +209,18 @@ export default function Paywall() {
     } catch (e) {
       setErr(errText(e, '支付失败，请重试'))
     } finally {
-      setPayingId(null)
+      if (!leavingAfterSuccess) {
+        purchaseInFlight.current = false
+        setPayingId(null)
+      }
     }
   }
 
   // 售卖开关 + 宿主能力双重判定：只在两者都满足时渲染购买入口。
   // isXpaySupported() 为 false（低版本基础库 / 非微信端）时，即便开关开着也降级为
-  // 「引导兑换码 / iOS App」，而不是让用户点了报「不支持」—— 与主端 noPayChannel 同思路。
+  // 仅提供小程序内可用的免费能力，不引导其他渠道购买虚拟商品。
   const canBuy = XPAY_SALE_ENABLED && isXpaySupported()
+  const selectedProduct = PRODUCTS.find((p) => p.id === selectedId)
 
 
   async function submitCode() {
@@ -427,7 +408,7 @@ export default function Paywall() {
                         }}
                       >
                         {p.highlight ? <View className='pay-option-tag'><Text>最划算</Text></View> : null}
-                        <Text className='pay-option-name'>{p.name}</Text>
+                        <Text className='pay-option-name'>{purchaseProductName(p, false)}</Text>
                         {/* priceTag 已含均摊月价（如「¥128 / 年（约 ¥10.7/月）」），
                             与主端同源，帮用户横向比较 —— 微信虚拟支付无 App Store
                             3.1.2 那套商店披露义务，但比价清晰对用户是实打实的好处。 */}
@@ -436,15 +417,15 @@ export default function Paywall() {
                     ))}
                   </View>
 
-                  {selectedId ? (
+                  {selectedProduct ? (
                     <Button
                       className='btn buy-btn'
                       disabled={payingId !== null}
-                      onClick={() => void handleBuy(selectedId)}
+                      onClick={() => void handleBuy(selectedProduct.id)}
                     >
-                      {payingId === selectedId
+                      {payingId === selectedProduct.id
                         ? '处理中…'
-                        : `微信支付购买${PRODUCTS.find((p) => p.id === selectedId)?.name ?? ''}`}
+                        : `微信支付购买${purchaseProductName(selectedProduct, false)}`}
                     </Button>
                   ) : (
                     <Text className='buy-hint'>请先选择一个档位</Text>
@@ -465,10 +446,10 @@ export default function Paywall() {
               </>
             ) : (
               /* 开关开着但宿主不支持（低版本基础库 / 非微信端）：诚实降级，
-                 不给「点了必失败」的按钮，引导走兑换码或 iOS App。
+                 不显示不可用的购买按钮或其他渠道购买入口。
                  与主端 noPayChannel 分支同一处置。 */
               <View className='notice info'>
-                <Text>当前微信版本暂不支持在线购买。你可升级微信后重试，或在 iOS App 内开通会员；也可在下方输入兑换码解锁（同样立即生效）。</Text>
+                <Text>当前微信客户端暂不支持小程序内购买。你可继续使用免费功能，或在下方输入免费兑换码。</Text>
               </View>
             )
           ) : null}

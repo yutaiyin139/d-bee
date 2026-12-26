@@ -22,11 +22,13 @@ import {
   PRICE_LIFETIME,
   PRICE_PRO_MONTHLY,
   PRICE_PRO_YEARLY,
+  type HoneyRewardKind,
   type ProductId,
 } from '../constants'
 import { fmtNum } from '../numfmt'
 import { proUntilText } from '../datefmt'
 import { FULL_RECORDING_CAPS, type RecordingCaps } from '../content/transparency'
+import { LIFETIME_MEMBER_LABEL, LIFETIME_NO_REDEEM } from '../uiCopy'
 
 export interface Product {
   id: ProductId
@@ -54,6 +56,14 @@ export const PRODUCTS: Product[] = [
   { id: 'proYearly', plan: 'pro', name: '年订阅', price: PRICE_PRO_YEARLY, months: 12, highlight: true },
   { id: 'lifetime', plan: 'lifetime', name: '终身买断', price: PRICE_LIFETIME },
 ]
+
+/** 同一档权益在 StoreKit 自动续期与一次性收款下须使用不同名称。 */
+export function purchaseProductName(p: Product, autoRenews: boolean): string {
+  if (autoRenews || p.plan === 'lifetime') return p.name
+  if (p.id === 'proMonthly') return 'Pro 月卡'
+  if (p.id === 'proYearly') return 'Pro 年卡'
+  return p.name
+}
 
 /**
  * 由商品生成付费墙价格文案（如 `¥128 / 年（约 ¥10.7/月）`）。
@@ -94,14 +104,14 @@ export function priceTag(p: Product): string {
 
 
 /** 是否为「已解锁会员」（pro 未过期 或 lifetime） */
-export function isPro(ent: Entitlement | null | undefined): boolean {
+export function isPro(ent: Entitlement | null | undefined, nowMs: number = Date.now()): boolean {
   if (!ent) return false
   if (ent.plan === 'lifetime') return true
   if (ent.plan === 'pro') {
     // 订阅档必须带有效 pro_until 才判为会员；缺失按「已过期」处理。
     // 永久解锁只走 plan='lifetime'（其 pro_until 恒为 null）。
     if (!ent.pro_until) return false
-    return new Date(ent.pro_until).getTime() > Date.now()
+    return new Date(ent.pro_until).getTime() > nowMs
   }
   return false
 }
@@ -110,6 +120,23 @@ export function isPro(ent: Entitlement | null | undefined): boolean {
 export function isLifetime(ent: Entitlement | null | undefined): boolean {
   return !!ent && ent.plan === 'lifetime'
 }
+
+/** 客户端预判；是否扣分和发放由 redeem_honey 原子决定（0071）。 */
+export function honeyRedeemBlock(kind: HoneyRewardKind, ent: Entitlement | null | undefined, nowMs = Date.now()) {
+  if (kind === 'ai1Scan') return null
+  if (isLifetime(ent)) return { label: LIFETIME_MEMBER_LABEL, message: LIFETIME_NO_REDEEM }
+  if (ent?.plan === 'pro' && ent.source != null && ent.source !== 'honey' && isPro(ent, nowMs)) {
+    return { label: '当前会员到期后可兑', message: '当前 Pro 到期后可用积分兑换会员' }
+  }
+  return null
+}
+
+export const HONEY_REWARD_LABELS: Record<HoneyRewardKind, string> = {
+  pro1Day: 'Pro 会员 1 天',
+  pro30Day: 'Pro 会员 30 天',
+  ai1Scan: `AI 拍照识别 1 次（每日最多兑 ${AI_REDEEM_DAILY_LIMIT} 次）`,
+}
+export const HONEY_REWARD_KINDS = ['pro1Day', 'pro30Day', 'ai1Scan'] as const satisfies readonly HoneyRewardKind[]
 
 /** 当前会员档位（含过期回落后的归一化结果） */
 export function effectivePlan(ent: Entitlement | null | undefined): UserPlan {

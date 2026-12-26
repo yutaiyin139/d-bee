@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Sheet } from '../components/Sheet'
 import { BADGES } from '../lib/badge'
 import {
@@ -11,7 +11,10 @@ import {
   redeemHoney,
 } from '../lib/api'
 import { HONEY_PRICE, formatHoneyTime } from '../lib/invite'
-import { HONEY_RULE_NOTE, honeyExpiringSoon, honeyExpiringSoonText, LIFETIME_NO_REDEEM, LIFETIME_MEMBER_LABEL } from '@dbee/shared'
+import {
+  HONEY_REWARD_KINDS, HONEY_REWARD_LABELS, HONEY_RULE_NOTE, honeyExpiringSoon,
+  honeyExpiringSoonText, honeyRedeemBlock, type HoneyRewardKind,
+} from '@dbee/shared'
 import { copyText } from '../lib/clipboard'
 import { checkStatBadges } from '../lib/badgeCheck'
 import { createShareCanvas, drawBadgeCard, drawInviteCard, canvasToBlob } from '../lib/sharecard'
@@ -46,14 +49,15 @@ interface InviteCenterProps {
 }
 
 export function InviteCenter({ onClose }: InviteCenterProps) {
-  const { lifetime, refresh } = usePlan()
+  const { entitlement, refresh } = usePlan()
   const [code, setCode] = useState('')
   const [balance, setBalance] = useState<HoneyBalance | null>(null)
   const [ledger, setLedger] = useState<HoneyLedger[]>([])
   const [badges, setBadges] = useState<Badge[]>([])
   const [invitees, setInvitees] = useState(0)
   const [settled, setSettled] = useState(0)
-  const [redeeming, setRedeeming] = useState<string | null>(null)
+  const [redeeming, setRedeeming] = useState<HoneyRewardKind | null>(null)
+  const redeemingRef = useRef(false)
   const [redeemMsg, setRedeemMsg] = useState('')
   const [shareMsg, setShareMsg] = useState('')
   const [sharingCard, setSharingCard] = useState<string | null>(null)
@@ -116,38 +120,40 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
     }
   }, [])
 
-  async function handleRedeem(kind: 'pro1Day' | 'pro30Day' | 'ai1Scan', cost: number) {
+  async function handleRedeem(kind: HoneyRewardKind) {
+    if (redeemingRef.current || coreLoading) return
+    redeemingRef.current = true
     setRedeeming(kind)
     setRedeemMsg('')
     try {
-      // 终身会员不能兑换 Pro（ai1Scan 兑换不受会员档位限制）
-      if (kind !== 'ai1Scan' && lifetime) {
-        setRedeemMsg(LIFETIME_NO_REDEEM)
+      const block = honeyRedeemBlock(kind, entitlement)
+      if (block) {
+        setRedeemMsg(block.message)
         return
       }
       // 实时读余额，精确判断「积分不足」（不依赖后端模糊的 false）
       const bal = await getHoneyBalance().catch(() => null)
-      if (bal && bal.balance < cost) {
+      if (bal && bal.balance < HONEY_PRICE[kind]) {
         setRedeemMsg('积分不足')
         return
       }
       const res = await redeemHoney(kind)
       if (res.ok) {
         setRedeemMsg('兑换成功！')
-        setBalance(await getHoneyBalance())
-        // 兑换成功后立即刷新全局权益与额度：
-        //   · pro1Day/pro30Day → 刷新 entitlement，否则 usePlan.pro 仍是旧值，付费功能
-        //     （生成解读 / 超 3 餐拍照）继续按免费处理，须重启 App 才生效。
-        //   · ai1Scan → 刷新 photoQuota，否则 aiRemaining（剩余拍照次数）显示滞后。
-        void refresh()
+        // 已扣积分且发放成功，不要因随后余额或流水读取失败提示用户再次兑换。
+        await Promise.allSettled([
+          getHoneyBalance().then(setBalance),
+          listHoneyLedger(200).then(setLedger),
+          refresh(),
+        ])
       } else {
-        // 余额已提前校验，此处 false 对 ai1Scan 而言基本是「已达每日兑换上限」，
-        // 给精准提示而非笼统报错；其余档位透传具体原因。
-        setRedeemMsg(kind === 'ai1Scan' ? '今日兑换次数已用完（每日最多 2 次），明天再试' : res.message)
+        // RPC 未区分上限、积分不足与请求失败，不把失败误报成已达上限。
+        setRedeemMsg(res.message)
       }
     } catch {
       setRedeemMsg('兑换失败，请稍后重试')
     } finally {
+      redeemingRef.current = false
       setRedeeming(null)
     }
   }
@@ -303,39 +309,22 @@ export function InviteCenter({ onClose }: InviteCenterProps) {
           {/* 兑换商城 */}
           <div className="section-title">兑换</div>
           <div className="card" style={{ marginBottom: 12 }}>
-            <div className="list-line">
-              <span>Pro 会员 1 天</span>
-              <button
-                className="btn-text"
-                style={{ color: lifetime ? 'var(--ink-3)' : 'var(--honey-dark)' }}
-                disabled={redeeming === 'pro1Day' || lifetime}
-                onClick={() => void handleRedeem('pro1Day', HONEY_PRICE.pro1Day)}
-              >
-                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro1Day' ? '兑换中…' : `${HONEY_PRICE.pro1Day} 积分`}
-              </button>
-            </div>
-            <div className="list-line">
-              <span>Pro 会员 30 天</span>
-              <button
-                className="btn-text"
-                style={{ color: lifetime ? 'var(--ink-3)' : 'var(--honey-dark)' }}
-                disabled={redeeming === 'pro30Day' || lifetime}
-                onClick={() => void handleRedeem('pro30Day', HONEY_PRICE.pro30Day)}
-              >
-                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro30Day' ? '兑换中…' : `${HONEY_PRICE.pro30Day} 积分`}
-              </button>
-            </div>
-            <div className="list-line">
-              <span>AI 拍照识别 1 次（每日最多兑 2 次）</span>
-              <button
-                className="btn-text"
-                style={{ color: 'var(--honey-dark)' }}
-                disabled={redeeming === 'ai1Scan'}
-                onClick={() => void handleRedeem('ai1Scan', HONEY_PRICE.ai1Scan)}
-              >
-                {redeeming === 'ai1Scan' ? '兑换中…' : `${HONEY_PRICE.ai1Scan} 积分`}
-              </button>
-            </div>
+            {HONEY_REWARD_KINDS.map((kind) => {
+              const block = honeyRedeemBlock(kind, entitlement)
+              return (
+                <div className="list-line" key={kind}>
+                  <span>{HONEY_REWARD_LABELS[kind]}</span>
+                  <button
+                    className="btn-text"
+                    style={{ color: block ? 'var(--ink-3)' : 'var(--honey-dark)' }}
+                    disabled={coreLoading || redeeming !== null || !!block}
+                    onClick={() => void handleRedeem(kind)}
+                  >
+                    {block?.label ?? (redeeming === kind ? '兑换中…' : `${HONEY_PRICE[kind]} 积分`)}
+                  </button>
+                </div>
+              )
+            })}
             {redeemMsg && (
               <div className="notice" style={{ marginTop: 8, fontSize: 13 }}>{redeemMsg}</div>
             )}

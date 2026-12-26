@@ -92,6 +92,7 @@ const PAYWALL = 'src/pages/PaywallSheet.tsx'
 const MAIN_LEGAL = 'src/content/legal.ts'
 const MINI_LEGAL = 'mini/src/content/legal.ts'
 const MEMBERSHIP = 'src/content/membership.ts'
+const SHARED_MEMBERSHIP = 'packages/shared/src/content/membership.ts'
 const MINI_PAYWALL = 'mini/src/pages/paywall/paywall.tsx'
 const CONFIG = 'server/lib/config.mjs'
 const MIG_0021 = 'db/migrations/0021-payment-orders.sql'
@@ -105,15 +106,6 @@ const BASELINE = JSON.parse(raw(BASELINE_PATH)) as {
   production: { schemaMigrationLevel: string; migration0046Applied: boolean; migration0047Applied: boolean; gatewayXpayDeployed: boolean; gatewayAppPayDeployed: boolean; gatewayIapDeployed: boolean }
   env: { status: string; required: string[]; configured: string[] }
   platformProducts: { status: string; items: Item[] }
-}
-
-/** 抽 `const NAME = [ ... ]` 里的字符串字面量（含模板串原文，保留 ${} 便于两端逐字比对）。 */
-function arrayItems(src: string, name: string): string[] {
-  const start = src.indexOf(`const ${name} = [`)
-  if (start < 0) return []
-  const end = src.indexOf(']', start)
-  const body = src.slice(start, end)
-  return [...body.matchAll(/'([^']*)'|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? '')
 }
 
 function sharedProductIds(): string[] {
@@ -289,39 +281,22 @@ describe('护栏 19-C · 收银台门控 ↔ 法务口径 ↔ 实装登记 三�
   })
 })
 
-describe('护栏 19-D · 权益清单端能力差异快照（补 §1.3 L3 #8）', () => {
-  it('主端与 mini 的 FREE_ITEMS 逐字一致（小程序已能扫条码）', () => {
-    const main = arrayItems(code(MEMBERSHIP), 'FREE_ITEMS')
-    const mini = arrayItems(code(MINI_PAYWALL), 'FREE_ITEMS')
-    expect(mini).toEqual(main)
+describe('护栏 19-D · 四端共用免费和 Pro 权益清单', () => {
+  it('主端入口转发 shared，mini 直接导入 shared，两端都渲染该清单', () => {
+    expect(code(MEMBERSHIP)).toMatch(/export \{ FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS \} from '@dbee\/shared'/)
+    expect(code(MINI_PAYWALL)).toMatch(/import \{\s*FREE_ITEMS,\s*PRO_ITEMS,[^}]*\} from '@dbee\/shared'/)
+    for (const page of [PAYWALL, MINI_PAYWALL]) {
+      expect(code(page)).not.toMatch(/const (?:FREE|PRO)_ITEMS\s*=/)
+      expect(code(page)).toContain('FREE_ITEMS.map')
+      expect(code(page)).toContain('PRO_ITEMS.map')
+    }
   })
 
-  // 🔴 2026-11-15 改写：mini 导出已实装，PRO_ITEMS 两端逐字一致。
-  //    2026-12-17：小程序扫条码只匹配自己的食物和同名食物库，FREE_ITEMS 的扫条码句补回。
-  //    包装营养表读取仍然没有，不能写进小程序额度文案。
-  it('主端 PRO_ITEMS 与 mini 逐字一致（导出已实装，差异清零）', () => {
-    const main = arrayItems(code(MEMBERSHIP), 'PRO_ITEMS')
-    const mini = arrayItems(code(MINI_PAYWALL), 'PRO_ITEMS')
-    expect(main).toEqual(mini)
-  })
-
-  it('mini PRO_ITEMS 无独有条目（不得残留「无数据导出」旧变体）', () => {
-    const main = arrayItems(code(MEMBERSHIP), 'PRO_ITEMS')
-    const mini = arrayItems(code(MINI_PAYWALL), 'PRO_ITEMS')
-    expect(mini.filter((x) => !main.includes(x))).toEqual([])
-  })
-
-  // 包装营养表仍是端能力差异，注释必须留着，避免把「不读包装」写成已有能力。
-  // 扫条码句已在 2026-12-17 补齐。导出差异已于 11-15 清零。
-  it('两端差异说明注释必须存在（防被当成 bug 顺手抹平）', () => {
-    expect(
-      /真实端能力差异|端能力差异/.test(raw(MEMBERSHIP)) && /端能力差异/.test(raw(MINI_PAYWALL)),
-    ).toBe(true)
-  })
-
-  it('PRO_ITEMS 不含尚未独立上线的长期规划 / 宏量深度分析', () => {
+  it('共享清单不宣传包装营养表、长期规划或宏量深度分析', () => {
     const banned = /长期 AI 膳食规划|宏量营养素深度分析/
-    expect(!banned.test(code(MEMBERSHIP)) && !banned.test(code(MINI_PAYWALL))).toBe(true)
+    expect(code(SHARED_MEMBERSHIP)).not.toMatch(banned)
+    expect(code(SHARED_MEMBERSHIP)).not.toContain('包装营养表')
+    expect(code(MINI_PAYWALL)).toContain('MINI_RECORDING_CAPS')
   })
 })
 

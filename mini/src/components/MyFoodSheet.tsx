@@ -23,7 +23,7 @@ import {
   MY_FOOD_LABEL_DISH_PHOTO, MY_FOOD_LABEL_DISH_STEPS, MY_FOOD_PH_DISH_STEPS, MY_FOOD_LABEL_DISH_ITEMS, MY_FOOD_PH_SEARCH_PICKER,
   MY_FOOD_PH_SEARCH_FAVORITE, MY_FOOD_LABEL_GRAMS, MY_FOOD_SAVED_COMBO, MY_FOOD_SAVED_CUSTOM, MY_FOOD_SAVED_PACKAGED,
   MY_FOOD_SAVED_DISH, MY_FOOD_FAVORITED, MY_FOOD_UNFAVORITED, MY_FOOD_DELETED, MY_FOOD_ERR_LOAD, MY_FOOD_ERR_SAVE, MY_FOOD_ERR_DELETE,
-  MY_FOOD_ERR_FAVORITE, MY_FOOD_ERR_PHOTO, MY_FOOD_ERR_NAME, MY_FOOD_ERR_CUSTOM_AMOUNT,
+  MY_FOOD_ERR_FAVORITE, MY_FOOD_ERR_PHOTO, MY_FOOD_PHOTO_PRIVACY_TEXT, MY_FOOD_ERR_NAME, MY_FOOD_ERR_CUSTOM_AMOUNT,
   energyShare, energyToKcal, convertEnergyValue, sumMacros, comboItemFromFood, favoriteFromFood, validateCombo,
   validateCustomFood, validateDish, validatePackaged, asFavoritePayload, asCustomFoodPayload, asDishPayload, asPackagedPayload,
   customFoodToMeal, dishToMeals, favoriteToMeal, comboLine, customLine, dishLine, favoriteLine, packagedLine, resizeComboItem, roundTo,
@@ -36,6 +36,7 @@ import { saveMealsOrKeep } from '../lib/outboxQueue'
 import { searchFoods, type FoodItem } from '../lib/foods'
 import { todayKey, guessMealType } from '../lib/nutrition'
 import { checkStatBadges } from '../lib/badgeCheck'
+import { ensurePrivacyAuthorized, isPrivacyError } from '../lib/privacy'
 import './MyPageSheets.scss'
 
 type View =
@@ -422,6 +423,11 @@ export function MyFoodSheet({ onClose }: { onClose: () => void }) {
   /* ── 图片（小程序：chooseImage + compressImage + base64） ──── */
 
   async function pickPhoto(): Promise<string> {
+    const privacy = await ensurePrivacyAuthorized()
+    if (!privacy.ok) {
+      setMsg({ kind: 'err', text: MY_FOOD_PHOTO_PRIVACY_TEXT })
+      return ''
+    }
     try {
       const res = await Taro.chooseImage({ count: 1, sizeType: ['compressed'], sourceType: ['camera', 'album'] })
       const path = res.tempFilePaths[0]
@@ -429,8 +435,8 @@ export function MyFoodSheet({ onClose }: { onClose: () => void }) {
       return await toDataUrl(path)
     } catch (e) {
       const text = String((e as { errMsg?: string } | null)?.errMsg || '')
-      // 用户取消不报错；真正失败（无权限 / 读图失败）才提示（与主端 pickPhoto 一致）
-      if (!/cancel/i.test(text)) setMsg({ kind: 'err', text: MY_FOOD_ERR_PHOTO })
+      if (isPrivacyError(e)) setMsg({ kind: 'err', text: MY_FOOD_PHOTO_PRIVACY_TEXT })
+      else if (!/cancel/i.test(text)) setMsg({ kind: 'err', text: MY_FOOD_ERR_PHOTO })
       return ''
     }
   }

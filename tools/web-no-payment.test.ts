@@ -186,8 +186,8 @@ describe('护栏 W4 · legal.ts 网页版口径与售卖开关同源，且明示
 // 护栏 W5 · 权益清单 / 引导区块单一真源（付费墙与定价页共用，零副本）
 // ---------------------------------------------------------------------------
 describe('护栏 W5 · 权益清单与引导区块单一真源，付费墙与公开定价页共用', () => {
-  it('FREE_ITEMS / PRO_ITEMS 定义在 content/membership.ts', () => {
-    expect(/export const FREE_ITEMS/.test(membership.code) && /export const PRO_ITEMS/.test(membership.code)).toBe(true)
+  it('content/membership.ts 转发共享权益清单', () => {
+    expect(membership.code).toMatch(/export \{ FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS \} from '@dbee\/shared'/)
   })
 
   it('PaywallSheet 从 membership 导入清单，且不再本地定义（防副本复活）', () => {

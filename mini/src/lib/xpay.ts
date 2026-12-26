@@ -474,7 +474,7 @@ export async function buyProduct(productId: ProductId, onGranted?: OnGranted): P
   if (!isXpaySupported()) {
     return {
       status: 'unsupported',
-      message: '当前微信版本不支持虚拟支付，请更新微信后重试；也可在 iOS App 内购买。',
+      message: '当前微信客户端不支持小程序内购买。你可继续使用免费功能，或使用免费兑换码。',
     }
   }
 

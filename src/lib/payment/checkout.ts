@@ -17,7 +17,7 @@ import type { CheckoutResult, PaymentAdapter, PurchaseResult } from './types'
 export type PayProvider = 'apple' | 'google' | 'wechat' | 'alipay'
 
 const PENDING_KEY = 'dbee.iap.pending-settlements.v1'
-const PENDING_MESSAGE = 'App Store 已返回交易，但权益尚未确认。记录已保留，请保持原账号登录并恢复购买或稍后重启重试。'
+const PENDING_MESSAGE = 'App Store 已返回交易，但处理还未完成。请用购买时的账号恢复购买或稍后重启 App，无需重复购买。'
 
 interface PendingSettlement extends PurchaseResult {
   ownerId: string
@@ -31,7 +31,7 @@ interface RecoverySummary {
   failed: number
 }
 
-const settlementInFlight = new Map<string, Promise<boolean>>()
+const settlementInFlight = new Map<string, { ownerId: string | null; result: Promise<boolean> }>()
 let pendingWriteQueue: Promise<void> = Promise.resolve()
 let recoveryQueue: Promise<void> = Promise.resolve()
 let removeUpdateListener: (() => void) | null = null
@@ -40,6 +40,7 @@ let refreshEntitlement: (() => Promise<void>) | undefined
 export async function getAdapter(provider?: PayProvider): Promise<PaymentAdapter | null> {
   const platform = platformName()
   if (platform === 'ios') {
+    if (provider && provider !== 'apple') return null
     const { createIosIapAdapter } = await import('./iosIap')
     return createIosIapAdapter()
   }
@@ -120,28 +121,34 @@ function settlePurchase(
   persistBeforeVerify = true,
 ): Promise<boolean> {
   const existing = settlementInFlight.get(purchase.providerTxnId)
-  if (existing) return existing
+  if (existing) return existing.ownerId === ownerId ? existing.result : Promise.resolve(false)
 
   const operation = (async () => {
     const mustFinish = typeof adapter.finishPurchase === 'function'
     if (mustFinish && ownerId && persistBeforeVerify) await savePending(purchase, orderNo, ownerId)
 
     if (ownerId && (await currentOwnerId()) !== ownerId) return false
-    const ok = await verifyPaymentOrder(orderNo, purchase.providerTxnId, purchase.receipt)
+    const ok = await verifyPaymentOrder(orderNo, purchase.providerTxnId, purchase.receipt, ownerId ?? undefined)
     if (!ok) return false
 
     if (mustFinish) {
       // 恢复流程先由服务端确认归属，再写待 finish 记录，避免他人交易的 409
       // 在本地留下错误 owner，反过来阻塞真正权益人的后续恢复。
-      if (ownerId && !persistBeforeVerify) await savePending(purchase, orderNo, ownerId)
-      await adapter.finishPurchase!(purchase.providerTxnId)
-      await removePending(purchase.providerTxnId)
+      try {
+        if (ownerId && !persistBeforeVerify) await savePending(purchase, orderNo, ownerId)
+        await adapter.finishPurchase!(purchase.providerTxnId)
+        await removePending(purchase.providerTxnId)
+      } catch {
+        // 服务端已经发放权益；原生 finish 或本地清理失败不应提示用户再买一次。
+        await refreshAfterGrant()
+        return false
+      }
     }
     return true
   })().finally(() => {
     settlementInFlight.delete(purchase.providerTxnId)
   })
-  settlementInFlight.set(purchase.providerTxnId, operation)
+  settlementInFlight.set(purchase.providerTxnId, { ownerId, result: operation })
   return operation
 }
 
@@ -163,6 +170,7 @@ export async function checkout(
   const adapter = await getAdapter(provider)
   if (!adapter) return { status: 'error', message: '当前平台暂不支持在线支付或支付组件需要升级' }
 
+  let appleTransactionReceived = false
   try {
     const ownerId = provider === 'apple' ? await currentOwnerId() : null
     if (provider === 'apple' && !ownerId) {
@@ -170,9 +178,13 @@ export async function checkout(
     }
 
     const order = await createPaymentOrder(PRODUCT_IDS[productId], provider)
+    if (ownerId && (await currentOwnerId()) !== ownerId) {
+      return { status: 'error', message: '登录账号已切换，请确认当前账号后再购买' }
+    }
     // 第三方收银台需要复用这同一笔 order_no 作为平台商户单号（见 types.ts 注释）；
     // iOS IAP 忽略该参数。业务流程「下单 → 支付 → 核销」不变。
     const result = await adapter.purchase(productId, order.order_no)
+    appleTransactionReceived = provider === 'apple'
     const ok = await settlePurchase(adapter, result, order.order_no, ownerId)
     if (!ok) {
       return adapter.finishPurchase
@@ -183,6 +195,7 @@ export async function checkout(
     await refreshAfterGrant()
     return { status: 'ok' }
   } catch (e) {
+    if (appleTransactionReceived) return { status: 'pending_settlement', message: PENDING_MESSAGE }
     const message = e instanceof Error ? e.message : String(e)
     const code = (e as { code?: string } | null)?.code
     if (code === 'PENDING') {
@@ -200,8 +213,16 @@ async function processRecovery(adapter: PaymentAdapter, includeEntitlements: boo
   if (!ownerId) return { total: 0, succeeded: 0, failed: 0 }
 
   const purchases = new Map<string, PurchaseResult>()
+  let restoreFailed = false
+  let restoreError: unknown
   if (includeEntitlements) {
-    for (const p of await adapter.restore()) purchases.set(p.providerTxnId, p)
+    try {
+      for (const p of await adapter.restore()) purchases.set(p.providerTxnId, p)
+    } catch (error) {
+      // 用户取消商店认证或同步失败，不要阻断已有的本地待核销交易。
+      restoreFailed = true
+      restoreError = error
+    }
   }
   if (adapter.getUnfinishedPurchases) {
     try {
@@ -232,6 +253,7 @@ async function processRecovery(adapter: PaymentAdapter, includeEntitlements: boo
       failed += 1
     }
   }
+  if (total === 0 && restoreFailed) throw restoreError
   return { total, succeeded, failed }
 }
 

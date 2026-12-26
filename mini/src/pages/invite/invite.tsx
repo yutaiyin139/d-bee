@@ -7,7 +7,7 @@
  *  - 徽章分享卡 → 降级为「复制徽章名」
  *  - 会员兑换（pro1Day/pro30Day）在小程序端暂不支持支付，仍走 redeem_honey RPC
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 import { BADGES } from '../../lib/badge'
@@ -19,12 +19,13 @@ import {
 } from '../../lib/api'
 import { HONEY_PRICE, formatHoneyTime, REASON_LABEL } from '../../lib/invite'
 import {
-  HONEY_RULE_NOTE, honeyExpiringSoon, honeyExpiringSoonText,
-  isLifetime, LIFETIME_NO_REDEEM, LIFETIME_MEMBER_LABEL,
-  type Entitlement,
+  HONEY_REWARD_KINDS, HONEY_REWARD_LABELS, HONEY_RULE_NOTE, honeyExpiringSoon,
+  honeyExpiringSoonText, honeyRedeemBlock, type Entitlement, type HoneyRewardKind,
 } from '@dbee/shared'
 import { copyText } from '../../lib/clipboard'
 import './invite.scss'
+
+const INVITE_SHARE_TITLE = '我在用「自律蜜蜂」记录饮食、自律打卡，一起变自律吧！'
 
 export default function InvitePage() {
   const [code, setCode] = useState('')
@@ -33,38 +34,38 @@ export default function InvitePage() {
   const [badges, setBadges] = useState<Badge[]>([])
   const [invitees, setInvitees] = useState(0)
   const [settled, setSettled] = useState(0)
-  const [redeeming, setRedeeming] = useState<string | null>(null)
+  const [redeeming, setRedeeming] = useState<HoneyRewardKind | null>(null)
+  const redeemingRef = useRef(false)
   const [redeemMsg, setRedeemMsg] = useState('')
   const [shareMsg, setShareMsg] = useState('')
   const [coreLoading, setCoreLoading] = useState(true)
   const [extraLoading, setExtraLoading] = useState(true)
   const [showAllLedger, setShowAllLedger] = useState(false)
-  // 🔴 2026-12-15 四端一致性：终身会员已永久解锁 Pro，兑换 pro1Day/pro30Day 是白花积分。
-  //   主端 InviteCenter 用 usePlan().lifetime 三重防护（按钮禁用+文案+handler 拦截）；
-  //   mini 无全局 usePlan，页内自拉 entitlement（与 paywall 页同款），行为必须与主端一致。
   const [entitlement, setEntitlement] = useState<Entitlement | null>(null)
-  const lifetime = useMemo(() => isLifetime(entitlement), [entitlement])
   // 到期前 7 天提示：与余额共用 shared 的 FEFO 摊销口径，只算还没花掉的批次剩余。
   // 明细行不再逐笔显示「有效期至」，避免长文案把列表挤乱（2026-12-14 用户拍板）。
   const expiringText = useMemo(() => honeyExpiringSoonText(honeyExpiringSoon(ledger)), [ledger])
 
   useEffect(() => {
     let alive = true
+    const loadEntitlement = getEntitlement().then((ent) => {
+      if (alive) setEntitlement(ent)
+    }).catch(() => undefined)
     void (async () => {
       try {
-        const [c, inv, , ent] = await Promise.all([
-          getMyInviteCode(), listInvitees(), expireStaleHoney(), getEntitlement().catch(() => null),
+        const [c, inv] = await Promise.all([
+          getMyInviteCode(), listInvitees(), expireStaleHoney(),
         ])
         const b = await getHoneyBalance()
         if (!alive) return
         setCode(c)
         setBalance(b)
-        setEntitlement(ent)
         setInvitees(inv.invitees)
         setSettled(inv.settled)
       } catch {
         /* 静默 */
       } finally {
+        await loadEntitlement
         if (alive) setCoreLoading(false)
       }
     })()
@@ -93,50 +94,46 @@ export default function InvitePage() {
     }
   }, [])
 
-  // 🔴 2026-11-17 修复：此前只有挂载时 useEffect([]) 读一次余额，
-  //    从兑换弹窗/其他页返回时页面仍在栈中 → 余额显示旧值。
-  //    与打卡页/我的页一致，补 useDidShow 在页面重新可见时刷新余额与流水。
+  function refreshRewards() {
+    return Promise.allSettled([
+      getHoneyBalance().then(setBalance),
+      listHoneyLedger(200).then(setLedger),
+      getEntitlement().then(setEntitlement),
+    ])
+  }
+
+  // 页面留在栈中时，从其他页面返回也要刷新；首次进入由首屏加载负责。
   useDidShow(() => {
-    void (async () => {
-      try {
-        const [b, ent] = await Promise.all([
-          getHoneyBalance(), getEntitlement().catch(() => null),
-        ])
-        setBalance(b)
-        setEntitlement(ent)
-        const l = await listHoneyLedger(200)
-        setLedger(l)
-      } catch {
-        /* 静默：与首屏一致的容错 */
-      }
-    })()
+    if (!coreLoading && !redeemingRef.current) void refreshRewards()
   })
 
-  async function handleRedeem(kind: 'pro1Day' | 'pro30Day' | 'ai1Scan', cost: number) {
+  async function handleRedeem(kind: HoneyRewardKind) {
+    if (redeemingRef.current || coreLoading) return
+    redeemingRef.current = true
     setRedeeming(kind)
     setRedeemMsg('')
     try {
-      // 🔴 对齐主端 InviteCenter：终身会员已永久解锁 Pro，兑换 pro1Day/pro30Day
-      //    是白花积分；ai1Scan 不受档位限制仍可兑换。UI 已禁用按钮，这里是防御二次拦截。
-      if (kind !== 'ai1Scan' && lifetime) {
-        setRedeemMsg(LIFETIME_NO_REDEEM)
+      const block = honeyRedeemBlock(kind, entitlement)
+      if (block) {
+        setRedeemMsg(block.message)
         return
       }
       const bal = await getHoneyBalance().catch(() => null)
-      if (bal && bal.balance < cost) {
+      if (bal && bal.balance < HONEY_PRICE[kind]) {
         setRedeemMsg('积分不足')
         return
       }
       const res = await redeemHoney(kind)
       if (res.ok) {
         setRedeemMsg('兑换成功！')
-        setBalance(await getHoneyBalance())
+        await refreshRewards()
       } else {
-        setRedeemMsg(kind === 'ai1Scan' ? '今日兑换次数已用完（每日最多 2 次），明天再试' : res.message)
+        setRedeemMsg(res.message)
       }
     } catch {
       setRedeemMsg('兑换失败，请稍后重试')
     } finally {
+      redeemingRef.current = false
       setRedeeming(null)
     }
   }
@@ -149,19 +146,13 @@ export default function InvitePage() {
 
   // 小程序右上角「转发」与「分享到朋友圈」基础适配（P0-4）
   useShareAppMessage(() => {
-    const title = code
-      ? `我在用「自律蜜蜂」自律打卡，邀请码 ${code}，注册双方得积分`
-      : '我在用「自律蜜蜂」记录饮食、自律打卡，一起变自律吧！'
     const path = code ? `/pages/index/index?invite=${encodeURIComponent(code)}` : '/pages/index/index'
-    return { title, path }
+    return { title: INVITE_SHARE_TITLE, path }
   })
 
   useShareTimeline(() => {
-    const title = code
-      ? `我在用「自律蜜蜂」自律打卡，邀请码 ${code}，注册双方得积分`
-      : '我在用「自律蜜蜂」记录饮食、自律打卡，一起变自律吧！'
     const query = code ? `invite=${encodeURIComponent(code)}` : ''
-    return { title, query }
+    return { title: INVITE_SHARE_TITLE, query }
   })
 
   const copyCode = useCallback(async () => {
@@ -178,7 +169,7 @@ export default function InvitePage() {
       setShareMsg('邀请码加载中，请稍候')
       return
     }
-    const text = `我在用「自律蜜蜂」记录饮食、自律打卡，用我的邀请码 ${code} 注册，双方都能得积分！`
+    const text = `${INVITE_SHARE_TITLE} 邀请码：${code}`
     setShareMsg('')
     const ok = await copyText(text)
     setShareMsg(ok ? '邀请口令已复制，去粘贴给好友吧' : '复制失败，请长按邀请码手动复制')
@@ -211,7 +202,7 @@ export default function InvitePage() {
             {shareMsg ? <View className='notice'><Text>{shareMsg}</Text></View> : null}
             <Button className='btn' onClick={() => void shareInvite()}>🐝 邀请好友</Button>
             <Text className='helper'>
-              好友用此码注册，双方都能获得积分 · 已邀请 {invitees} 人{settled > 0 ? `（${settled} 人已达标）` : ''}
+              已邀请 {invitees} 人{settled > 0 ? `（${settled} 人已达标）` : ''}
             </Text>
           </View>
 
@@ -235,36 +226,21 @@ export default function InvitePage() {
           {/* 兑换商城 */}
           <View className='section-title'><Text>兑换</Text></View>
           <View className='card'>
-            <View className='list-line'>
-              <Text className='line-label'>Pro 会员 1 天</Text>
-              <Button
-                className={`btn-text ${lifetime ? 'btn-lifetime' : ''}`}
-                disabled={redeeming === 'pro1Day' || lifetime}
-                onClick={() => void handleRedeem('pro1Day', HONEY_PRICE.pro1Day)}
-              >
-                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro1Day' ? '兑换中…' : `${HONEY_PRICE.pro1Day} 积分`}
-              </Button>
-            </View>
-            <View className='list-line'>
-              <Text className='line-label'>Pro 会员 30 天</Text>
-              <Button
-                className={`btn-text ${lifetime ? 'btn-lifetime' : ''}`}
-                disabled={redeeming === 'pro30Day' || lifetime}
-                onClick={() => void handleRedeem('pro30Day', HONEY_PRICE.pro30Day)}
-              >
-                {lifetime ? LIFETIME_MEMBER_LABEL : redeeming === 'pro30Day' ? '兑换中…' : `${HONEY_PRICE.pro30Day} 积分`}
-              </Button>
-            </View>
-            <View className='list-line'>
-              <Text className='line-label'>AI 拍照识别 1 次（每日最多兑 2 次）</Text>
-              <Button
-                className='btn-text'
-                disabled={redeeming === 'ai1Scan'}
-                onClick={() => void handleRedeem('ai1Scan', HONEY_PRICE.ai1Scan)}
-              >
-                {redeeming === 'ai1Scan' ? '兑换中…' : `${HONEY_PRICE.ai1Scan} 积分`}
-              </Button>
-            </View>
+            {HONEY_REWARD_KINDS.map((kind) => {
+              const block = honeyRedeemBlock(kind, entitlement)
+              return (
+                <View className='list-line' key={kind}>
+                  <Text className='line-label'>{HONEY_REWARD_LABELS[kind]}</Text>
+                  <Button
+                    className={`btn-text ${block ? 'btn-lifetime' : ''}`}
+                    disabled={coreLoading || redeeming !== null || !!block}
+                    onClick={() => void handleRedeem(kind)}
+                  >
+                    {block?.label ?? (redeeming === kind ? '兑换中…' : `${HONEY_PRICE[kind]} 积分`)}
+                  </Button>
+                </View>
+              )
+            })}
             {redeemMsg ? <View className='notice'><Text>{redeemMsg}</Text></View> : null}
           </View>
 

@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import StoreKit
+import UIKit
 
 /**
  * DbeeIap —— D-Bee 原生 StoreKit 2 内购插件（iOS-only）。
@@ -20,6 +21,7 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getProducts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manageSubscriptions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getUnfinished", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishTransaction", returnType: CAPPluginReturnPromise)
     ]
@@ -104,9 +106,15 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// 当前有效权益，用于用户主动「恢复购买」。
+    /// 仅用户主动「恢复购买」才允许触发 App Store 登录提示；启动补单使用 getUnfinished。
     @objc func restore(_ call: CAPPluginCall) {
         Task {
+            do {
+                try await AppStore.sync()
+            } catch {
+                call.reject("无法同步 App Store 购买记录，请稍后重试", "RESTORE_SYNC_FAILED")
+                return
+            }
             var transactions: [[String: String]] = []
             for await result in Transaction.currentEntitlements {
                 do {
@@ -119,6 +127,21 @@ public class DbeeIapPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             call.resolve(["transactions": transactions])
+        }
+    }
+
+    @objc func manageSubscriptions(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let scene = bridge?.viewController?.viewIfLoaded?.window?.windowScene else {
+                call.reject("当前没有可用的订阅管理窗口", "NO_WINDOW_SCENE")
+                return
+            }
+            do {
+                try await AppStore.showManageSubscriptions(in: scene)
+                call.resolve()
+            } catch {
+                call.reject("无法打开订阅管理", "MANAGE_SUBSCRIPTIONS_FAILED")
+            }
         }
     }
 

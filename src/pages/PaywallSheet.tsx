@@ -3,7 +3,7 @@ import { IconCrown, IconGift } from '../components/Icons'
 import { Sheet } from '../components/Sheet'
 import type { DocId } from '../content/legal'
 import { FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS } from '../content/membership'
-import { PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, proNoticeText, type ProductId } from '../lib/entitlement'
+import { PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, proNoticeText, purchaseProductName, type ProductId } from '../lib/entitlement'
 import { REDEEM_CODE_RULE } from '../lib/validate'
 import { usePlan } from '../state/plan'
 import { errText } from '../lib/errmsg'
@@ -234,7 +234,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
     }
   }
 
-  /** 恢复购买（仅 iOS 订阅） */
+  /** 恢复 iOS 订阅或终身买断 */
   async function restore() {
     setErr('')
     setHint('')
@@ -360,15 +360,26 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
           审核员用的是演示账户（非订阅态），入口若只对会员可见，审核员看不到 = 仍判缺失。
           月会员未到期仍可购买年卡或终身；只有终身会员才隐藏购买区。 */}
       {isIOS() && (
-        <button
-          type="button"
-          className="btn btn-ghost"
-          style={{ width: '100%', marginTop: 12, fontSize: 13 }}
-          disabled={busy}
-          onClick={() => void manageSubscriptions()}
-        >
-          管理订阅
-        </button>
+        <>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ width: '100%', marginTop: 12, fontSize: 13 }}
+            disabled={busy || payingId !== null}
+            onClick={() => void manageSubscriptions()}
+          >
+            管理订阅
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ width: '100%', marginTop: 12, fontSize: 13 }}
+            disabled={busy || payingId !== null}
+            onClick={() => void restore()}
+          >
+            {busy ? <span className="spinner" /> : '恢复购买'}
+          </button>
+        </>
       )}
 
       {!lifetime && (
@@ -414,7 +425,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
                   }
                 }}
               >
-                <div className="pay-option-name">{p.name}</div>
+                <div className="pay-option-name">{purchaseProductName(p, isIOS())}</div>
                 <div className="pay-option-price">
                   {isIOS() && payingId === p.id && <span className="spinner" aria-hidden="true" />}
                   {isIOS() ? (
@@ -424,7 +435,7 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
                     priceTag(p)
                   )}
                 </div>
-                {p.highlight && <div className="pay-option-tag">最划算</div>}
+                {__TARGET_PLATFORM__ !== 'ios' && !isIOS() && p.highlight && <div className="pay-option-tag">最划算</div>}
               </button>
             ))}
           </div>
@@ -481,19 +492,6 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
                 </button>
               )}
             </div>
-          )}
-
-          {/* iOS 恢复购买（订阅制必需，否则 3.1.2 被拒） */}
-          {isIOS() && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ width: '100%', marginTop: 12, fontSize: 13 }}
-              disabled={busy || payingId !== null}
-              onClick={() => void restore()}
-            >
-              {busy ? <span className="spinner" /> : '恢复购买'}
-            </button>
           )}
 
           {/* 兑换码输入（仅 web/Android）：iOS 下隐藏，避免 Apple 3.1.1 认定绕过 IAP。

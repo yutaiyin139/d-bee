@@ -87,7 +87,8 @@ const MINI_CONFIG = 'mini/config/index.ts'
 const SERVER_XPAY = 'server/lib/xpay.mjs'
 const SERVER_APP = 'server/lib/app.mjs'
 const MIG_0046 = 'db/migrations/0046-wechat-xpay-settlement.sql'
-const MIG_0030 = 'db/migrations/0030-full-selfhost-mirror.sql'
+const MIG_0021 = 'db/migrations/0021-payment-orders.sql'
+const MIG_0038 = 'db/migrations/0038-lifetime-price-298.sql'
 const SHARED_CONST = 'packages/shared/src/constants/index.ts'
 
 /* ── 1. 端点路径：前端 XPAY_BASE 与网关 W 必须逐字一致 ─────────────── */
@@ -278,11 +279,11 @@ describe('xpay 护栏 7 · D_BEE_XPAY_ENABLED 构建期开关', () => {
 
 /* ── 8. 三档商品：productId 与价格四端同源 ──────────────────────────── */
 
-/** 三档权威定价（分）与其在迁移里的出处：0030 种子写 monthly/yearly；0038 把 lifetime 32800→29800。 */
-const PRICE_CENTS: Array<{ key: string; cents: number; mig: string }> = [
-  { key: 'PRICE_PRO_MONTHLY', cents: 1800, mig: MIG_0030 },
-  { key: 'PRICE_PRO_YEARLY', cents: 12800, mig: MIG_0030 },
-  { key: 'PRICE_LIFETIME', cents: 29800, mig: 'db/migrations/0038-lifetime-price-298.sql' },
+/** 0021 创建三档种子，0038 按商品 ID 更新终身档。 */
+const PRICE_CENTS = [
+  { product: 'proMonthly', key: 'PRICE_PRO_MONTHLY', cents: 1800 },
+  { product: 'proYearly', key: 'PRICE_PRO_YEARLY', cents: 12800 },
+  { product: 'lifetime', key: 'PRICE_LIFETIME', cents: 29800 },
 ]
 
 const sharedPriceYuan = (key: string): number =>
@@ -290,11 +291,11 @@ const sharedPriceYuan = (key: string): number =>
 
 describe('xpay 护栏 8 · 三档 productId/价格与迁移种子一致', () => {
   it.each(['proMonthly', 'proYearly', 'lifetime'])(
-    'PRODUCT_IDS.%s 的值必须出现在 0030 payment_products 种子里',
+    'PRODUCT_IDS.%s 的值必须出现在 0021 payment_products 种子里',
     (k) => {
       const id = code(SHARED_CONST).match(new RegExp(`${k}: '([^']+)'`))?.[1] ?? ''
       expect(
-        id !== '' && read(MIG_0030).includes(`"product_id":"${id}"`),
+        id !== '' && read(MIG_0021).includes(`('${id}',`),
         `PRODUCT_IDS.${k}='${id}' 与库内种子不一致 → 下单查价失败或买错档位` +
           '（平台道具 productId 也须与此逐字一致，否则 -15010）',
       ).toBe(true)
@@ -309,10 +310,13 @@ describe('xpay 护栏 8 · 三档 productId/价格与迁移种子一致', () => 
     ).toBe(cents)
   })
 
-  it.each(PRICE_CENTS)('$cents 分必须真实出现在 $mig（防「shared 对、库里是旧价」）', ({ cents, mig }) => {
-    expect(
-      read(mig).includes(String(cents)),
-      `${mig} 里找不到 ${cents} —— 库内定价可能停在旧值（如 lifetime 仍是 32800）`,
-    ).toBe(true)
+  it.each(PRICE_CENTS)('$product 对应的实际 SQL 价格必须为 $cents 分', ({ product, cents }) => {
+    const id = code(SHARED_CONST).match(new RegExp(`${product}: '([^']+)'`))?.[1]
+    const row = read(MIG_0021).split('\n').find((line) => line.includes(`('${id}',`))
+    const seeded = row?.match(/,\s*(\d+), 'CNY'\)/)?.[1]
+    const update = read(MIG_0038).match(/SET amount_cents = (\d+), updated_at = now\(\)\s+WHERE product_id = '([^']+)'\s+AND amount_cents = (\d+)/)
+    if (product === 'lifetime') expect(update?.[2]).toBe(id)
+    const effective = update?.[2] === id && update?.[3] === seeded ? update?.[1] : seeded
+    expect(Number(effective)).toBe(cents)
   })
 })

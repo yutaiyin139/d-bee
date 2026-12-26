@@ -141,7 +141,7 @@ describe('护栏 20-A · 收款流程仍是 checkout 那一条（下单→支付
   })
 
   it('核销仍走 verifyPaymentOrder（客户端不自建「支付成功」判定）', () => {
-    expect(/await verifyPaymentOrder\(orderNo, purchase\.providerTxnId, purchase\.receipt\)/.test(CHECKOUT.code)).toBe(true)
+    expect(/await verifyPaymentOrder\(orderNo, purchase\.providerTxnId, purchase\.receipt, ownerId \?\? undefined\)/.test(CHECKOUT.code)).toBe(true)
   })
 
   it('微信适配器的预下单调用网关客户端（不自己拼签名、不自己算价）', () => {

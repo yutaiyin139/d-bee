@@ -3,7 +3,7 @@ import { Sheet } from '../components/Sheet'
 import { MiniOrderGuide } from '../components/MiniOrderGuide'
 import { FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS } from '../content/membership'
 import { TransparencyNotes } from '../components/TransparencyNotes'
-import { FULL_RECORDING_CAPS, PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, quotaNotes } from '../lib/entitlement'
+import { FULL_RECORDING_CAPS, PRODUCTS, TRUST_NOTES, TRUST_NOTES_TITLE, priceTag, purchaseProductName, quotaNotes } from '../lib/entitlement'
 
 /**
  * 公开定价页（未登录也可见，2026-11-08）。
@@ -52,7 +52,7 @@ export function PricingSheet({ onClose }: { onClose: () => void }) {
       <div className="pay-grid" style={{ marginTop: 14 }}>
         {PRODUCTS.map((p) => (
           <div key={p.id} className={`pay-option ${p.highlight ? 'is-hl' : ''}`} aria-disabled="true">
-            <div className="pay-option-name">{p.name}</div>
+            <div className="pay-option-name">{purchaseProductName(p, false)}</div>
             <div className="pay-option-price">{priceTag(p)}</div>
             {p.highlight && <div className="pay-option-tag">最划算</div>}
           </div>

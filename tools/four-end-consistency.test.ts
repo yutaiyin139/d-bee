@@ -1479,13 +1479,11 @@ describe('护栏 16 · 微信运动 / 管理订阅 / 免费·订阅逻辑四端�
   })
 
   it('🔴 免费权益文案「文字描述识别」两端逐字一致', () => {
-    // 📌 2026-11-08 主端真源迁址：FREE_ITEMS 从 PaywallSheet.tsx 抽到 content/membership.ts
-    //   （公开定价页 PricingSheet 要复用同一份清单，两处各写一份必然漂移）。
-    //   故本断言的主端侧改为查 membership.ts；PaywallSheet 确实渲染这份清单由
-    //   tools/web-no-payment.test.ts 的「付费墙必须 import membership 清单」钉住。
+    const sharedMembership = readFileSync(join(ROOT, 'packages/shared/src/content/membership.ts'), 'utf8')
     expect(
-      /'文字描述识别、手动录入、体重饮水运动记录全部免费'/.test(miniPaywall) &&
-        /'文字描述识别、手动录入、体重饮水运动记录全部免费'/.test(mainMembership),
+      /FREE_ITEMS\.map/.test(miniPaywall) &&
+        /export \{ FREE_ITEMS, PAYWALL_LEAD, PRO_ITEMS \} from '@dbee\/shared'/.test(mainMembership) &&
+        /'文字描述识别、手动录入、体重饮水运动记录全部免费'/.test(sharedMembership),
       '11-08 统一录入层已补齐 text 模式，付款墙文案不能停在旧版「只有手动录入」',
     ).toBe(true)
   })
@@ -1578,35 +1576,23 @@ describe('护栏 17 · 用户可见文案单一真源（uiCopy）', () => {
   })
 })
 
-/**
- * 护栏 18 · 终身会员不得兑换 Pro 天数（2026-12-15 四端梳理新增）。
- *
- * 起因：逻辑骨架审计发现 mini 邀请页完全没有 lifetime 守卫——主端三重防护
- * （按钮 disabled + 「已是终身会员」文案 + handler 拦截），mini 三项全无，
- * 终身会员仍可点 pro1Day/pro30Day 白花积分。mini 本有 getEntitlement + isLifetime
- * 能力（paywall 页在用），属遗漏而非端能力限制。ai1Scan 不受档位限制，两端均可兑。
- */
-describe('护栏 18 · 终身会员兑换 Pro 两端一致', () => {
+describe('护栏 18 · 两个客户端消费同一积分兑换规则', () => {
   const mainInvite = byPath('src/pages/InviteCenter.tsx')!.code
   const miniInvite = byPath('mini/src/pages/invite/invite.tsx')!.code
+  const clients = [mainInvite, miniInvite]
 
-  it('🔴 两端 handler 都必须拦截终身会员兑换 Pro（ai1Scan 除外）', () => {
+  it('兑换请求前，两端 handler 都必须执行 shared 守卫和同步互斥', () => {
     expect(
-      /kind !== 'ai1Scan' && lifetime/.test(mainInvite) &&
-        /kind !== 'ai1Scan' && lifetime/.test(miniInvite) &&
-        /setRedeemMsg\(LIFETIME_NO_REDEEM\)/.test(mainInvite) &&
-        /setRedeemMsg\(LIFETIME_NO_REDEEM\)/.test(miniInvite),
-      '任一端缺守卫 → 终身会员白花积分兑 Pro，或两端提示不一致',
+      clients.every((c) => /if \(redeemingRef\.current \|\| coreLoading\) return[\s\S]+?redeemingRef\.current = true[\s\S]+?const block = honeyRedeemBlock\(kind, entitlement\)\s+if \(block\) \{\s*setRedeemMsg\(block.message\)\s*return/.test(c)),
     ).toBe(true)
   })
 
-  it('🔴 两端 Pro 兑换按钮都必须 lifetime 时 disabled + 文案走真源', () => {
+  it('两端兑换按钮禁用状态、奖品名和价格来自相同规则', () => {
     expect(
-      /redeeming === 'pro1Day' \|\| lifetime/.test(mainInvite) &&
-        /redeeming === 'pro30Day' \|\| lifetime/.test(mainInvite) &&
-        /redeeming === 'pro1Day' \|\| lifetime/.test(miniInvite) &&
-        /redeeming === 'pro30Day' \|\| lifetime/.test(miniInvite) &&
-        /LIFETIME_MEMBER_LABEL/.test(mainInvite) && /LIFETIME_MEMBER_LABEL/.test(miniInvite),
+      clients.every((c) => c.includes('HONEY_REWARD_KINDS.map((kind) =>') &&
+        c.includes('{HONEY_REWARD_LABELS[kind]}') &&
+        c.includes('disabled={coreLoading || redeeming !== null || !!block}') &&
+        c.includes('{block?.label ?? (redeeming === kind') && c.includes('${HONEY_PRICE[kind]} 积分')),
     ).toBe(true)
   })
 
@@ -1617,12 +1603,11 @@ describe('护栏 18 · 终身会员兑换 Pro 两端一致', () => {
     ).toBe(true)
   })
 
-  it('🔴 mini 必须加载 entitlement 并派生 lifetime（否则守卫恒 false 形同虚设）', () => {
+  it('mini 必须加载 entitlement，兑换后独立刷新余额、流水和权益', () => {
     expect(
-      /getEntitlement\(\)/.test(miniInvite) &&
-        /setEntitlement\(ent\)/.test(miniInvite) &&
-        /isLifetime\(entitlement\)/.test(miniInvite),
-      '只加守卫不加载权益 → lifetime 恒 false，终身会员仍可兑换',
+      /getEntitlement\(\).then\(\(ent\) => \{\s*if \(alive\) setEntitlement\(ent\)/.test(miniInvite) &&
+        /Promise\.allSettled\(\[\s*getHoneyBalance\(\)\.then\(setBalance\),\s*listHoneyLedger\(200\)\.then\(setLedger\),\s*getEntitlement\(\)\.then\(setEntitlement\)/.test(miniInvite) &&
+        /if \(res.ok\) \{\s*setRedeemMsg\('兑换成功！'\)\s*await refreshRewards\(\)\s*\} else \{\s*setRedeemMsg\(res.message\)/.test(miniInvite),
     ).toBe(true)
   })
 })

@@ -1,7 +1,7 @@
 /**
  * 「管理订阅」门面（小程序端）—— 严格对齐主工程 src/lib/manageSubscription.ts 的形状。
  *
- * 主端：跳 Apple 系统订阅管理页 `itms-apps://apps.apple.com/account/subscriptions`
+ * 主端：由 StoreKit `showManageSubscriptions` 打开系统订阅管理
  *       （App Store Guideline 3.1.2 硬要求，且入口**无论是否会员一律显示**）。
  * 小程序：本端即使开启虚拟支付售卖（`XPAY_SALE_ENABLED`，见 xpayEnabled.ts）也是
  *       **道具直购**（一次性购买时长、不自动续费），没有系统订阅可取消 ——

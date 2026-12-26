@@ -6,7 +6,7 @@
  * 在仓里存了 **4 份互相漂移的人工副本**，且已经在卖**代码里根本不存在的能力**：
  *   · Pro 清单里写着「个性化完整膳食计划与长期规划」「宏量营养素深度分析」
  *   · 免费清单里写着「完善资料可再领拍照次数」
- * `src/content/membership.ts` 的注释逐条记载了这些声称**已被删掉**的原因
+ * `packages/shared/src/content/membership.ts` 的注释记录了撤下相关声称的原因
  * （11-13 / 11-03）：注册引导里的 generatePlan 对免费用户也跑一次、App 内没有
  * 独立的长期膳食方案入口、宏量数字在免费报告里已展示（非 Pro 专属）、
  * 完善资料实际发的是**蜜糖积分**而不是拍照次数（`src/state/plan.tsx` 的 grantHoney）。
@@ -217,7 +217,7 @@ describe('护栏 R2-B · revoked_claims 黑名单齐全（对外文案的对账�
   })
 
   it('真源 membership.ts 的注释确实记载了这些删除（黑名单不是凭空造的）', () => {
-    const src = read('src/content/membership.ts')
+    const src = read('packages/shared/src/content/membership.ts')
     expect(src).toContain('完善资料再送拍照次数')
     expect(src).toContain('宏量营养素深度分析')
     expect(src).toContain('grantHoney')

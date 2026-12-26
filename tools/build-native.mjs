@@ -160,6 +160,8 @@ console.log(`   目标平台：${PLATFORM}（Android 专属文案与支付渠道
 console.log('='.repeat(72))
 
 try {
+  // @dbee/shared 指向编译后的 dist；git pull 不会重跑 postinstall。
+  await run('npm', ['--prefix', 'packages/shared', 'run', 'build'], env)
   await run('npx', ['vite', 'build', '--mode', MODE], env)
   // 🔴 法律静态页必须与主构建同平台：它用 vite SSR 加载 legal.ts，
   //    不传平台就会把 Android 段落写进 iOS 包的 legal/*.html（审核员 curl 即可读到）。
@@ -182,15 +184,15 @@ try {
   }
 
   console.log('\n' + '='.repeat(72))
-  console.log('🔴 提审前必做（铁律 #13：本地绿 ≠ 产物绿，必须扫产物）：')
-  console.log(`   1. node tools/check-ios-binary.mjs          # 扫 dist/ 零 Android 命中`)
   if (PLATFORM === 'ios') {
+    console.log('🔴 iOS 提审前扫描：')
+    console.log(`   1. node tools/check-ios-binary.mjs          # 扫 dist/ 零 Android 命中`)
     console.log(`   2. node tools/check-ios-binary.mjs ios      # 扫 ios/App/App/ 随包副本`)
-    console.log(`      （含 capacitor.config.json 的 "android" 键与安卓插件名）`)
+    console.log('   3. 两次扫描都零命中，才可在 Mac 上 Archive 提审')
   } else {
-    console.log(`   2. node tools/check-ios-binary.mjs android   # 扫 android 随包副本`)
+    console.log('Android 提审：用 Gradle assembleRelease 输出 APK，核对 apk 包名、版本及签名指纹。')
+    console.log('如随后需要出 iOS 包，先运行 npm run native:sync:ios 重新构建并同步。')
   }
-  console.log('   3. 两次扫描都零命中，才可在 Mac 上 Archive 提审')
   console.log('='.repeat(72))
 } catch (e) {
   console.error(`\n💥 构建失败：${e?.message || e}`)

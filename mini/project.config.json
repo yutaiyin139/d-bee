@@ -4,7 +4,7 @@
   "description": "D-Bee 自律蜜蜂小程序（Taro 4 编译产物）",
   "appid": "wxb7c7122de9c3ab1f",
   "setting": {
-    "urlCheck": false,
+    "urlCheck": true,
     "es6": false,
     "enhance": true,
     "postcss": false,

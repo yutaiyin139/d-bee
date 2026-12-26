@@ -33,6 +33,7 @@ import {
   POLICE_BEIAN,
   POLICE_QUERY_URL,
   PRODUCTS,
+  purchaseProductName,
 } from '@dbee/shared'
 import { XPAY_SALE_ENABLED } from '../lib/xpayEnabled'
 
@@ -137,7 +138,7 @@ export const DOCS: Doc[] = [
              开关关 → 保持原「免费提供」表述不动，与 2026-11-02 整改状态一致。
              档位名取 shared PRODUCTS（单一真相源），避免手写漂移。 */
           XPAY_SALE_ENABLED
-            ? `本服务由 ${SITE.operator} 开发并运营。基础记录功能免费提供；会员权益（${PRODUCTS.map((p) => p.name).join('、')}）为可选付费项，通过微信虚拟支付一次性购买对应时长，不自动续费、不自动扣款，无需取消，到期后可自行重新购买。价格以付费墙页面展示为准。`
+            ? `本服务由 ${SITE.operator} 开发并运营。基础记录功能免费提供；会员权益（${PRODUCTS.map((p) => purchaseProductName(p, false)).join('、')}）为可选付费项，通过微信虚拟支付一次性购买对应时长，不自动续费、不自动扣款，无需取消，到期后可自行重新购买。价格以付费墙页面展示为准。`
             : `本服务由 ${SITE.operator} 开发并运营，当前在本小程序内免费提供，不销售任何商品或服务，不涉及在线支付。`,
         ],
       },

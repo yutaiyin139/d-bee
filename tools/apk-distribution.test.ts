@@ -109,7 +109,7 @@ function sharedConst(name: string): string {
 const APP_BEIAN_TRUTH = sharedConst('APP_ICP_BEIAN')
 const ICP_BEIAN_TRUTH = sharedConst('ICP_BEIAN_D_BEE_CN')
 
-// ── Android 构建真源（基线的 versionCode/label/包名必须与之逐字一致）──────
+// ── Android 构建真源：新候选可领先分发基线；不能复用旧 versionCode 换版本名 ──
 const BUILD_GRADLE = read('android/app/build.gradle')
 const VARIABLES_GRADLE = read('android/variables.gradle')
 const STRINGS_XML = read('android/app/src/main/res/values/strings.xml')
@@ -148,12 +148,15 @@ describe('护栏 30-A · 基线登记 ↔ 真实 APK 逐字一致', () => {
     expect(realSha256()).toBe(APK.sha256)
   })
 
-  it('基线 apk.versionCode 与 android/app/build.gradle 一致', () => {
-    expect(gradleInt('versionCode')).toBe(APK.versionCode)
+  it('当前 Android 源码的 versionCode 不得早于已登记 APK', () => {
+    expect(gradleInt('versionCode')).toBeGreaterThanOrEqual(APK.versionCode)
   })
 
-  it('基线 apk.versionName 与 android/app/build.gradle 一致', () => {
-    expect(gradleStr('versionName')).toBe(APK.versionName)
+  it('相同 versionCode 必须保持同一版本名；新提审候选与产品版本一致', () => {
+    const expected = gradleInt('versionCode') === APK.versionCode
+      ? APK.versionName
+      : JSON.parse(read('package.json')).version
+    expect(gradleStr('versionName')).toBe(expected)
   })
 
   it('基线 apk.packageName 与 build.gradle applicationId 一致', () => {
