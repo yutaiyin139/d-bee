@@ -11,6 +11,7 @@ import {
   refundConfirmText,
 } from '@dbee/shared'
 import { fetchRefundPreview, submitRefund, type RefundPreview } from '../lib/payment/refundClient'
+import { IOS_APPLE_REFUND_POLICY } from '../content/iosRefund'
 
 /**
  * 「我的 → 账号管理」里的退款行。默认只显示一行灰色「退款」，
@@ -76,9 +77,19 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
       </div>
       {open && (
         <div style={{ paddingBottom: 4 }}>
-          {view.refundable && <div className="helper">{REFUND_RULE_SUMMARY}</div>}
+          {view.refundable && (
+            <div className="helper">
+              {__TARGET_PLATFORM__ !== 'ios'
+                ? REFUND_RULE_SUMMARY
+                : view.channel === 'honey'
+                  ? view.message
+                  : `以下规则只适用于此笔自营订单，不适用于 App Store 购买。${REFUND_RULE_SUMMARY}`}
+            </div>
+          )}
           {!view.refundable && view.channel === 'apple' && (
-            <div className="helper">{view.message || REFUND_APPLE_BODY}</div>
+            <div className="helper">
+              {__TARGET_PLATFORM__ === 'ios' ? IOS_APPLE_REFUND_POLICY : (view.message || REFUND_APPLE_BODY)}
+            </div>
           )}
           {view.refundable && (
             <button

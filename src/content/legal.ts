@@ -30,6 +30,7 @@ import {
   POLICE_QUERY_URL,
 } from '@dbee/shared'
 import { ALIPAY_SALE_ENABLED, APPPAY_SALE_ENABLED, MINI_APP_NAME, XPAY_SALE_ENABLED } from '../lib/miniOrderGuide'
+import { IOS_APPLE_REFUND_POLICY, IOS_HONEY_REFUND_POLICY } from './iosRefund'
 
 /**
  * 🔴 构建期环境覆盖口（法律文本里的运营主体/备案号/联系邮箱可被 env 覆盖）。
@@ -304,13 +305,9 @@ export const DOCS: Doc[] = [
           XPAY_SALE_ENABLED
             ? `网页版仅展示价格，不提供在线支付，也不会通过网页收取任何费用；如需购买，请在微信小程序「${MINI_APP_NAME}」内完成下单，实际可购档位与成交价格以小程序内展示为准，按小程序内公示的计费方式执行。`
             : '网页版仅展示价格，不提供在线支付，也不会通过网页收取任何费用，不提供任何购买入口；会员权益的实际购买渠道以对应购买页面展示为准。',
-          // 🔴 2026-12-22（Guideline 3.1.1 精神 + 2.3.10 同源）：退款句按平台分叉。
-          //   iOS 版只写 App Store 内购退款——iOS 用户**只能**通过 IAP 购买，
-          //   向他们披露「微信支付和支付宝购买可在…申请退款」等于暗示存在
-          //   第三方购买渠道（Apple 对此极其敏感），而该渠道在 iOS 包里根本不存在。
-          //   折算规则（7 天内全额 / 之后按未使用时长）两端一致，逐字保留。
+          // Apple 自行审核原生内购退款；自营订单规则只适用于自营购买。
           __TARGET_PLATFORM__ === 'ios'
-            ? '退款：iOS App 内购请到 App Store 的购买记录中申请，按 Apple 的退款政策处理；你也可以通过「我的 → 账号管理 → 退款」提交申请，我们会协助你完成。购买后 7 天内全额退回原支付方式；之后按未使用时长折算，不退积分、代金券和蜜糖。用蜜糖兑换的会员，撤销时退回蜜糖，蜜糖不能提现。'
+            ? `退款：${IOS_APPLE_REFUND_POLICY}${IOS_HONEY_REFUND_POLICY}`
             : '退款：iOS App 内购请到 App Store 的购买记录中申请。微信支付和支付宝购买可在「我的 → 账号管理 → 退款」申请。购买后 7 天内全额退回原支付方式；之后按未使用时长折算，不退积分、代金券和蜜糖。用蜜糖兑换的会员，撤销时退回蜜糖，蜜糖不能提现。',
           '购买成功后可跨设备使用同一账号的权益；iOS 订阅的恢复购买可通过付费墙内的「恢复购买」按钮完成。',
           // 🔴 2026-12-14 积分有效期显著告知（《零售商促销行为管理办法》第 15 条：

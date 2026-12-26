@@ -10,7 +10,16 @@
  *          / isDuplicatePhoto / summarizePhoto
  *  - 类型：UserPlan / Entitlement / Product / ProductId / HoneyRewardKind / LadderHint ...
  *
- * 本文件只做 re-export，保证现有 `import { ... } from '../lib/entitlement'`
- * 的调用点零改动。若需修改规则，请改 `packages/shared/src/`，不要在这里改。
+ * 规则仍由 shared 提供；iOS 仅按 App Store 渠道替换公共提示里的退款说明。
  */
+import { DATA_RIGHTS_NOTES as SHARED_DATA_RIGHTS_NOTES, TRUST_NOTES as SHARED_TRUST_NOTES } from '@dbee/shared'
+import { withIosRefundPolicy } from '../content/iosRefund'
+
 export * from '@dbee/shared'
+
+export const DATA_RIGHTS_NOTES = __TARGET_PLATFORM__ === 'ios'
+  ? withIosRefundPolicy(SHARED_DATA_RIGHTS_NOTES)
+  : SHARED_DATA_RIGHTS_NOTES
+export const TRUST_NOTES = __TARGET_PLATFORM__ === 'ios'
+  ? withIosRefundPolicy(SHARED_TRUST_NOTES)
+  : SHARED_TRUST_NOTES
