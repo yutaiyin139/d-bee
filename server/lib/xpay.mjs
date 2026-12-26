@@ -432,6 +432,18 @@ export function createXpayHandlers(deps) {
   async function settleFromPayload(p, source) {
     const goods = p.goods ?? {}
     const pay = p.wechatPay ?? {}
+    const paidCents = goods.actualPrice != null ? Number(goods.actualPrice) : null
+    if (p.outTradeNo && Number.isFinite(paidCents)) {
+      const { rows: orderRows } = await pool.query(
+        `SELECT amount_cents FROM public.payment_orders WHERE order_no = $1`,
+        [p.outTradeNo],
+      )
+      const expect = Number(orderRows[0]?.amount_cents)
+      if (Number.isFinite(expect) && paidCents < expect) {
+        logger.warn(`[xpay] ${source} 金额不足 out_trade_no=${p.outTradeNo} paid=${paidCents} expect=${expect}`)
+        return { ok: false, code: 'amount_mismatch' }
+      }
+    }
     const { rows } = await pool.query(
       `SELECT public.settle_xpay_purchase($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) AS r`,
       [

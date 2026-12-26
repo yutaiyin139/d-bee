@@ -432,6 +432,15 @@ section('POST /notify · 异常报文与退款')
   assert('unknown_product → ErrCode 非 0（触发重试）', j1.ErrCode !== 0, JSON.stringify(j1))
   assert('unknown_product 留痕 processed=false + error', mockPool.notifications.some((n) => n.out_trade_no === 'PO20261108000005' && n.processed === false && n.error === 'unknown_product'))
 
+  mockPool.seedOrder('PO20261108000015', OWNER, 'dbee_pro_monthly')
+  const underpay = await postXml(`${W}/notify?${pushQuery('17300000031', 'n31')}`, deliverXml({
+    OutTradeNo: 'PO20261108000015', ActualPrice: 1, Attach: 'PO20261108000015',
+  }))
+  const underpayReply = await parseReply(underpay)
+  assert('实付低于订单金额不发权益', underpayReply.ErrCode !== 0 && !mockPool.xtxns.get('PO20261108000015'), JSON.stringify(underpayReply))
+  assert('金额不足留痕 amount_mismatch', mockPool.notifications.some((n) => n.out_trade_no === 'PO20261108000015' && n.processed === false && n.error === 'amount_mismatch'))
+  assert('金额不足订单仍是 pending', mockPool.orders.get('PO20261108000015').status === 'pending')
+
   // 退款推送 → revoke：权益回收、订单 refunded、ErrCode=0
   const r2 = await postXml(`${W}/notify?${pushQuery('1730000004', 'n4')}`, deliverXml({
     Event: 'xpay_refund_notify', OutTradeNo: 'PO20261108000001',

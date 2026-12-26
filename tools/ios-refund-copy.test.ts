@@ -32,5 +32,8 @@ describe('iOS 退款口径', () => {
     const request = read('src/components/RefundRequest.tsx')
     expect(request).toContain("__TARGET_PLATFORM__ === 'ios' ? IOS_APPLE_REFUND_POLICY")
     expect(request).toContain('只适用于此笔自营订单，不适用于 App Store 购买')
+    expect(request).toContain("view?.channel === 'honey' && ready && !pro")
+    expect(read('mini/src/components/RefundRequest.tsx')).toContain("view?.channel === 'honey' && !honeyUndoAllowed")
+    expect(read('mini/src/pages/profile/profile.tsx')).toContain('honeyUndoAllowed={pro}')
   })
 })

@@ -981,7 +981,7 @@ export default function ProfilePage() {
         {confirmDeleteAcct ? (
           <View className='helper danger'><Text>{DELETE_ACCOUNT_CONFIRM_WARNING}</Text></View>
         ) : null}
-        <RefundRequest onRefunded={() => { void loadEntitlement() }} />
+        <RefundRequest honeyUndoAllowed={pro} onRefunded={() => { void loadEntitlement() }} />
       </View>
 
       {/* P1.6 数据权与退款 / P1.4 已有能力 / P1.5 次数规则：与主端共用 @dbee/shared 文案真源。

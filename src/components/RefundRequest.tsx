@@ -12,12 +12,14 @@ import {
 } from '@dbee/shared'
 import { fetchRefundPreview, submitRefund, type RefundPreview } from '../lib/payment/refundClient'
 import { IOS_APPLE_REFUND_POLICY } from '../content/iosRefund'
+import { usePlan } from '../state/plan'
 
 /**
  * 「我的 → 账号管理」里的退款行。默认只显示一行灰色「退款」，
  * 点开后才看到规则和申请动作。苹果订单只说明去 App Store 申请。
  */
 export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
+  const { pro, ready } = usePlan()
   const [view, setView] = useState<RefundPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -32,11 +34,14 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
     return () => { cancelled = true }
   }, [])
 
-  const visible = !!view && (view.refundable || view.channel === 'apple' || !!note)
+  // 过期蜜糖会员在页面上是免费版。服务端也会拒绝，这里不再画出「退回蜜糖」。
+  const honeyBlocked = view?.channel === 'honey' && ready && !pro
+  const refundable = !!view?.refundable && !honeyBlocked
+  const visible = !!view && (refundable || view.channel === 'apple' || !!note)
   if (!visible || !view) return null
 
   async function apply() {
-    if (!view?.refundable || busy) return
+    if (!refundable || busy) return
     if (!window.confirm(refundConfirmText(view.message, view.amount_cents))) return
     setBusy(true)
     setNote('')
@@ -77,7 +82,7 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
       </div>
       {open && (
         <div style={{ paddingBottom: 4 }}>
-          {view.refundable && (
+          {refundable && (
             <div className="helper">
               {__TARGET_PLATFORM__ !== 'ios'
                 ? REFUND_RULE_SUMMARY
@@ -86,12 +91,12 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
                   : `以下规则只适用于此笔自营订单，不适用于 App Store 购买。${REFUND_RULE_SUMMARY}`}
             </div>
           )}
-          {!view.refundable && view.channel === 'apple' && (
+          {!refundable && view.channel === 'apple' && (
             <div className="helper">
               {__TARGET_PLATFORM__ === 'ios' ? IOS_APPLE_REFUND_POLICY : (view.message || REFUND_APPLE_BODY)}
             </div>
           )}
-          {view.refundable && (
+          {refundable && (
             <button
               type="button"
               className="btn-text"

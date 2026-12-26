@@ -153,6 +153,12 @@ const appleSubmit = await refund.submit(req(), {})
 assert('苹果单提交被拒绝', appleSubmit.status === 409 && appleSubmit.body.error === 'apple_refund')
 assert('苹果单没有调用退款接口', refundBodies.length === 0 && revokes.length === 0)
 
+honeyOffer = { points: 100, days: 1 }
+honeyUndos.length = 0
+const honeyAfterApple = await refund.preview(req(), {})
+assert('旧苹果订单不能挡住仍有效的蜜糖撤销', honeyAfterApple.body.refundable === true && honeyAfterApple.body.channel === 'honey')
+honeyOffer = null
+
 target = { ...target, channel: 'wechat', provider: 'wechat_xpay' }
 mode = 'apple'
 const typed = await xpay.refundPaidOrder(OWNER, target)

@@ -17,7 +17,7 @@ import { GatewayError } from '../lib/gateway'
 import './RefundRequest.scss'
 
 /** 「我的 → 账号管理」里的退款行。默认收起，点开才看到规则和申请动作。 */
-export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
+export function RefundRequest({ onRefunded, honeyUndoAllowed = true }: { onRefunded: () => void; honeyUndoAllowed?: boolean }) {
   const [view, setView] = useState<RefundPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -31,11 +31,13 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
     return () => { cancelled = true }
   }, [])
 
-  const visible = !!view && (view.refundable || view.channel === 'apple' || !!note)
+  const honeyBlocked = view?.channel === 'honey' && !honeyUndoAllowed
+  const refundable = !!view?.refundable && !honeyBlocked
+  const visible = !!view && (refundable || view.channel === 'apple' || !!note)
   if (!visible || !view) return null
 
   async function apply() {
-    if (!view?.refundable || busy) return
+    if (!refundable || busy) return
     const modal = await Taro.showModal({
       title: REFUND_BUTTON,
       content: refundConfirmText(view.message, view.amount_cents),
@@ -68,11 +70,11 @@ export function RefundRequest({ onRefunded }: { onRefunded: () => void }) {
       </View>
       {open ? (
         <View className='refund-panel'>
-          {view.refundable ? <Text className='refund-rule'>{REFUND_RULE_SUMMARY}</Text> : null}
-          {!view.refundable && view.channel === 'apple' ? (
+          {refundable ? <Text className='refund-rule'>{REFUND_RULE_SUMMARY}</Text> : null}
+          {!refundable && view.channel === 'apple' ? (
             <Text className='refund-rule'>{view.message || REFUND_APPLE_BODY}</Text>
           ) : null}
-          {view.refundable ? (
+          {refundable ? (
             <Button className='refund-action' disabled={busy} onClick={() => void apply()}>
               {busy ? REFUND_WORKING : view.channel === 'honey' ? REFUND_HONEY_BUTTON : REFUND_BUTTON}
             </Button>

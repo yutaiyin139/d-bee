@@ -82,23 +82,8 @@ export function createUserRefundHandlers(deps) {
 
   async function describe(ownerId) {
     const row = await loadTarget(ownerId)
-    if (row && (row.channel === 'apple' || row.provider === 'apple')) {
-      return {
-        row,
-        quote: null,
-        honey: null,
-        view: {
-          refundable: false,
-          channel: 'apple',
-          product_id: row.product_id ?? null,
-          plan: row.plan ?? null,
-          amount_cents: row.amount_cents ?? null,
-          message: APPLE_MESSAGE,
-        },
-      }
-    }
-
-    const quote = row ? cashQuote(row) : null
+    const appleOrder = !!(row && (row.channel === 'apple' || row.provider === 'apple'))
+    const quote = row && !appleOrder ? cashQuote(row) : null
     if (row && quote?.refundable) {
       return {
         row,
@@ -116,6 +101,8 @@ export function createUserRefundHandlers(deps) {
       }
     }
 
+    // 当前会员仍是有效的蜜糖兑换时，优先退回蜜糖。
+    // 旧的苹果订单即使还挂在账上，也不能挡住这次撤销。
     const honey = await honeyOffer(ownerId)
     if (honey) {
       return {
@@ -129,6 +116,22 @@ export function createUserRefundHandlers(deps) {
           plan: 'pro',
           amount_cents: null,
           message: `这次会员是用蜜糖兑换的。撤销后会退回 ${honey.points} 蜜糖，并收回 ${honey.days} 天。蜜糖不能提现。`,
+        },
+      }
+    }
+
+    if (appleOrder) {
+      return {
+        row,
+        quote: null,
+        honey: null,
+        view: {
+          refundable: false,
+          channel: 'apple',
+          product_id: row.product_id ?? null,
+          plan: row.plan ?? null,
+          amount_cents: row.amount_cents ?? null,
+          message: APPLE_MESSAGE,
         },
       }
     }
