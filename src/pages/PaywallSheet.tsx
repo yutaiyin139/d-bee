@@ -146,8 +146,9 @@ export function PaywallSheet({ onOpenLegal }: { onOpenLegal: (id: DocId) => void
       setErr('')
       setHint('')
       setFreeOpen(false)
+      void refresh().catch(() => {})
     }
-  }, [paywall.open])
+  }, [paywall.open, refresh])
 
   // iOS：付费墙每次打开时拉一次商店价格。失败则禁用购买（见 iosPriceState 注释）。
   // priceNonce 变化即重新拉取，供「重试」按钮使用（网络抖动/商店短暂不可用时可自救）。

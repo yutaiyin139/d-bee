@@ -51,7 +51,7 @@ interface PlanContextValue {
   paywall: { open: boolean; reason: string }
   openPaywall: (reason?: string) => void
   closePaywall: () => void
-  refresh: () => Promise<void>
+  refresh: () => Promise<boolean>
 }
 
 const PlanContext = createContext<PlanContextValue | null>(null)
@@ -71,7 +71,7 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       setEntitlement(null)
       setPhotoQuota({ base: 0, bonus: 0, total: FREE_DAILY_AI })
       setReady(true)
-      return
+      return true
     }
     try {
       const ent = await getEntitlement()
@@ -82,10 +82,11 @@ export function PlanProvider({ children }: { children: ReactNode }) {
         const q = await getPhotoQuota()
         setPhotoQuota({ base: q.baseRemaining, bonus: q.bonusRemaining, total: q.totalRemaining })
       }
+      return true
     } catch {
-      // 读不到权益不阻塞使用，按免费档处理
-      setEntitlement(null)
-      setPhotoQuota({ base: FREE_DAILY_AI, bonus: 0, total: FREE_DAILY_AI })
+      // 读失败时保留上一次成功读到的权益。购买刚核销成功时若这次重读失败，
+      // 不能把界面打回免费版，否则用户会以为「有效期至」没有刷新。
+      return false
     } finally {
       setReady(true)
     }
@@ -119,6 +120,18 @@ export function PlanProvider({ children }: { children: ReactNode }) {
       }
     })
     return off
+  }, [refresh])
+
+  // 回到前台、打开「我的」或付费墙时都要再读一次。会员到期日以服务端为准，
+  // 不能只在登录时读一次，否则订阅刚生效或 TestFlight 续订后界面会停在旧状态。
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      void refresh().catch(() => {})
+      void initializePaymentRecovery(refresh).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
   }, [refresh])
 
   const pro = useMemo(() => isPro(entitlement), [entitlement])
