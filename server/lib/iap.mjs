@@ -177,6 +177,24 @@ function pickTransaction(body, wantTxnId, wantProductId) {
  * 钉扎根证书 + 逐级验签 + 有效期 + Apple 专用 OID，一个都不能少：
  * 少了钉扎 = 任何人自签一条链就能伪造通知给你发会员/吊销会员。
  */
+/**
+ * Node 的 X509Certificate.validFrom / validTo 是字符串，不是 Date。
+ * 新版本另有 validFromDate / validToDate；旧运行时只能解析那两个字符串。
+ * 直接调 .getTime() 会在真实 Apple 证书链上抛
+ * 「c.validFrom.getTime is not a function」，购买和服务器通知都会核销失败。
+ */
+export function certValidityMs(cert, edge) {
+  const dateValue = edge === 'from' ? cert?.validFromDate : cert?.validToDate
+  if (dateValue instanceof Date && Number.isFinite(dateValue.getTime())) return dateValue.getTime()
+  const raw = edge === 'from' ? cert?.validFrom : cert?.validTo
+  if (raw instanceof Date && Number.isFinite(raw.getTime())) return raw.getTime()
+  const parsed = Date.parse(String(raw ?? ''))
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`x5c 证书${edge === 'from' ? '生效' : '到期'}时间无法解析`)
+  }
+  return parsed
+}
+
 function verifyCertChain(x5c) {
   if (!Array.isArray(x5c) || x5c.length < 2) {
     throw new Error('x5c 证书链缺失或过短')
@@ -192,7 +210,7 @@ function verifyCertChain(x5c) {
   // ② 逐级：issuer 签发校验 + 签名验证 + 有效期
   for (let i = 0; i < certs.length; i++) {
     const c = certs[i]
-    if (now < c.validFrom.getTime() || now > c.validTo.getTime()) {
+    if (now < certValidityMs(c, 'from') || now > certValidityMs(c, 'to')) {
       throw new Error(`x5c[${i}] 不在有效期内`)
     }
     if (i + 1 < certs.length) {
