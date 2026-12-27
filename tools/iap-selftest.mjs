@@ -25,7 +25,8 @@
  */
 import { createApp } from '../server/lib/app.mjs'
 import { signJwt } from '../server/lib/jwt.mjs'
-import { createHash } from 'node:crypto'
+import { APPLE_ROOT_CA_DER, certValidityMs } from '../server/lib/iap.mjs'
+import { createHash, X509Certificate } from 'node:crypto'
 
 let failed = 0
 let passed = 0
@@ -629,6 +630,21 @@ section('StoreKit 2 · 交易 JWS 核销')
   await otherApp.close()
   await sandbox.close()
   await revoked.close()
+}
+
+// ── 真实 Apple 根证书：validFrom 是字符串，不能当 Date 用 ──
+section('JWS 证书有效期 · Node X509Certificate')
+{
+  const cert = new X509Certificate(APPLE_ROOT_CA_DER)
+  assert('validFrom 是字符串（旧写法 .getTime 会炸）', typeof cert.validFrom === 'string', typeof cert.validFrom)
+  let threw = false
+  try { cert.validFrom.getTime() } catch (e) { threw = /getTime is not a function/.test(String(e?.message || e)) }
+  assert('直接 validFrom.getTime 会失败', threw)
+  const fromMs = certValidityMs(cert, 'from')
+  const toMs = certValidityMs(cert, 'to')
+  const now = Date.now()
+  assert('根证书生效时间可解析', Number.isFinite(fromMs) && fromMs < now, String(fromMs))
+  assert('根证书到期时间可解析', Number.isFinite(toMs) && toMs > now, String(toMs))
 }
 
 // ── 汇总 ──
