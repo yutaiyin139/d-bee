@@ -140,7 +140,7 @@ export default function Paywall() {
       const ent = await getEntitlement()
       setEntitlement(ent)
     } catch {
-      setEntitlement(null)
+      // 读失败时保留上一次权益，避免刚开通会员又被显示成免费版。
     }
   }
 

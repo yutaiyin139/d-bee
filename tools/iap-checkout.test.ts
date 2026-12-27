@@ -177,6 +177,17 @@ describe('iOS IAP 异常恢复闭环', () => {
     expect(pendingRecords()).toHaveLength(0)
   })
 
+  it('核销成功后若首次重读失败，会继续刷新直到读到新权益', async () => {
+    const checkoutModule = await loadCheckout()
+    const refresh = vi.fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true)
+    const result = await checkoutModule.checkout('proMonthly', 'apple', refresh)
+
+    expect(result.status).toBe('ok')
+    expect(refresh).toHaveBeenCalledTimes(2)
+  })
+
   it('服务端已发权益但 finish 失败，重试保持记录并最终完成交易', async () => {
     vi.mocked(store.adapter.finishPurchase!).mockRejectedValueOnce(new Error('native finish failed'))
     let checkoutModule = await loadCheckout()

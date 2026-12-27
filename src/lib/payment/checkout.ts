@@ -35,7 +35,7 @@ const settlementInFlight = new Map<string, { ownerId: string | null; result: Pro
 let pendingWriteQueue: Promise<void> = Promise.resolve()
 let recoveryQueue: Promise<void> = Promise.resolve()
 let removeUpdateListener: (() => void) | null = null
-let refreshEntitlement: (() => Promise<void>) | undefined
+let refreshEntitlement: (() => Promise<unknown>) | undefined
 
 export async function getAdapter(provider?: PayProvider): Promise<PaymentAdapter | null> {
   const platform = platformName()
@@ -153,10 +153,16 @@ function settlePurchase(
 }
 
 async function refreshAfterGrant(): Promise<void> {
-  try {
-    await refreshEntitlement?.()
-  } catch {
-    // 权益已经落库；刷新失败不反向把成功支付报成失败，下次进入页面会再读。
+  // 核销刚落库时，紧接着的一次重读偶发失败或读到旧值。连续重试，
+  // 让「我的」页和付费墙尽快拿到新的 plan / pro_until。
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const refreshed = await refreshEntitlement?.()
+      if (refreshed !== false) return
+    } catch {
+      // 权益已经落库；刷新失败不反向把成功支付报成失败。
+    }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 300))
   }
 }
 
@@ -164,7 +170,7 @@ async function refreshAfterGrant(): Promise<void> {
 export async function checkout(
   productId: ProductId,
   provider: PayProvider,
-  onEntitlementGranted?: () => Promise<void>,
+  onEntitlementGranted?: () => Promise<unknown>,
 ): Promise<CheckoutResult> {
   refreshEntitlement = onEntitlementGranted ?? refreshEntitlement
   const adapter = await getAdapter(provider)
@@ -273,7 +279,7 @@ function queueRecovery(adapter: PaymentAdapter, includeEntitlements: boolean): P
  *   下次启动/登录或用户手动「恢复购买」会继续。
  */
 export async function initializePaymentRecovery(
-  onEntitlementGranted?: () => Promise<void>,
+  onEntitlementGranted?: () => Promise<unknown>,
 ): Promise<void> {
   refreshEntitlement = onEntitlementGranted ?? refreshEntitlement
   if (platformName() !== 'ios') return
@@ -330,7 +336,7 @@ export async function initializePaymentRecovery(
 
 /** 用户主动恢复购买：除 unfinished 外，也扫描当前有效权益。 */
 export async function restorePurchases(
-  onEntitlementGranted?: () => Promise<void>,
+  onEntitlementGranted?: () => Promise<unknown>,
 ): Promise<CheckoutResult> {
   refreshEntitlement = onEntitlementGranted ?? refreshEntitlement
   const adapter = await getAdapter()

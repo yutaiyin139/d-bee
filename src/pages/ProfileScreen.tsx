@@ -101,6 +101,11 @@ interface ProfileScreenProps {
 
 export function ProfileScreen({ profile, account, onOpenLegal, onProfileChanged, onSignOut, onOpenReport }: ProfileScreenProps) {
   const { pro, lifetime, aiRemaining, openPaywall, entitlement, refresh } = usePlan()
+  // 「我的」页每次进入都重读会员状态。订阅成功后如果只靠登录时那一次读取，
+  // 用户回到本页仍可能看到旧的免费版或旧的「有效期至」。
+  useEffect(() => {
+    void refresh().catch(() => {})
+  }, [refresh])
   const [regenBusy, setRegenBusy] = useState(false)
   const [regenErr, setRegenErr] = useState('')
   const [adviceConsentOpen, setAdviceConsentOpen] = useState(false)

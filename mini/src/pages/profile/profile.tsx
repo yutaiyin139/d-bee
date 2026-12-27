@@ -332,8 +332,7 @@ export default function ProfilePage() {
         return
       }
     } catch {
-      // 读不到权益不阻塞使用，按免费档展示（对齐主端 plan.tsx:86-89）
-      setEntitlement(null)
+      // 读失败时保留上一次权益，避免刚开通会员又被显示成免费版。
     }
     try {
       const q = await getPhotoQuota()
