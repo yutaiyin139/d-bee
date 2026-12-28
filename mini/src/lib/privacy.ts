@@ -137,9 +137,11 @@ export async function openPlatformPrivacyContract(): Promise<boolean> {
  *
  * 1. 微信公众平台 → 设置 → 基本设置 → 服务内容声明 → 用户隐私保护指引 → 更新
  *    勾选本小程序**实际调用**的信息类型（按代码扫描结果，当前只需这几项）：
- *      - 「收集你选择的照片或视频信息」 ← Taro.chooseImage（scan.tsx）
- *      - 「访问你的摄像头」            ← chooseImage 的 sourceType 含 'camera'
- *    用途说明如实填写，例如「用于拍摄或选择餐食照片，由 AI 识别食物并估算营养」。
+ *      - 「收集你选择的照片或视频信息」 ← Taro.chooseImage（拍照识别、自定义食物图片）
+ *      - 「访问你的摄像头」            ← chooseImage 的 sourceType 含 'camera'，以及 Taro.scanCode
+ *      - 「收集你的手机号」            ← 「我的」页 getPhoneNumber 授权绑定
+ *      - 「收集你的微信运动步数」      ← wx.getWeRunData
+ *    用途说明如实填写，例如「用于拍摄或选择餐食照片，由 AI 识别食物并估算营养；扫包装条码时用于匹配已保存的食物」。
  *    ⚠️ 不要勾未使用的类型（如位置、通讯录）——多勾属超范围收集，是 PIPL 风险。
  *
  * 2. 提交后需等审核通过（快的几小时，实测有反馈约 40 分钟后才生效），
@@ -153,8 +155,8 @@ export async function openPlatformPrivacyContract(): Promise<boolean> {
  *        声明「微信运动步数」+ 用户授权，**不是**「运动健康」类目资质（那类目限制的是
  *        「写入/分享到微信运动」，D6 已决定不做）。WX-0 该声明已审核通过（2026-11-17），
  *        主动同步实现见 mini/src/lib/werun.ts；后台声明须与提审页一致（见 §16.2）。
- *      - wx.scanCode（条码扫描）→ 小程序端当前无此入口
- *        （见 mini/src/components/AiConsent.tsx:40 的说明）
+ *      - wx.scanCode（条码扫描）→ 记一餐「扫条码」和「我的食物」包装条码都会调用。
+ *        后台须声明摄像头；漏声明时真机扫码会报 errno 112。
  *    新接口在后台声明前调用会报 112。
  *
  * 5. 自测判据：真机（不是开发者工具）走一次拍照识别；
