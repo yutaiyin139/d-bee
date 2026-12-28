@@ -236,27 +236,14 @@ public class DbeeHealthPlugin extends Plugin {
         }
     }
 
-    /** 读取秤、跳绳、营养、血糖写入健康连接的当天样本。数值不进日志。 */
-    @PluginMethod
-    public void fetchHealthDevices(PluginCall call) {
-        try {
-            HealthConnectReader.fetchDevices(getContext(), (HashMap<String, Object> data) -> {
-                Log.d(TAG, "fetchHealthDevices: status=" + data.get("status"));
-                call.resolve(toJSObject(data));
-            });
-        } catch (Throwable t) {
-            Log.w(TAG, "fetchHealthDevices failed: " + t.getClass().getSimpleName());
-            JSObject ret = new JSObject();
-            ret.put("status", "error");
-            ret.put("message", String.valueOf(t.getMessage()));
-            call.resolve(ret);
-        }
-    }
-
+    // 🔴 2026-12-27 vc45 隐私整改：fetchHealthDevices 桥方法已整体移除。
+    //   原因：小米上架自动化检测判「隐私违规」，静态审计发现 Android 经 HC 读取体重/体脂/
+    //   运动/营养/血糖却未在隐私政策告知。vc45 起 Android 只读当天步数 + 活动能量，
+    //   对应 JS 侧 fetchHealthConnectDevices() 因桥方法不存在而返回 null（零报错降级）。
     @PluginMethod
     public void fetchHealthConnectToday(PluginCall call) {
         try {
-            HealthConnectReader.fetchToday(getContext(), false, (HashMap<String, Object> data) -> {
+            HealthConnectReader.fetchToday(getContext(), (HashMap<String, Object> data) -> {
                 // 🔴 日志只记 status，不记数值（健康明细属敏感个人信息）。
                 // 从 HashMap 取而非 ret.get()：JSObject.get 声明了受检异常 JSONException，
                 // 而 data 本来就在手边，没必要为打一行日志去包 try。

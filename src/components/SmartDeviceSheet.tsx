@@ -20,11 +20,13 @@ import {
   // 全量版含安卓厂商渠道，iOS 版只含 Apple —— 选择一律用**与字面量直接比较**，
   // 让 rollup 摇掉未选中一侧（见 src/globals.d.ts 的 __TARGET_PLATFORM__ 纪律段）。
   HEALTH_APP_CATALOG, HEALTH_APP_CATALOG_IOS,
-  FUTURE_DEVICE_CATALOG, FUTURE_DEVICE_CATALOG_IOS,
+  FUTURE_DEVICE_CATALOG, FUTURE_DEVICE_CATALOG_IOS, FUTURE_DEVICE_CATALOG_STEPS_ONLY,
   DEVICE_CHANNEL_DETAILS, DEVICE_CHANNEL_DETAILS_IOS,
-  DEVICE_READONLY_DETAIL, DEVICE_READONLY_DETAIL_IOS,
+  DEVICE_READONLY_DETAIL, DEVICE_READONLY_DETAIL_IOS, DEVICE_READONLY_DETAIL_STEPS_ONLY,
+  DEVICE_SECTION_READONLY_STEPS_ONLY,
 } from '@dbee/shared'
 import { syncFromHealth, estimateActivityKcal, fetchSmartDeviceReadings } from '../lib/health'
+import { isAndroid } from '../lib/platform'
 import { addExercise, deleteExercise, listExerciseByDate, saveProfile } from '../lib/api'
 import { saveExerciseOrKeep, saveWeightOrKeep } from '../lib/outboxQueue'
 import { exerciseKcal, todayKey } from '../lib/nutrition'
@@ -69,11 +71,32 @@ const ICON_BASE = '/brand-icons/'
  * ③ 手表分组：四端全删（「手表端蜜蜂健康 App」不存在，旧文案属虚假陈述）。
  */
 const HEALTH_APPS = __TARGET_PLATFORM__ === 'ios' ? HEALTH_APP_CATALOG_IOS : HEALTH_APP_CATALOG
-const READONLY_DEVICES = __TARGET_PLATFORM__ === 'ios' ? FUTURE_DEVICE_CATALOG_IOS : FUTURE_DEVICE_CATALOG
+/* 🔴 2026-12-27 vc45：Android 只读目录收窄为 1 项（步数）。
+ *   Android 端已移除体重/体脂/运动/营养/血糖/距离 6 项 HC 读权限，
+ *   若仍渲染全量 6 张卡 → 全是读不到数的空卡 + 与隐私政策「不读取其他健康数据」矛盾。
+ *   iOS 用 *_IOS 分叉；Web（普通浏览器）维持全量目录不变。
+ *   🔴 嵌套条件沿用既有纪律：首判必须是 `__TARGET_PLATFORM__ === 'ios'`，非 iOS 再叠加运行时
+ *      isAndroid() 区分原生安卓与 Web → iOS 构建时外层恒真，Android 分支连同字符串被折叠消除。 */
+const READONLY_DEVICES =
+  __TARGET_PLATFORM__ === 'ios'
+    ? FUTURE_DEVICE_CATALOG_IOS
+    : isAndroid()
+      ? FUTURE_DEVICE_CATALOG_STEPS_ONLY
+      : FUTURE_DEVICE_CATALOG
 const CHANNEL_DETAILS = __TARGET_PLATFORM__ === 'ios' ? DEVICE_CHANNEL_DETAILS_IOS : DEVICE_CHANNEL_DETAILS
-const READONLY_FALLBACK = __TARGET_PLATFORM__ === 'ios' ? DEVICE_READONLY_DETAIL_IOS : DEVICE_READONLY_DETAIL
+const READONLY_FALLBACK =
+  __TARGET_PLATFORM__ === 'ios'
+    ? DEVICE_READONLY_DETAIL_IOS
+    : isAndroid()
+      ? DEVICE_READONLY_DETAIL_STEPS_ONLY
+      : DEVICE_READONLY_DETAIL
 const SHEET_TITLE = __TARGET_PLATFORM__ === 'ios' ? DEVICE_LIST_TITLE_IOS : DEVICE_LIST_TITLE
-const SECTION_READONLY = __TARGET_PLATFORM__ === 'ios' ? DEVICE_SECTION_READONLY_IOS : DEVICE_SECTION_READONLY
+const SECTION_READONLY =
+  __TARGET_PLATFORM__ === 'ios'
+    ? DEVICE_SECTION_READONLY_IOS
+    : isAndroid()
+      ? DEVICE_SECTION_READONLY_STEPS_ONLY
+      : DEVICE_SECTION_READONLY
 
 /**
  * 智能设备与健康数据源：列表宫格 + 渠道详情页两级（2026-12-14 拍板；

@@ -120,12 +120,28 @@ export const APP_ICP_BEIAN = '京ICP备2026075565号-3A'
 export const MINI_ICP_BEIAN = '京ICP备2026075565号-4X'
 
 /**
- * 公安联网备案号。🔴 2026-11-06 仍为空 —— ICP 下证后 **30 日内**须办公安联网备案
- * （依据《计算机信息网络国际联网安全保护管理办法》第 12 条，即 2026-12-06 前）。
- * 拿到后填这里，两端页脚会自动多渲染一行（渲染逻辑已就绪，见 SiteFooter.tsx:61）。
- * 未拿到前保持空串 —— 展示假备案号属违规，与 ICP 同理。
+ * 公安联网备案号（**本站 `d-bee.cn`**，2026-12-27 用户截图核实下证）。
+ *
+ * 与 ICP 一样按域名/主体分号，不得混用：
+ *   · `京公网安备11010802051575号` = 网站 `d-bee.cn`（自律蜜蜂主站 + 下载页）；
+ *   · `京公网安备11010802051565号` = 官网 `d-bee.com.cn`（见 POLICE_BEIAN_COM_CN），
+ *     官网线上已挂，本仓库**不渲染**该号；
+ *   · App `-3A` / 小程序 `-4X` 对应公安号待用户从备案平台下载《联网备案信息》获取，
+ *     到手后分别填 POLICE_BEIAN_APP / POLICE_BEIAN_MINI。
+ *
+ * 渲染门控见 `SiteFooter.tsx`：网站号只在 Web 渲染（`isWeb()`），原生壳不得挂网站号。
+ * 真相源放 shared（不放 `.env`），主端保留 `VITE_POLICE_BEIAN` 作为紧急覆盖口。
  */
-export const POLICE_BEIAN = ''
+export const POLICE_BEIAN = '京公网安备11010802051575号'
+
+/** 官网 `d-bee.com.cn` 公安联网备案号（真相源留档；本仓库生效代码不得渲染） */
+export const POLICE_BEIAN_COM_CN = '京公网安备11010802051565号'
+
+/** App（iOS / Android）公安联网备案号：待下证，留空＝不渲染（不得填网站号） */
+export const POLICE_BEIAN_APP = ''
+
+/** 微信小程序公安联网备案号：待下证，留空＝不渲染（不得填网站号） */
+export const POLICE_BEIAN_MINI = ''
 
 /** 公安联网备案查询入口 */
 export const POLICE_QUERY_URL = 'https://beian.mps.gov.cn/'

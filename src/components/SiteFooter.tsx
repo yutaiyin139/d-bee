@@ -49,6 +49,16 @@ export function SiteFooter({ onOpen }: { onOpen: (id: DocId) => void }) {
    */
   const showAppBeian = isNative() && Boolean(SITE.appIcp)
 
+  /**
+   * 🔴 公安联网备案号**只在 Web 渲染**（2026-12-27 回填网站号后加的门控）：
+   *   · `POLICE_BEIAN = 京公网安备11010802051575号` 绑网站 `d-bee.cn`，
+   *     故 d-bee.cn 页脚与 `/download/` 下载页必须公示；
+   *   · App（iOS / Android）的公安号尚未下证（POLICE_BEIAN_APP 留空），
+   *     在原生壳里渲染网站号属号段错配 → 用 `isWeb()` 门控挡住，
+   *     待 App 公安号到手后另加原生壳分支渲染。
+   */
+  const showPoliceBeian = isWeb() && Boolean(SITE.police)
+
   return (
     <footer className="site-footer">
       <div className="site-footer-links">
@@ -95,7 +105,7 @@ export function SiteFooter({ onOpen }: { onOpen: (id: DocId) => void }) {
           <a href={SITE.icpUrl} target="_blank" rel="noreferrer noopener">
             {SITE.icp}
           </a>
-          {SITE.police && (
+          {showPoliceBeian && (
             <>
               <span className="dot">·</span>
               <a href={SITE.policeUrl} target="_blank" rel="noreferrer noopener">

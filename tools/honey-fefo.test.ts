@@ -329,7 +329,10 @@ describe('双端积分明细简洁格式与临期提示同构', () => {
     expect(pick('src/content/legal.ts')).toBe(pick('mini/src/content/legal.ts'))
   })
 
-  it('未刷 LEGAL_UPDATED（不让老用户重弹隐私同意窗）', () => {
-    expect(read('src/content/legal.ts').includes("const UPDATED = '2026 年 11 月 2 日'")).toBe(true)
+  it('未因蜜糖积分规则刷新 LEGAL_UPDATED（2026-12-27 因 vc45 隐私政策实质修订才刷新，与蜜糖无关）', () => {
+    // 🔴 2026-12-27 vc45：Android 健康权限裁剪 + 隐私政策 Android 段改写（小米上架隐私违规整改），
+    //   属处理范围/告知内容的实质变化，用户明确同意刷新 LEGAL_UPDATED → 2026 年 11 月 2 日 → 12 月 27 日。
+    //   本断言只负责防止「蜜糖积分规则」类文案改动顺带刷新本值；日期变动须与 legal.ts 同步改此期望值。
+    expect(read('src/content/legal.ts').includes("const UPDATED = '2026 年 12 月 27 日'")).toBe(true)
   })
 })

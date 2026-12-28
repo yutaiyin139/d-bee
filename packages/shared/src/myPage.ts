@@ -122,12 +122,14 @@ export interface DeviceCatalogItem {
 export const HEALTH_APP_CATALOG: DeviceCatalogItem[] = [
   { key: 'apple', label: 'Apple 健康', status: 'available', note: '真同步 · iOS · 已真机验证' },
   // HC-1（2026-11-18 D1-A 拍板）：Health Connect 是 Android 跨品牌统一层，一行可匹配所有安卓机型。
-  // HC-2（2026-11-18）：原生已实装（DbeeHealthPlugin + HealthConnectReader，只读步数/活动能量/距离，
-  //   aggregate 聚合读自动多源去重；Manifest 补齐 rationale 与 Android 14+ 的 ViewPermissionUsageActivity
+  // HC-2（2026-11-18）：原生已实装（DbeeHealthPlugin + HealthConnectReader，aggregate 聚合读自动多源去重；
+  //   Manifest 补齐 rationale 与 Android 14+ 的 ViewPermissionUsageActivity
   //   alias —— 缺后者系统会静默撤销全部 health 权限、授权页不弹）。
+  // 🔴 2026-12-27 vc45 隐私整改：Android 只读**当天步数 + 活动能量**两项（距离/体重/体脂/运动/营养/
+  //   血糖 6 项权限已从 Manifest 与 READ_PERMISSIONS 移除），note 同步收窄，不再写「通吃穿戴设备」。
   // 🔴 status **仍保持 in_progress**：代码就绪 ≠ 可用，零真机验收前标 available 就是假功能（同 D7 原则）。
   //   须华为/小米真机跑通「授权 → 读数与厂商 App 对齐 → 撤权后如实降级」三项后才可改 available。
-  { key: 'health_connect', label: '系统健康（Health Connect）', status: 'in_progress', note: '安卓 · 一次连接通吃穿戴设备' },
+  { key: 'health_connect', label: '系统健康（Health Connect）', status: 'in_progress', note: '安卓 · 只读当天步数与活动能量' },
   { key: 'huawei', label: '华为运动健康', status: 'in_progress', note: '资质与 SDK 逐个推进' },
   { key: 'xiaomi', label: '小米运动健康', status: 'in_progress', note: '资质与 SDK 逐个推进' },
   { key: 'oppo', label: 'OPPO 健康', status: 'guided', note: '暂缓 · 后续启动合作申请' },
@@ -232,6 +234,22 @@ export const FUTURE_DEVICE_CATALOG: DeviceCatalogItem[] = [
   { key: 'band', label: '智能腕带', status: 'guided', note: '读取系统健康里的今日步数' },
   { key: 'third-party-scale', label: '第三方智能秤', status: 'guided', note: '读取系统健康里的今日体重' },
   { key: 'glucose-app', label: '血糖仪应用', status: 'guided', note: '读取今日读数，只在本机展示，不上传' },
+]
+
+/**
+ * 🔴 Android 专用只读目录（2026-12-27 vc45 隐私整改）。
+ *
+ * 原因：vc45 起 Android 端 Health Connect 只保留 `READ_STEPS` + `READ_ACTIVE_CALORIES_BURNED`
+ * 两项读权限（体重/体脂/运动/营养/血糖/距离 6 项已从 Manifest 与原生读取端整体移除）。
+ * 若 Android 仍渲染 `FUTURE_DEVICE_CATALOG` 的 6 张卡，点进去全是读不到数的空卡
+ * （0 数据 + 不可能授到的权限）= 假功能，且与「不读取其他健康数据」的隐私政策自相矛盾。
+ *
+ * 只保留 `band`（步数）：其读数走的是已连接的当天步数 `steps`，不依赖被移除的权限。
+ * Web（普通浏览器）与 mini 继续用 `FUTURE_DEVICE_CATALOG` 全量目录，不受影响。
+ * 🔴 `key: 'band'` 必须与全量目录一致（deviceIcon / smartDeviceLine 按 key 分派）。
+ */
+export const FUTURE_DEVICE_CATALOG_STEPS_ONLY: DeviceCatalogItem[] = [
+  { key: 'band', label: '步数', status: 'guided', note: '读取系统健康（Health Connect）里的今日步数' },
 ]
 
 /**
@@ -395,6 +413,8 @@ export const DEVICE_SECTION_READONLY = '血糖与身体数据 · 只读系统健
  */
 export const DEVICE_LIST_TITLE_IOS = '健康数据源'
 export const DEVICE_SECTION_READONLY_IOS = '血糖与身体数据 · 只读 Apple 健康'
+/** Android 只读分组标题（vc45）：只读当天步数，不再列血糖/体重/体脂等已移除的类别。 */
+export const DEVICE_SECTION_READONLY_STEPS_ONLY = '步数 · 只读系统健康（Health Connect）'
 export const DEVICE_BACK = '返回'
 export const DEVICE_SYNC_ACTION = '手动同步数据'
 export const DEVICE_GUIDE_LINK = '查看操作指引'
@@ -572,6 +592,16 @@ export const DEVICE_READONLY_DETAIL_IOS: DeviceChannelDetail = {
   statusText: '只读 Apple 健康 · 不上传、不下结论',
   // C4-fix：与全量版共用 GLUCOSE_CAUTION（单一真源，两端逐字相同）。本句不含安卓字样，护栏通过。
   caution: GLUCOSE_CAUTION,
+}
+
+/**
+ * Android 专用只读详情（2026-12-27 vc45）。
+ * Android 只保留步数卡，且不再读取血糖/体重/体脂/营养/运动记录，故不显示血糖免责句（无血糖可展示）。
+ */
+export const DEVICE_READONLY_DETAIL_STEPS_ONLY: DeviceChannelDetail = {
+  syncText: '不在这里逐个配对硬件。步数由系统健康（Health Connect）汇总，自律蜜蜂只读取你当天的步数。',
+  permissionText: '在系统「健康连接」中确认已授权自律蜜蜂读取步数；我们未申请血糖、体重、体脂等其他健康数据权限。',
+  statusText: '只读系统健康 · 仅当天步数 · 不上传',
 }
 
 export function deviceChannelDetail(key: string): DeviceChannelDetail {

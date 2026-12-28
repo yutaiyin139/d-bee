@@ -20,21 +20,23 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      只申「读」权限，且只申真正会读的三项（最小必要原则）。
+      只申「读」权限，且只申真正会读的两项（最小必要原则）。
+      🔴 2026-12-27 vc45 隐私整改：删去 READ_DISTANCE / READ_WEIGHT / READ_BODY_FAT /
+         READ_EXERCISE / READ_NUTRITION / READ_BLOOD_GLUCOSE 六项。
+         原因：小米上架自动化检测判「APP 内存在隐私违规问题」，静态审计发现
+         ① Android 实际声明并读取体重/体脂/运动/营养/血糖 5 类敏感健康数据，
+         ② 线上隐私政策却写「健康数据读取（仅 iOS 版）」「Android 不会读取任何厂商健康数据」，
+         属漏告知 + 超范围收集。vc45 起 Android 只经 Health Connect 读取
+         **当天步数 + 活动能量**（饮食记录工具的正当必需），其余类别一律不读、不申。
       🔴 不申 WRITE_*：D-Bee 只读用户健康数据，绝不写回。
       🔴 不申 READ_HEALTH_DATA_HISTORY / _IN_BACKGROUND：只读当天，申了会拉长
          授权页、并触发 Play「Health apps declaration」额外审核。
       🔴 不申 ACTIVITY_RECOGNITION：我们**不**自己用传感器计步，只从 HC 聚合读，
          申了属过度索权（合规风险）。
+      🔴 新增任何健康读权限前，须同步评估隐私政策与四端护栏（vc45 后有断言钉死仅此 2 项）。
     -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
-    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
-    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />
-    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
-    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
-    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
 
     <!--
       Android 11+ 包可见性限制（🔴 三段各有独立的静默失败后果，缺一段就踩一个坑）：

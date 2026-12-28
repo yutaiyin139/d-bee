@@ -1,13 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      🔴 2026-12-27 vc45 隐私整改（小米上架自动化检测判「存在隐私违规问题」）：
+      以下三处改写均只在**本应用清单**生效，不动 node_modules 插件源码，重装依赖不丢：
+
+      ① 通知：去掉本地通知插件合并带入的 3 个权限 + 开机恢复接收器。
+         - RECEIVE_BOOT_COMPLETED：不再监听开机广播（禁止自启动类行为）。
+         - SCHEDULE_EXACT_ALARM：改用非精确闹钟（notifications.ts 传 isExactNotification:false），
+           不再弹系统「闹钟与提醒」授权页；提醒可能延迟几分钟，对用餐/饮水提醒可接受。
+         - WAKE_LOCK：插件未实际使用，去掉。
+         - LocalNotificationRestoreReceiver（BOOT_COMPLETED/LOCKED_BOOT_COMPLETED/QUICKBOOT）：
+           去掉开机/解锁后自动重排提醒。代价：设备重启后需重新打开一次 App 才会恢复已排提醒
+           （App 启动时 syncLocalNotifications 会重排；隐私政策「通知」条已如实写明）。
+         保留 POST_NOTIFICATIONS（运行时权限，仅用户开启提醒开关时申请）。
+
+      ② 关闭 allowBackup：应用数据不被 adb/云备份读取。
+
+      ③ requestLegacyExternalStorage：ioncamera-android 合并带入 true；targetSdk 36 下系统本就
+         忽略该标记，显式置 false 只为消除静态扫描的「旧版外部存储」告警。
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:requestLegacyExternalStorage="false"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme"
+        tools:replace="android:requestLegacyExternalStorage">
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
@@ -54,6 +80,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- vc45：去掉本地通知插件的开机恢复接收器（自启动类行为）；App 启动时自行重排提醒 -->
+        <receiver
+            android:name="com.capacitorjs.plugins.localnotifications.LocalNotificationRestoreReceiver"
+            tools:node="remove" />
     </application>
 
     <!-- Permissions -->

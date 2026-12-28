@@ -30,7 +30,7 @@
 import {
   ICP_QUERY_URL,
   MINI_ICP_BEIAN,
-  POLICE_BEIAN,
+  POLICE_BEIAN_MINI,
   POLICE_QUERY_URL,
   PRODUCTS,
   purchaseProductName,
@@ -75,8 +75,11 @@ export const SITE = {
    */
   icp: MINI_ICP_BEIAN,
   icpUrl: ICP_QUERY_URL,
-  /** 公安联网备案号：ICP 下证后 30 日内办理（即 2026-12-06 前）。拿到前为空 = 不渲染。 */
-  police: POLICE_BEIAN,
+  /**
+   * 公安联网备案号：小程序号待下证，取 shared 的 POLICE_BEIAN_MINI。
+   * 🔴 不得复用网站号 POLICE_BEIAN（11010802051575号 绑 d-bee.cn，挂小程序属号段错配）。
+   */
+  police: POLICE_BEIAN_MINI,
   policeUrl: POLICE_QUERY_URL,
   /** 对外公示联系邮箱。🔴 2026-10-27 由 support@d-bee.com.cn（域名无 MX 收不到信）改为 163，须与主工程一致。 */
   contactEmail: 'dbeeSupport@163.com',

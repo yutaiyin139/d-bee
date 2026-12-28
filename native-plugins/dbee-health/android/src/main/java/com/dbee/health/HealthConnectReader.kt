@@ -11,15 +11,8 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
-import androidx.health.connect.client.records.BloodGlucoseRecord
-import androidx.health.connect.client.records.BodyFatRecord
-import androidx.health.connect.client.records.DistanceRecord
-import androidx.health.connect.client.records.ExerciseSessionRecord
-import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.StepsRecord
-import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.AggregateRequest
-import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -65,25 +58,22 @@ internal object HealthConnectReader {
     private const val TAG = "d-bee-health-hc"
 
     /**
-     * 只申**读**权限：步数 / 活动能量 / 距离。
+     * 只申**读**权限：仅当天步数 + 活动能量两项。
+     * 🔴 2026-12-27 vc45 隐私整改（小米上架驳回「隐私违规」）：删除距离/体重/体脂/运动/
+     *    营养/血糖 6 项。Android 端不再读取任何其他健康数据，隐私政策同步如实披露。
      * 🔴 不申 WRITE_*（D-Bee 只读不写用户健康数据）、不申历史/后台权限（最小必要原则，
      *    也是 Play Health apps declaration 审核能过的前提）。
+     * 🔴 必须与 AndroidManifest.xml 的 health.READ_* 声明逐项一致（vc45 护栏断言钉死）。
      */
     @JvmField
     val READ_PERMISSIONS: Set<String> = setOf(
         HealthPermission.getReadPermission(StepsRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
-        HealthPermission.getReadPermission(DistanceRecord::class),
-        HealthPermission.getReadPermission(WeightRecord::class),
-        HealthPermission.getReadPermission(BodyFatRecord::class),
-        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
-        HealthPermission.getReadPermission(NutritionRecord::class),
-        HealthPermission.getReadPermission(BloodGlucoseRecord::class),
     )
 
     /**
      * 授权结果里是否至少有步数或活动能量。
-     * 只勾了距离不算连上：读数端要求二者至少其一，否则会把「已连接」写成假状态。
+     * 一项都没勾：读数端用不上，不能当成已连接（否则会把「已连接」写成假状态）。
      */
     @JvmStatic
     fun grantsStepsOrCalories(granted: Set<String>): Boolean {
@@ -207,7 +197,6 @@ internal object HealthConnectReader {
                             out["grantedCount"] = granted.count { it in want }
                             out["grantedSteps"] = granted.contains(HealthPermission.getReadPermission(StepsRecord::class))
                             out["grantedActiveCalories"] = granted.contains(HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class))
-                            out["grantedDistance"] = granted.contains(HealthPermission.getReadPermission(DistanceRecord::class))
                         } catch (e: HcTimeoutException) {
                             // probe 超时 ≠ 设备不支持 HC：available 保持 true（SDK 已确认可用），
                             // 只标记 reason，让前端/真机排查知道是「权限查询卡住」而非「无 HC」。
@@ -509,11 +498,10 @@ internal object HealthConnectReader {
     /**
      * 读当天步数 + 活动能量（`aggregate` 聚合读，自动多源去重）。
      *
-     * @param wantDistance 是否一并读距离（诊断用；正式口径仍以步数/活动能量为主）
+     * 🔴 vc45 起只读这两项（距离/体重/体脂/运动/营养/血糖已全部移除，见 READ_PERMISSIONS）。
      */
     @JvmStatic
-    @JvmOverloads
-    fun fetchToday(context: Context, wantDistance: Boolean = false, callback: ResultCallback) {
+    fun fetchToday(context: Context, callback: ResultCallback) {
         val app = context.applicationContext
         // 🔴 同 checkAvailability：挂 CoroutineExceptionHandler，绝不让协程内异常
         //    逃逸到默认 uncaughtExceptionHandler 而闪退整个 App。
@@ -571,9 +559,6 @@ internal object HealthConnectReader {
                 val metrics = buildSet {
                     if (canSteps) add(StepsRecord.COUNT_TOTAL)
                     if (canKcal) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
-                    if (wantDistance && granted.contains(HealthPermission.getReadPermission(DistanceRecord::class))) {
-                        add(DistanceRecord.DISTANCE_TOTAL)
-                    }
                 }
                 // 🔴 同样套分段超时：aggregate 是最可能挂起的一步（跨进程 + 多源聚合）
                 val result = withStageTimeout("aggregate") {
@@ -599,11 +584,6 @@ internal object HealthConnectReader {
                 out["grantedActiveCalories"] = canKcal
                 out["partialPermission"] = canSteps != canKcal
 
-                if (wantDistance) {
-                    // 同上：Length 的 Kotlin 属性名是 inMeters（JVM 名才是 getMeters）
-                    result.get(DistanceRecord.DISTANCE_TOTAL)?.let { out["distanceMeters"] = it.inMeters }
-                }
-
                 out["status"] = if (steps == null && kcal == null) "empty" else "ok"
                 Log.d(TAG, "fetchToday: status=${out["status"]} partial=${out["partialPermission"]}")
             } catch (e: HcTimeoutException) {
@@ -628,105 +608,6 @@ internal object HealthConnectReader {
                 out["message"] = "${t.javaClass.simpleName}: ${t.message}"
             }
 
-            withContext(Dispatchers.Main) { callback.onResult(out) }
-        }
-    }
-
-    /**
-     * 读取体脂秤、第三方秤、跳绳、营养秤、血糖仪写入系统健康的当天样本。
-     * 没有样本就省略字段，不用 0 冒充。数值不进日志。
-     */
-    @JvmStatic
-    fun fetchDevices(context: Context, callback: ResultCallback) {
-        val app = context.applicationContext
-        val scope = CoroutineScope(Dispatchers.IO + crashGuard(callback, "fetchDevices"))
-        scope.launch {
-            val out = HashMap<String, Any?>()
-            try {
-                val status = sdkStatusWithTimeout("device_sdk_status", app)
-                if (status != HealthConnectClient.SDK_AVAILABLE) {
-                    out["status"] = "unavailable"
-                    withContext(Dispatchers.Main) { callback.onResult(out) }
-                    return@launch
-                }
-                val c = clientWithTimeout("device_client_create", app)
-                if (c == null) {
-                    out["status"] = "unavailable"
-                    withContext(Dispatchers.Main) { callback.onResult(out) }
-                    return@launch
-                }
-                val granted = withStageTimeout("device_permission_query") {
-                    c.permissionController.getGrantedPermissions()
-                }
-                val canWeight = granted.contains(HealthPermission.getReadPermission(WeightRecord::class))
-                val canFat = granted.contains(HealthPermission.getReadPermission(BodyFatRecord::class))
-                val canRope = granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))
-                val canNutrition = granted.contains(HealthPermission.getReadPermission(NutritionRecord::class))
-                val canGlucose = granted.contains(HealthPermission.getReadPermission(BloodGlucoseRecord::class))
-                out["weightGranted"] = canWeight
-                out["ropeGranted"] = canRope
-                out["nutritionGranted"] = canNutrition
-                out["glucoseGranted"] = canGlucose
-
-                val today = LocalDate.now()
-                val range = TimeRangeFilter.between(today.atStartOfDay(), today.plusDays(1).atStartOfDay())
-
-                if (canWeight) {
-                    val page = withStageTimeout("device_weight") {
-                        c.readRecords(ReadRecordsRequest(WeightRecord::class, range, emptySet(), false, 1, null))
-                    }
-                    page.records.firstOrNull()?.let { out["weightKg"] = it.weight.inKilograms }
-                }
-                if (canFat) {
-                    val page = withStageTimeout("device_fat") {
-                        c.readRecords(ReadRecordsRequest(BodyFatRecord::class, range, emptySet(), false, 1, null))
-                    }
-                    page.records.firstOrNull()?.let { out["bodyFatPct"] = it.percentage.value }
-                }
-                if (canRope) {
-                    val page = withStageTimeout("device_rope") {
-                        c.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, emptySet(), false, 50, null))
-                    }
-                    val ropeType = ExerciseSessionRecord.EXERCISE_TYPE_STRING_TO_INT_MAP["jump_rope"]
-                    val ropes = page.records.filter { rec ->
-                        (ropeType != null && rec.exerciseType == ropeType) ||
-                            rec.title?.contains("跳绳") == true ||
-                            rec.title?.contains("jump rope", ignoreCase = true) == true
-                    }
-                    val seconds = ropes.sumOf {
-                        java.time.Duration.between(it.startTime, it.endTime).seconds.coerceAtLeast(0)
-                    }
-                    if (ropes.isNotEmpty() && seconds > 0) {
-                        out["jumpCount"] = ropes.size
-                        out["jumpMinutes"] = ((seconds + 59) / 60).toInt()
-                    }
-                }
-                if (canNutrition) {
-                    val result = withStageTimeout("device_nutrition") {
-                        c.aggregate(AggregateRequest(setOf(NutritionRecord.ENERGY_TOTAL), range, emptySet()))
-                    }
-                    result[NutritionRecord.ENERGY_TOTAL]?.let { out["nutritionKcal"] = it.inKilocalories }
-                }
-                if (canGlucose) {
-                    val page = withStageTimeout("device_glucose") {
-                        c.readRecords(ReadRecordsRequest(BloodGlucoseRecord::class, range, emptySet(), false, 1, null))
-                    }
-                    page.records.firstOrNull()?.let { out["glucoseMmol"] = it.level.inMillimolesPerLiter }
-                }
-                val any = out.containsKey("weightKg") || out.containsKey("jumpCount") ||
-                    out.containsKey("nutritionKcal") || out.containsKey("glucoseMmol")
-                out["status"] = if (any) "ok" else "empty"
-            } catch (e: HcTimeoutException) {
-                out["status"] = "error"
-                out["message"] = "Health Connect 读数超时（卡在 ${e.stage}）"
-            } catch (e: SecurityException) {
-                out["status"] = "denied"
-                out["message"] = "Health Connect 权限不足"
-            } catch (t: Throwable) {
-                Log.w(TAG, "fetchDevices failed: ${t.javaClass.simpleName}")
-                out["status"] = "error"
-                out["message"] = t.javaClass.simpleName
-            }
             withContext(Dispatchers.Main) { callback.onResult(out) }
         }
     }

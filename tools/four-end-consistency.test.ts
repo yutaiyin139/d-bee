@@ -646,15 +646,62 @@ describe('护栏 8 · ICP 备案号单一真相源 + 后缀不得错配', () => 
     ).toEqual([])
   })
 
-  it('公安备案号常量必须存在（当前允许为空 = 该行不渲染，但不得删字段）', () => {
-    const raw = sharedCode()
-    // ICP 下证后 30 日内须办公安联网备案（依据《计算机信息网络国际联网安全保护管理办法》
-    // 第 12 条，即 2026-12-06 前）。拿到前留空、页脚那一行不渲染是合规的；
-    // 但字段必须存在，否则将来拿到号时又要改两端结构。
+  // ── 公安联网备案号（2026-12-27 两网站号下证）──────────────────────────
+  // 与 ICP 同理按域名/主体分号：网站号绑 d-bee.cn，官网号绑 d-bee.com.cn，
+  // App / 小程序公安号待下证 → 不得互相复用。
+  const POLICE_SELF = '京公网安备11010802051575号'
+  const POLICE_PORTAL = '京公网安备11010802051565号'
+
+  it('shared 的 POLICE_BEIAN = 本站 d-bee.cn 公安号（11010802051575号）', () => {
+    const m = sharedCode().match(/export const POLICE_BEIAN\s*=\s*'([^']*)'/)
+    expect(m, 'packages/shared/src/constants/index.ts 缺少 POLICE_BEIAN 导出（生效代码中）').not.toBeNull()
     expect(
-      /export const POLICE_BEIAN\s*=\s*'[^']*'/.test(raw),
-      'shared 缺少 POLICE_BEIAN 常量（生效代码中）—— 两端 legal.ts 都引用它；' +
-        '公安联网备案须在 ICP 下证后 30 日内办理（2026-12-06 前）',
+      m![1],
+      `POLICE_BEIAN = '${m![1]}'，本站 d-bee.cn 应为 '${POLICE_SELF}'；` +
+        `🔴 '${POLICE_PORTAL}' 是官网 d-bee.com.cn 的公安号，填到本站属域名错配`,
+    ).toBe(POLICE_SELF)
+  })
+
+  it('shared 的 POLICE_BEIAN_COM_CN = 官网公安号（11010802051565号）', () => {
+    const m = sharedCode().match(/export const POLICE_BEIAN_COM_CN\s*=\s*'([^']*)'/)
+    expect(m, 'shared 缺少 POLICE_BEIAN_COM_CN 导出（官网公安号真相源）').not.toBeNull()
+    expect(m![1], `POLICE_BEIAN_COM_CN 应为 '${POLICE_PORTAL}'（d-bee.com.cn）`).toBe(POLICE_PORTAL)
+  })
+
+  it('App / 小程序公安号常量必须留空（待下证，不得复用网站号）', () => {
+    const raw = sharedCode()
+    expect(
+      /export const POLICE_BEIAN_APP\s*=\s*''/.test(raw) &&
+        /export const POLICE_BEIAN_MINI\s*=\s*''/.test(raw),
+      'POLICE_BEIAN_APP / POLICE_BEIAN_MINI 须为空串（未下证前不渲染，严禁填网站公安号）',
+    ).toBe(true)
+  })
+
+  it('小程序 legal.ts 的 SITE.police 必须引用 POLICE_BEIAN_MINI', () => {
+    const f = byPath('mini/src/content/legal.ts')!
+    const assign = f.code.match(/^\s*police:\s*(.+?),?\s*$/m)
+    expect(assign, 'mini/src/content/legal.ts 找不到 SITE.police 赋值行').not.toBeNull()
+    expect(
+      /\bPOLICE_BEIAN_MINI\b/.test(assign![1]),
+      `小程序 SITE.police =「${assign![1].trim()}」，必须引用 POLICE_BEIAN_MINI，不得复用网站公安号`,
+    ).toBe(true)
+  })
+
+  it('两端生效代码不得出现官网公安号 11010802051565号', () => {
+    const bad = LOADED.map((f) => ({ path: f.path, lines: hits(f.code, new RegExp(POLICE_PORTAL, 'g')) })).filter(
+      (x) => x.lines.length > 0,
+    )
+    expect(
+      bad.map((b) => `${b.path}:${b.lines.join(',')}`),
+      `🔴 两端生效代码出现官网公安号 ${POLICE_PORTAL}（d-bee.com.cn）；本仓库只服务 d-bee.cn`,
+    ).toEqual([])
+  })
+
+  it('SiteFooter 的公安号行必须以 isWeb() 门控（原生壳不得挂网站公安号）', () => {
+    const f = byPath('src/components/SiteFooter.tsx')!
+    expect(
+      /showPoliceBeian/.test(f.code) && /isWeb\(\)\s*&&\s*Boolean\(SITE\.police\)/.test(f.code),
+      'SiteFooter 必须用 isWeb() 门控公安号行，避免原生 App 误渲染网站公安号',
     ).toBe(true)
   })
 

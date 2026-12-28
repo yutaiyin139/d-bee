@@ -177,6 +177,12 @@ function waterNotificationId(at: Date): number {
  * iOS 上 `allowWhileIdle` 对应 Android 的 doze 穿透；iOS 的重复靠 `every`。
  * 不指定 smallIcon：让插件回退到 App 图标。旧实现写了 'ic_stat_dbee'，
  * 但 android/res 里并不存在该资源（找不到虽不崩溃，却不如显式依赖默认行为可靠）。
+ *
+ * 🔴 vc45 隐私整改：`isExactNotification: false`（Android）。
+ *   插件默认 true，会在首次排程时跳系统「闹钟与提醒」授权页并依赖 SCHEDULE_EXACT_ALARM；
+ *   本应用只用用餐/饮水本地提醒，非精确闹钟即可，故显式关闭：不再申请该特殊权限、
+ *   不跳授权页，系统改走 setAndAllowWhileIdle（Doze 下可能延迟几分钟，对提醒可接受）。
+ *   Android 清单同时 tools:node="remove" 了 SCHEDULE_EXACT_ALARM 与开机恢复接收器。
  */
 function toNotification(
   id: number,
@@ -191,6 +197,7 @@ function toNotification(
     body,
     schedule: every ? { at, every, allowWhileIdle: true } : { at, allowWhileIdle: true },
     sound: 'default',
+    isExactNotification: false,
   }
 }
 
