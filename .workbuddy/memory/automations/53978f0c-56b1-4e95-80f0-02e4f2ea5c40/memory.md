@@ -628,3 +628,24 @@ applicationId：wbapp_w6iIU6TqTyHvJxESPTxBTy
 - 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-25 09:56:29），**移除 1 份**（11-25 daily，mtime 11-25 09:11:35，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-26~12-25，11-29/12-06/12-13/12-20 weekly、12-01 monthly；现存最早 11-26 daily）。
 - 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-25.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
 - 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+
+### 2026-12-26 08:55（第 72 次）· 自建 PG 第 51 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261226-033001.dump`，486,150 B（474.8 KB，较 12-25 daily 485,496 B +654 B / +0.1%，正常区间），sha256 `5fcc4f93379062b10…ac350d5e33f218bd633f` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-26 08:55:07），**移除 1 份**（11-26 daily，mtime 11-26 04:30:50，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-27~12-26，11-29/12-06/12-13/12-20 weekly、12-01 monthly；现存最早 11-27 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-26.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+
+### 2026-12-27 09:48（第 73 次）· 自建 PG 第 52 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-weekly-20261227-033001.dump`，487,600 B（476.2 KB，较 12-26 daily 486,150 B +1,450 B / +0.3%，正常区间），sha256 `1bacf774462fe5d82…` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-27 09:48:01），**移除 1 份**（11-27 daily，mtime 11-27 07:28:11，滚动到期正常兑现；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-28~12-27，11-29/12-06/12-13/12-20/12-27 weekly、12-01 monthly；现存最早 11-28 daily）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-27.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
+
+### 2026-12-28 09:19（第 74 次）· 自建 PG 第 53 次
+- 结果：**成功**。`deploy/pull-latest-backup.py` 一次通过，exit=0，服务器 13 份 → 新拉 1 / 已最新 0 / 失败 0。
+- 拉取：`dbee-daily-20261228-033001.dump`，494,594 B（483.0 KB，较 12-27 weekly 487,600 B +6,994 B / +1.4%，正常区间），sha256 `97762dd084afcc1124…` 与服务器 SHA256SUMS 一致（脚本逐字节校验）；本地独立复核同值、魔数 `PGDMP` 正常。
+- 保留：Python 按 mtime 清 >30 天（cutoff 2026-11-28 09:19:51），**移除 1 份**（11-28 daily，mtime 11-28 08:49:42；先 dry-run 列清单、删除前二次复核 mtime、`unlink` 非 shell 通配符）；存量 **30 份**（11-29~12-28，11-29/12-06/12-13/12-20/12-27 weekly、12-01 monthly；现存最早 11-29 weekly）。
+- 安全：`git status --porcelain db/` 为空；`git check-ignore` 命中 `.gitignore:65 backups/`；无 FAILED-2026-12-28.md（无失败）；未读 dump 正文；未跑 deploy-gateway.sh。
+- 噪音：`.env` 第 60/64 行含中文冒号的注释被 bash 解析报 stderr，历史已知，不影响 exit=0 与校验。
