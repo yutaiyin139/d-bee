@@ -86,7 +86,7 @@ export function resolveBackendTarget(
         '小程序后端为 selfhost（默认），但缺少 D_BEE_SELFHOST_READY=true 的显式确认。' +
           '自托管链路任何一环缺位，小程序都会全线失败。' +
           '前置条件（见 docs/小程序回迁自托管-数据处置与执行手册-2026-11-07.md）：' +
-          '① ICP 企业备案下证（京ICP备2026075565号-2）；' +
+          '① d-bee.cn 网站备案已下证；' +
           '② d-bee.cn 配 A 记录并签发 HTTPS 证书；' +
           '③ 微信后台把该域名加入 request 合法域名；' +
           '④ 网关已部署 /.cloud/auth/v1/login-wechat 路由；' +
