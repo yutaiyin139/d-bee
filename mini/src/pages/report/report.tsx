@@ -19,7 +19,7 @@ import { BarChart, LineChart, RatioBar, BmiBand, C_HONEY, C_BLUE, C_GREEN } from
 import { ReportMetricCard } from '../../components/ReportMetricCard'
 import { IconLock, IconWeight } from '../../components/Icons'
 import { generateReportInsight, LlmFeatureError } from '../../lib/ai'
-import { AiLabel } from '../../components/AiLabel'
+import { AiLabel, AI_SERVICE_NOTICE } from '../../components/AiLabel'
 import { AiConsent } from '../../components/AiConsent'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import {
@@ -1002,7 +1002,7 @@ export default function ReportPage() {
             <Text className='hint'>人工智能生成</Text>
           </View>
           <View className='card'>
-            <AiLabel inline text='解读可能存在误差，不构成医疗或营养建议。' />
+            <AiLabel inline text={`${AI_SERVICE_NOTICE}。解读可能存在误差，不构成医疗或营养建议。`} />
             {insight ? (
               <>
                 {insight.summary ? <Text className='insight-summary'>{insight.summary}</Text> : null}

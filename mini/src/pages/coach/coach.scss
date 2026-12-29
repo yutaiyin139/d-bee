@@ -80,6 +80,21 @@
     }
   }
 
+  .coach-ai-dock {
+    padding: 12px 24px 8px;
+    background: $honey-soft;
+    border-top: 1px solid rgba(150, 96, 10, 0.45);
+
+    .coach-ai-dock-text {
+      display: block;
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.5;
+      color: $honey-dark;
+      text-align: center;
+    }
+  }
+
   .coach-input {
     display: flex;
     align-items: center;
