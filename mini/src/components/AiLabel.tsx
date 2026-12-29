@@ -8,9 +8,16 @@
  * 两种形态：
  *   · <AiLabel />            —— 角标，文案固定为「AI生成」
  *   · <AiLabel inline />     —— 整行显著说明，同时写出「AI生成」与「人工智能生成」
+ *
+ * 微信审核正面示例要求页面固定出现「本服务为AI生成内容，结果仅供参考」，
+ * 输入框旁出现「内容由 AI 生成，仅供参考」。两句都含「AI生成」同等含义，
+ * 并与角标「人工智能生成」同时出现。
  */
 import { View, Text } from '@tarojs/components'
 import './AiLabel.scss'
+
+export const AI_SERVICE_NOTICE = '本服务为AI生成内容，结果仅供参考'
+export const AI_INPUT_NOTICE = 'AI生成 · 人工智能生成 · 内容由 AI 生成，仅供参考'
 
 interface AiLabelProps {
   /** 整行显著说明（AI 生成页面使用）；默认是角标 */

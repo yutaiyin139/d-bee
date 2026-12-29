@@ -11,7 +11,7 @@ import {
 import { todayKey, waterTargetMl } from '../../lib/nutrition'
 import { isPro } from '@dbee/shared'
 import { AiConsent } from '../../components/AiConsent'
-import { AiLabel } from '../../components/AiLabel'
+import { AiLabel, AI_INPUT_NOTICE, AI_SERVICE_NOTICE } from '../../components/AiLabel'
 import { grantAiConsent, hasAiConsent } from '../../lib/aiConsent'
 import './coach.scss'
 
@@ -177,7 +177,7 @@ export default function Coach() {
   return (
     <View className='coach-page'>
       <View className='coach-ai-banner'>
-        <AiLabel inline text='本页问答由模型实时生成，可能存在误差，不构成医疗或营养建议。' />
+        <AiLabel inline text={`${AI_SERVICE_NOTICE}。可能存在误差，不构成医疗或营养建议。`} />
       </View>
       <ScrollView className='coach-body' scrollY scrollIntoView='coach-bottom' scrollWithAnimation>
         {messages.map((m, i) => {
@@ -218,6 +218,9 @@ export default function Coach() {
         <View id='coach-bottom' />
       </ScrollView>
 
+      <View className='coach-ai-dock'>
+        <Text className='coach-ai-dock-text'>{AI_INPUT_NOTICE}</Text>
+      </View>
       <View className='coach-input'>
         <Input
           className='coach-input-field'

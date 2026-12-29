@@ -24,7 +24,7 @@ import {
 import { LogSheet } from '../../components/LogSheet'
 import { HealthPlanSheet } from '../../components/HealthPlanSheet'
 import { HEALTH_PLAN_INTRO_FLAG_KEY } from '../../lib/healthPlan'
-import { AiLabel } from '../../components/AiLabel'
+import { AiLabel, AI_SERVICE_NOTICE } from '../../components/AiLabel'
 import { LegalLinks } from '../../components/LegalLinks'
 import {
   EXERCISES, exerciseKcal, formatDateShort, guessMealType, shiftDate,
@@ -1367,6 +1367,7 @@ export default function Index() {
 
       {/* 问问小蜜（AI 教练入口，对齐主工程 Dashboard coach-entry） */}
       <Button className='coach-entry' onClick={goCoach}>饮食上有拿不准的？问问小蜜 →</Button>
+      <Text className='coach-entry-note'>{AI_SERVICE_NOTICE}</Text>
 
       {!isPro(homeEntitlement) && photoLeft != null && (
         <Text className='helper'>{freePhotoQuotaLine(photoLeft)}</Text>
